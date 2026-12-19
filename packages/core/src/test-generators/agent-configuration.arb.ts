@@ -34,9 +34,7 @@ export const arbInvalidConfigName = fc.oneof(
     .map(([pre, upper, post]) => pre + upper + post)
     .filter((s) => s.length >= 2 && s.length <= 40),
   // Too long (> 40 chars)
-  fc
-    .stringMatching(/^[a-z][a-z0-9-]*[a-z0-9]$/)
-    .filter((s) => s.length >= 41 && s.length <= 60),
+  fc.stringMatching(/^[a-z][a-z0-9-]*[a-z0-9]$/).filter((s) => s.length >= 41 && s.length <= 60),
 );
 
 /**

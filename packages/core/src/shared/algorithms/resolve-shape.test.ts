@@ -70,9 +70,7 @@ describe('resolveShape', () => {
   });
 
   it('throws InvalidShapeParametersError when parameters are missing', () => {
-    expect(() => resolveShape(singleParamTemplate, {})).toThrow(
-      InvalidShapeParametersError,
-    );
+    expect(() => resolveShape(singleParamTemplate, {})).toThrow(InvalidShapeParametersError);
   });
 
   it('includes missing parameter names in error details', () => {
@@ -116,10 +114,7 @@ describe('resolveShape', () => {
       arn2: 'arn:aws:s3:::bucket-b/*',
     });
 
-    expect(result[0].Resource).toEqual([
-      'arn:aws:s3:::bucket-a/*',
-      'arn:aws:s3:::bucket-b/*',
-    ]);
+    expect(result[0].Resource).toEqual(['arn:aws:s3:::bucket-a/*', 'arn:aws:s3:::bucket-b/*']);
   });
 
   it('does not include Condition when template has no Condition', () => {

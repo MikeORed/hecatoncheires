@@ -1,0 +1,5 @@
+{
+  "name": "@hecaton/integration-tests",
+  "private": true,
+  "type": "module"
+}

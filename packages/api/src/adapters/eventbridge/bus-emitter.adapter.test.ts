@@ -22,7 +22,10 @@ describe('BusEmitterAdapter', () => {
       'arn:aws:events:us-east-1:123:event-bus/ops',
     );
     // Mock the private delay method to resolve immediately
-    vi.spyOn(adapter as unknown as { delay: (ms: number) => Promise<void> }, 'delay').mockResolvedValue(undefined);
+    vi.spyOn(
+      adapter as unknown as { delay: (ms: number) => Promise<void> },
+      'delay',
+    ).mockResolvedValue(undefined);
   });
 
   afterEach(() => {

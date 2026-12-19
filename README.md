@@ -88,8 +88,8 @@ Dependency rules: `core` imports nothing outside itself (zod is the sole externa
 
 ### Prerequisites
 
-- Node.js 20 LTS (see `.nvmrc`)
-- pnpm 9.x (`corepack enable` handles this)
+- Node.js 26 (see `.nvmrc`)
+- pnpm 10.34.10, pinned in `packageManager` (`corepack enable` handles this)
 - AWS account with CDK bootstrapped (for deployment)
 
 ### Install and build
@@ -128,12 +128,46 @@ pnpm --filter @hecaton/cdk synth
 pnpm --filter @hecaton/cdk deploy --all
 ```
 
+### Live integration tests
+
+`pnpm test` never touches AWS. The live tier in `test/live/` is a separate, opt-in suite that deploys an isolated stage to a real account, exercises it, and tears it down. CI does not run it.
+
+Prerequisites:
+
+- The default AWS profile (or the default credential chain) resolves to the account and region you want to test in. The run prints the account ID and region at the start.
+- The account is CDK bootstrapped.
+- Account-level Bedrock invocation logging is already enabled. The live stage deploys with `manageBedrockLogging=false`, so it never calls `PutModelInvocationLoggingConfiguration` or `DeleteModelInvocationLoggingConfiguration` and cannot repoint the logging that the `dev` stage uses. If logging is off, the run aborts before deploying.
+
+Run it:
+
+```bash
+pnpm build
+HECATON_LIVE=1 pnpm test:live
+```
+
+In PowerShell:
+
+```powershell
+pnpm build
+$env:HECATON_LIVE = '1'; pnpm test:live
+```
+
+Without `HECATON_LIVE=1` the suite exits before making any AWS call.
+
+The stage defaults to `itest`. Set `HECATON_LIVE_STAGE` to use another name, for example `itest-a`. The name must match `^itest[a-z0-9-]{0,20}$`. Anything else, including `dev` and `prod`, is rejected before any AWS call, so the suite cannot read, write, or delete `dev` resources.
+
+The run deploys every stack for the stage, then checks in order: deny-at-rest on the agent role, a capability grant taking effect, a governed harness invoke, the breaker trip removing invocation permission, the AppConfig reader returning the deployed tunables, and the CloudWatch emitter publishing one datum. Stack outputs (including the API key) are written to a temporary directory outside the repository and are not logged.
+
+Teardown runs after success and after failure. It runs `cdk destroy --all --force` for the stage, then deletes the resources CDK retains: the `hecaton-{stage}-grant-ledger` and `hecaton-{stage}-agent-registry` DynamoDB tables, the `/aws/bedrock/invocations/{stage}` log group, and the stage's Bedrock overflow bucket (emptied first). It then removes the temporary outputs file. If teardown itself fails, check the account for leftover `itest` resources. `scripts/cleanup-retained-resources.ps1` is the manual fallback.
+
+Cost: the only model spend is the governed harness invoke. The run makes at most 2 invocations with at most 64 output tokens each (`test/live/budget.ts`). The suite is designed to stay under 3 US dollars per day of AWS spend. That figure is an upper bound on the design, not a limit anything enforces. No hard spend enforcement exists until the full breaker set is built.
+
 ## Tech stack
 
 | Layer | Technology |
 |-------|-----------|
 | Language | TypeScript 5.5, strict mode, ESM-only |
-| Package manager | pnpm 9.x with workspaces |
+| Package manager | pnpm 10.34.10 with workspaces |
 | Validation | zod 3.23 |
 | Infrastructure | aws-cdk-lib 2.258+ |
 | Runtime | AWS Lambda (esbuild bundled) |

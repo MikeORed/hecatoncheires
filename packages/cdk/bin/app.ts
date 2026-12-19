@@ -38,6 +38,12 @@ const app = new App();
 // --- Stage resolution (defaults to 'dev') ---
 const stage = (app.node.tryGetContext('stage') as string) ?? 'dev';
 
+// --- Bedrock logging management switch (defaults to managed) ---
+// CLI `-c manageBedrockLogging=false` arrives as the string 'false'.
+const manageBedrockLoggingContext: unknown = app.node.tryGetContext('manageBedrockLogging');
+const manageBedrockLogging =
+  manageBedrockLoggingContext !== false && manageBedrockLoggingContext !== 'false';
+
 // --- Environment resolution from CDK defaults ---
 const env = {
   account: process.env.CDK_DEFAULT_ACCOUNT,
@@ -47,6 +53,7 @@ const env = {
 // --- Shared infrastructure — deployed once per stage ---
 const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
   stage,
+  manageBedrockLogging,
   env,
 });
 
@@ -84,7 +91,8 @@ for (const seedFile of seedFiles) {
     thresholds: seedConfig.thresholds as AgentCoreManagedStackProps['thresholds'],
     harnessConfig: seedConfig.harnessConfig as AgentCoreManagedStackProps['harnessConfig'],
     signalChannel: seedConfig.signalChannel as AgentCoreManagedStackProps['signalChannel'],
-    guardrailOverrides: seedConfig.guardrailOverrides as AgentCoreManagedStackProps['guardrailOverrides'],
+    guardrailOverrides:
+      seedConfig.guardrailOverrides as AgentCoreManagedStackProps['guardrailOverrides'],
     sharedInfra: {
       opsBus: sharedInfra.opsBus,
       snsTopic: sharedInfra.snsTopic,

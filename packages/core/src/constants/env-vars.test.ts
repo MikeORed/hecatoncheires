@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { EnvVar } from './env-vars.js';
+
+describe('EnvVar', () => {
+  it('defines the AppConfig and stage variable names with values equal to their keys', () => {
+    expect(EnvVar.APPCONFIG_APPLICATION_ID).toBe('APPCONFIG_APPLICATION_ID');
+    expect(EnvVar.APPCONFIG_ENVIRONMENT_ID).toBe('APPCONFIG_ENVIRONMENT_ID');
+    expect(EnvVar.STAGE).toBe('STAGE');
+  });
+
+  it('keeps every member value equal to its key and values unique', () => {
+    const entries = Object.entries(EnvVar);
+    for (const [key, value] of entries) {
+      expect(value).toBe(key);
+    }
+    expect(new Set(entries.map(([, v]) => v)).size).toBe(entries.length);
+  });
+});

@@ -22,3 +22,4 @@ export {
   arbShapeTemplate,
   arbInvalidShapeTemplate,
 } from './shape-template.arb.js';
+export { arbMetricDatum, arbInvalidMetricDatum } from './metric-datum.arb.js';

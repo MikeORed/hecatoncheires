@@ -53,25 +53,26 @@ function arbShapeTemplate(): fc.Arbitrary<ShapeTemplate> {
   return arbParamNames.chain((paramNames) => {
     const arbResource: fc.Arbitrary<string | string[]> = fc.oneof(
       arbResourceWithPlaceholders(paramNames),
-      fc.tuple(
-        arbResourceWithPlaceholders(paramNames),
-        arbResourceWithPlaceholders(paramNames),
-      ).map(([a, b]) => [a, b]),
+      fc
+        .tuple(arbResourceWithPlaceholders(paramNames), arbResourceWithPlaceholders(paramNames))
+        .map(([a, b]) => [a, b]),
     );
 
     const arbStatement = fc.record({
       Effect: fc.constantFrom('Allow' as const, 'Deny' as const),
-      Action: fc.oneof(
-        fc.constant('s3:GetObject'),
-        fc.constant(['s3:GetObject', 's3:PutObject']),
-      ),
+      Action: fc.oneof(fc.constant('s3:GetObject'), fc.constant(['s3:GetObject', 's3:PutObject'])),
       Resource: arbResource,
     });
 
     return fc
       .record({
         shapeName: fc.string({ minLength: 1, maxLength: 30 }).filter((s) => s.trim().length > 0),
-        riskTier: fc.constantFrom('low' as const, 'medium' as const, 'high' as const, 'critical' as const),
+        riskTier: fc.constantFrom(
+          'low' as const,
+          'medium' as const,
+          'high' as const,
+          'critical' as const,
+        ),
         statements: fc.array(arbStatement, { minLength: 1, maxLength: 4 }),
       })
       .map((t) => ({
@@ -90,15 +91,13 @@ function arbCompleteParams(template: ShapeTemplate): fc.Arbitrary<Record<string,
     return fc.constant({});
   }
 
-  return fc
-    .tuple(...template.requiredParameters.map(() => arbParamValue))
-    .map((values) => {
-      const params: Record<string, string> = {};
-      template.requiredParameters.forEach((name, idx) => {
-        params[name] = values[idx];
-      });
-      return params;
+  return fc.tuple(...template.requiredParameters.map(() => arbParamValue)).map((values) => {
+    const params: Record<string, string> = {};
+    template.requiredParameters.forEach((name, idx) => {
+      params[name] = values[idx];
     });
+    return params;
+  });
 }
 
 /**
@@ -119,15 +118,13 @@ function arbIncompleteParams(
         return fc.constant({ params: {} as Record<string, string>, missing: missingParams });
       }
 
-      return fc
-        .tuple(...presentParams.map(() => arbParamValue))
-        .map((values) => {
-          const params: Record<string, string> = {};
-          presentParams.forEach((name, idx) => {
-            params[name] = values[idx];
-          });
-          return { params, missing: missingParams };
+      return fc.tuple(...presentParams.map(() => arbParamValue)).map((values) => {
+        const params: Record<string, string> = {};
+        presentParams.forEach((name, idx) => {
+          params[name] = values[idx];
         });
+        return { params, missing: missingParams };
+      });
     });
 }
 
@@ -174,9 +171,7 @@ describe('resolveShape property tests', () => {
               const result = resolveShape(template, params);
 
               for (const stmt of result) {
-                const resources = Array.isArray(stmt.Resource)
-                  ? stmt.Resource
-                  : [stmt.Resource];
+                const resources = Array.isArray(stmt.Resource) ? stmt.Resource : [stmt.Resource];
 
                 // For each param that appeared in template resources, its value should appear in output
                 for (const templateStmt of template.statements) {
@@ -213,9 +208,7 @@ describe('resolveShape property tests', () => {
         fc.property(arbShapeTemplate(), (template) => {
           return fc.assert(
             fc.property(arbIncompleteParams(template), ({ params }) => {
-              expect(() => resolveShape(template, params)).toThrow(
-                InvalidShapeParametersError,
-              );
+              expect(() => resolveShape(template, params)).toThrow(InvalidShapeParametersError);
             }),
             { numRuns: 5 },
           );

@@ -267,17 +267,15 @@ async function onDelete(event: CdkCustomResourceEvent): Promise<CdkCustomResourc
         },
       },
     },
-    ...profileEntityIds.map(
-      (entityId): TransactWriteItem => ({
-        Delete: {
-          TableName: TABLE_NAME,
-          Key: {
-            pk: { S: `PROFILE#${entityId}` },
-            sk: { S: `AGENT#${agentId}` },
-          },
+    ...profileEntityIds.map((entityId): TransactWriteItem => ({
+      Delete: {
+        TableName: TABLE_NAME,
+        Key: {
+          pk: { S: `PROFILE#${entityId}` },
+          sk: { S: `AGENT#${agentId}` },
         },
-      }),
-    ),
+      },
+    })),
   ];
 
   await client.send(new TransactWriteItemsCommand({ TransactItems: transactItems }));

@@ -54,16 +54,14 @@ const arbInvalidShapeGrant: fc.Arbitrary<GrantRecord> = fc
         fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz0123456789'.split('')),
       )
       .map(([f, m, l]) => `${f}${m}${l}`),
-    fc.string({ minLength: 1, maxLength: 40 }).filter(
-      (s) => !SHAPE_CATALOG.some((t) => t.shapeName === s),
-    ),
+    fc
+      .string({ minLength: 1, maxLength: 40 })
+      .filter((s) => !SHAPE_CATALOG.some((t) => t.shapeName === s)),
     fc
       .date({ min: new Date('2024-01-01'), max: new Date('2030-12-31') })
       .map((d) => d.toISOString()),
     fc.string({ minLength: 1, maxLength: 40 }),
-    fc.hexaString({ minLength: 8, maxLength: 8 }).map(
-      (p1) => `${p1}-0000-7000-8000-000000000000`,
-    ),
+    fc.hexaString({ minLength: 8, maxLength: 8 }).map((p1) => `${p1}-0000-7000-8000-000000000000`),
   )
   .map(([configName, shapeName, grantedAt, grantedBy, grantId]) => ({
     grantId,
@@ -97,7 +95,9 @@ describe('Feature: phase-1-api-package-setup', () => {
         grantedBy: 'admin@company.com',
       };
       const deps = createMockDeps();
-      await expect(grantShape(grant, 'test-role', deps)).rejects.toThrow(InvalidShapeParametersError);
+      await expect(grantShape(grant, 'test-role', deps)).rejects.toThrow(
+        InvalidShapeParametersError,
+      );
       expect(deps.grantLedger.putGrant).not.toHaveBeenCalled();
     });
 
@@ -212,7 +212,9 @@ describe('Feature: phase-1-api-package-setup', () => {
         },
       });
 
-      await expect(grantShape(newGrant, 'test-role', deps)).rejects.toThrow(PolicySizeExceededError);
+      await expect(grantShape(newGrant, 'test-role', deps)).rejects.toThrow(
+        PolicySizeExceededError,
+      );
 
       // Grant was initially written to ledger
       expect(deps.grantLedger.putGrant).toHaveBeenCalledWith(newGrant);

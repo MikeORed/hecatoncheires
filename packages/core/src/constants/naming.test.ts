@@ -67,9 +67,7 @@ describe('NamingGenerator', () => {
     });
 
     it('ruleName produces correct pattern', () => {
-      expect(naming.ruleName(configName, 'schedule')).toBe(
-        'hecaton-dev-sre-ops-schedule',
-      );
+      expect(naming.ruleName(configName, 'schedule')).toBe('hecaton-dev-sre-ops-schedule');
     });
 
     it('harnessName produces underscore-delimited pattern (BedrockAgentCore constraint)', () => {
@@ -138,12 +136,9 @@ describe('NamingGenerator', () => {
       { stage: 'prod', expected: 'hecaton-prod-platform' },
       { stage: 'staging', expected: 'hecaton-staging-platform' },
       { stage: 'sit', expected: 'hecaton-sit-platform' },
-    ])(
-      'appConfigApplicationName() for stage "$stage" → $expected',
-      ({ stage, expected }) => {
-        expect(new NamingGenerator(stage).appConfigApplicationName()).toBe(expected);
-      },
-    );
+    ])('appConfigApplicationName() for stage "$stage" → $expected', ({ stage, expected }) => {
+      expect(new NamingGenerator(stage).appConfigApplicationName()).toBe(expected);
+    });
 
     it.each([
       { stage: 'prod', expected: 'hecaton-prod-prod' },
@@ -171,34 +166,25 @@ describe('NamingGenerator', () => {
       { stage: 'prod', expected: 'hecaton-prod-sre-ops-tunables' },
       { stage: 'staging', expected: 'hecaton-staging-sre-ops-tunables' },
       { stage: 'sit', expected: 'hecaton-sit-sre-ops-tunables' },
-    ])(
-      'appConfigProfileName("sre-ops") for stage "$stage" → $expected',
-      ({ stage, expected }) => {
-        expect(new NamingGenerator(stage).appConfigProfileName('sre-ops')).toBe(expected);
-      },
-    );
+    ])('appConfigProfileName("sre-ops") for stage "$stage" → $expected', ({ stage, expected }) => {
+      expect(new NamingGenerator(stage).appConfigProfileName('sre-ops')).toBe(expected);
+    });
 
     it.each([
       { stage: 'prod', expected: 'hecaton-prod-drift-detection' },
       { stage: 'staging', expected: 'hecaton-staging-drift-detection' },
       { stage: 'sit', expected: 'hecaton-sit-drift-detection' },
-    ])(
-      'driftDetectionLambdaName() for stage "$stage" → $expected',
-      ({ stage, expected }) => {
-        expect(new NamingGenerator(stage).driftDetectionLambdaName()).toBe(expected);
-      },
-    );
+    ])('driftDetectionLambdaName() for stage "$stage" → $expected', ({ stage, expected }) => {
+      expect(new NamingGenerator(stage).driftDetectionLambdaName()).toBe(expected);
+    });
 
     it.each([
       { stage: 'prod', expected: '/aws/bedrock/invocations/prod' },
       { stage: 'staging', expected: '/aws/bedrock/invocations/staging' },
       { stage: 'sit', expected: '/aws/bedrock/invocations/sit' },
-    ])(
-      'bedrockLogGroupName() for stage "$stage" → $expected',
-      ({ stage, expected }) => {
-        expect(new NamingGenerator(stage).bedrockLogGroupName()).toBe(expected);
-      },
-    );
+    ])('bedrockLogGroupName() for stage "$stage" → $expected', ({ stage, expected }) => {
+      expect(new NamingGenerator(stage).bedrockLogGroupName()).toBe(expected);
+    });
   });
 
   describe('infrastructure naming across stages', () => {

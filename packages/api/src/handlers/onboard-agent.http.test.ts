@@ -146,9 +146,7 @@ describe('onboard-agent.http handler', () => {
   describe('error mapping', () => {
     it('maps domain errors to correct HTTP status', async () => {
       const mockDeps = createMockDeps();
-      mockDeps.busEmitter.emit.mockRejectedValue(
-        new InternalError('EventBridge unavailable', {}),
-      );
+      mockDeps.busEmitter.emit.mockRejectedValue(new InternalError('EventBridge unavailable', {}));
       vi.mocked(getDependencies).mockReturnValue(mockDeps);
 
       const result = await handler(

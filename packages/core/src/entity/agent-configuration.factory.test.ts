@@ -2,18 +2,11 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { createAgentConfiguration } from './agent-configuration.factory.js';
 import { ValidationError } from '../errors/validation-error.js';
-import {
-  arbConfigName,
-  arbModelBindings,
-} from '../test-generators/agent-configuration.arb.js';
+import { arbConfigName, arbModelBindings } from '../test-generators/agent-configuration.arb.js';
 
 const PBT_CONFIG = { numRuns: 100 };
 
-const agentTypeArb = fc.constantFrom(
-  'agentcore-managed',
-  'openclaw',
-  'agentcore-runtime',
-);
+const agentTypeArb = fc.constantFrom('agentcore-managed', 'openclaw', 'agentcore-runtime');
 
 const nonEmptyStringArb = fc
   .string({ minLength: 1, maxLength: 50 })
@@ -129,9 +122,7 @@ describe('AgentConfiguration Factory - Property Tests', () => {
         } catch (err) {
           expect(err).toBeInstanceOf(ValidationError);
           expect((err as ValidationError).details).toBeDefined();
-          expect(
-            Object.keys((err as ValidationError).details!).length,
-          ).toBeGreaterThan(0);
+          expect(Object.keys((err as ValidationError).details!).length).toBeGreaterThan(0);
         }
       }),
       PBT_CONFIG,

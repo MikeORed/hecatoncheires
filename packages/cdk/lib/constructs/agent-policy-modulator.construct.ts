@@ -8,6 +8,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
+import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 import { NamingGenerator, EnvVar } from '@hecaton/core';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -148,14 +149,14 @@ export class AgentPolicyModulator extends Construct {
 
     // --- RegistrySeed Custom Resource ---
     const registrySeedHandler = new NodejsFunction(this, 'RegistrySeedHandler', {
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 128,
       timeout: cdk.Duration.seconds(30),
       entry: join(__dirname, '..', 'lambda', 'registry-seed.handler.ts'),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: props.agentRegistryTable.tableName,

@@ -7,20 +7,16 @@ describe('Feature: phase-1-api-package-setup', () => {
   describe('Property 3: Success envelope structure', () => {
     it('for any status code and JSON-serializable data, successResponse produces correct envelope', () => {
       fc.assert(
-        fc.property(
-          fc.integer({ min: 100, max: 599 }),
-          fc.jsonValue(),
-          (statusCode, data) => {
-            const result = successResponse(statusCode, data);
-            expect(result.statusCode).toBe(statusCode);
-            expect(result.headers).toEqual({ 'Content-Type': 'application/json' });
+        fc.property(fc.integer({ min: 100, max: 599 }), fc.jsonValue(), (statusCode, data) => {
+          const result = successResponse(statusCode, data);
+          expect(result.statusCode).toBe(statusCode);
+          expect(result.headers).toEqual({ 'Content-Type': 'application/json' });
 
-            const parsed = JSON.parse(result.body);
-            expect(parsed.success).toBe(true);
-            // Compare against JSON-round-tripped data since JSON.stringify drops undefined
-            expect(parsed.data).toEqual(JSON.parse(JSON.stringify(data)));
-          },
-        ),
+          const parsed = JSON.parse(result.body);
+          expect(parsed.success).toBe(true);
+          // Compare against JSON-round-tripped data since JSON.stringify drops undefined
+          expect(parsed.data).toEqual(JSON.parse(JSON.stringify(data)));
+        }),
         { numRuns: 100 },
       );
     });

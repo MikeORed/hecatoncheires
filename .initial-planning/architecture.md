@@ -200,7 +200,7 @@ Each adapter boundary owns its own DTO folder with request shapes, response shap
 ```
 
 > [!warning] Known gap
-> Nothing reads these tunables. `AgentConfigStack` writes them as an AppConfig hosted configuration version at deploy time, and alarm thresholds are set from the seed JSON at synth time, so changing a threshold requires a deployment. `packages/api/src/adapters/appconfig/` and `packages/api/src/adapters/cloudwatch/` contain only a `.gitkeep`.
+> No handler or use-case reads these tunables yet. `AgentConfigStack` writes them as an AppConfig hosted configuration version at deploy time, and alarm thresholds are set from the seed JSON at synth time, so changing a threshold requires a deployment. The reader port (`RuntimeTunablesPort`) and adapter (`AppConfigRuntimeTunablesAdapter`) exist in `packages/api/src/adapters/appconfig/`, and the metric emitter port (`MetricEmitterPort`) and adapter (`CloudWatchMetricEmitterAdapter`) exist in `packages/api/src/adapters/cloudwatch/`. Both are available from the dependency container (`getRuntimeTunablesReader`, `getMetricEmitter`). Nothing consumes them, and no Lambda role has `appconfig:StartConfigurationSession`, `appconfig:GetLatestConfiguration`, or `cloudwatch:PutMetricData` permission.
 
 Grant state does not live in AppConfig. It lives in the grant ledger, whose schema is recorded in [decisions.md](./decisions.md). The modulator reads the ledger directly.
 
@@ -313,7 +313,10 @@ Categories per package:
 
 The litmus test from the clean-arch doc applies: if you can't test a core domain function by passing it data and asserting the return value (no mocks, no setup), the boundary is leaking.
 
-Cross-package integration tests live in the root `test/` folder.
+Cross-package integration tests live in the root `test/` folder, in two tiers:
+
+- **Synth tier** (`test/synth/`, `pnpm test:synth`, part of `pnpm test` and run in CI). Synthesizes every stack offline with no AWS credentials and asserts cross-stack contracts: the Lambda runtime, `Fn::ImportValue` resolution, tags, resource names from `NamingGenerator`, IAM scope, the Bedrock logging switch, and repository consistency (Node version, SDK versions, CI triggers).
+- **Live tier** (`test/live/`, `HECATON_LIVE=1 pnpm test:live`). Opt-in and never run in CI. Deploys an isolated `itest*` stage to the account of the default AWS profile with `manageBedrockLogging=false`, so the account-level Bedrock logging configuration is untouched. It verifies deny-at-rest, a grant, a governed harness invoke, the breaker trip, the AppConfig reader, and the metric emitter, then destroys the stage and clears its retained resources. Spend is designed to stay under 3 US dollars per day. Nothing enforces that.
 
 ---
 
@@ -407,17 +410,51 @@ Pin to current stable. These are the floor versions for project init:
 
 | Dependency | Version | Notes |
 |---|---|---|
-| Node.js | 20 LTS | Lambda runtime target |
+| Node.js | 26 | Lambda runtime target (`nodejs26.x`) |
 | TypeScript | ^5.5 | Strict mode, no implicit any |
-| pnpm | 9.x | Workspace tooling |
+| pnpm | 10.34.10 | Workspace tooling |
 | Vitest | ^4.0 | Test runner, all packages |
 | zod | ^3.23 | Schema validation, core's only external dep |
 | aws-cdk-lib | ^2.258.0 | Floor for stable CfnHarness in bedrockagentcore module |
 | constructs | ^10.0 | CDK peer dep |
 | @aws-sdk/* | ^3.x (latest) | Lambda runtime, bundled per-handler via esbuild |
-| esbuild | ^0.21 | Handler bundling (CDK NodejsFunction uses this) |
+| esbuild | ^0.28 | Handler bundling (CDK NodejsFunction uses this) |
 
 `packages/web` framework TBD. Likely Vite + React. Selected when the package materializes in Phase 3.
+
+---
+
+## Deferred items
+
+Work left out of the `toolchain-refresh-and-adapter-ports` spec, each with the reason. Each item needs its own spec or a later phase.
+
+### Deferred major-version upgrades
+
+The toolchain refresh moved every dependency to its latest minor and patch release. Majors were held back to keep the refresh verifiable and to keep any regression attributable to the Node 26 and runtime change. Current lines: TypeScript ^5.5, ESLint ^8.57, typescript-eslint ^7.18, Vitest ^4.1, zod ^3.23, fast-check ^3.23, Astro ^5.9 (with `@astrojs/mdx` ^4.3).
+
+| Item | Reason deferred |
+|---|---|
+| TypeScript | A major compiler change can alter strict-mode diagnostics across all packages and the Node16 module resolution settings. It also has to be coordinated with typescript-eslint. |
+| ESLint | A major version moves to flat config and breaks `.eslintrc.js`. The import-boundary rules and the `test/` overrides must be rewritten and re-verified. |
+| typescript-eslint | Its supported ESLint and TypeScript ranges are tied to those two upgrades. It moves with them. |
+| Vitest | Already on the current major. Any future major changes configuration and coverage behavior used by the package, synth, and live configs. It is upgraded separately from the toolchain. |
+| zod | A major version changes the schema and error API that every core schema, the DTO mappers, and the `ValidationError` mapping depend on. It needs a dedicated migration of `@hecaton/core`. |
+| fast-check | A major version can change arbitrary and shrinking behavior, so every property test must be re-checked. |
+| Astro (and `@astrojs/mdx`) | Affects only `packages/docs`. A major upgrade needs content and site build verification that is unrelated to the platform. |
+| pnpm above 10 | The workspace is pinned to pnpm 10.34.10. A newer major changes install and build-script approval behavior and has to be verified against every CI workflow. |
+
+The `uuid` bump to 14.x in `packages/core` and `packages/cdk` is the only major-version exception in this spec. It was taken to align the two packages on one major and to drop the deprecated `@types/uuid`.
+
+### Features with a port but no consumer
+
+| Item | Reason deferred |
+|---|---|
+| Runtime tunables consumer | `RuntimeTunablesPort` and `AppConfigRuntimeTunablesAdapter` exist and are exposed by `getRuntimeTunablesReader`. Nothing calls them. Alarm threshold sync and feature-flag behavior need their own design. No Lambda role has AppConfig read permission yet, and this spec adds none. |
+| Metric consumers and dashboard | `MetricEmitterPort` and `CloudWatchMetricEmitterAdapter` exist and are exposed by `getMetricEmitter`. No handler emits a metric, no Lambda role has `cloudwatch:PutMetricData`, and the fleet dashboard does not read the custom namespace. The metric set and dashboard widgets belong to Phase 2. |
+
+### Hard spend enforcement for the live tier
+
+The live tier (`pnpm test:live`) is designed to stay under 3 US dollars per day. That is a design bound from a fixed, small number of governed invocations with a maximum output token limit. It is not enforced. Hard enforcement needs the full circuit breaker set, which does not exist yet. Until it does, the guards are the `itest` stage-name check, the explicit `HECATON_LIVE=1` opt-in, the fixed budget constants, and teardown.
 
 ---
 

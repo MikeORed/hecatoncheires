@@ -459,30 +459,25 @@ describe('AgentRegistryAdapter', () => {
     });
 
     it('throws ProfileExclusivityError when transaction cancelled with condition failure', async () => {
-      const transactionError = Object.assign(
-        new Error('Transaction cancelled'),
-        {
-          name: 'TransactionCanceledException',
-          CancellationReasons: [
-            { Code: 'ConditionalCheckFailed' },
-            { Code: 'None' },
-            { Code: 'None' },
-          ],
-        },
-      );
+      const transactionError = Object.assign(new Error('Transaction cancelled'), {
+        name: 'TransactionCanceledException',
+        CancellationReasons: [
+          { Code: 'ConditionalCheckFailed' },
+          { Code: 'None' },
+          { Code: 'None' },
+        ],
+      });
 
       // First call: TransactWriteItems fails
       // Second call: GetItem to find conflicting profile lock
-      mockClient.send
-        .mockRejectedValueOnce(transactionError)
-        .mockResolvedValueOnce({
-          Item: {
-            pk: { S: `PROFILE_ARN#${testRecord.profiles[0].profileArn}` },
-            sk: { S: '#LOCK' },
-            agentId: { S: 'agent-existing' },
-            profileArn: { S: testRecord.profiles[0].profileArn },
-          },
-        });
+      mockClient.send.mockRejectedValueOnce(transactionError).mockResolvedValueOnce({
+        Item: {
+          pk: { S: `PROFILE_ARN#${testRecord.profiles[0].profileArn}` },
+          sk: { S: '#LOCK' },
+          agentId: { S: 'agent-existing' },
+          profileArn: { S: testRecord.profiles[0].profileArn },
+        },
+      });
 
       await expect(adapter.registerAgent(testRecord)).rejects.toThrow(ProfileExclusivityError);
 
@@ -493,16 +488,14 @@ describe('AgentRegistryAdapter', () => {
       }
 
       // Verify the error properties
-      mockClient.send
-        .mockRejectedValueOnce(transactionError)
-        .mockResolvedValueOnce({
-          Item: {
-            pk: { S: `PROFILE_ARN#${testRecord.profiles[0].profileArn}` },
-            sk: { S: '#LOCK' },
-            agentId: { S: 'agent-existing' },
-            profileArn: { S: testRecord.profiles[0].profileArn },
-          },
-        });
+      mockClient.send.mockRejectedValueOnce(transactionError).mockResolvedValueOnce({
+        Item: {
+          pk: { S: `PROFILE_ARN#${testRecord.profiles[0].profileArn}` },
+          sk: { S: '#LOCK' },
+          agentId: { S: 'agent-existing' },
+          profileArn: { S: testRecord.profiles[0].profileArn },
+        },
+      });
 
       try {
         await adapter.registerAgent(testRecord);

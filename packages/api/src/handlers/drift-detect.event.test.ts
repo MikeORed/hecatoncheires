@@ -286,10 +286,9 @@ describe('isKnownPrincipal', () => {
   });
 
   it('returns true when modifier uses assumed-role format', () => {
-    const result = isKnownPrincipal(
-      'arn:aws:sts::123456789012:assumed-role/my-role/session-123',
-      ['arn:aws:iam::123456789012:role/my-role'],
-    );
+    const result = isKnownPrincipal('arn:aws:sts::123456789012:assumed-role/my-role/session-123', [
+      'arn:aws:iam::123456789012:role/my-role',
+    ]);
     expect(result).toBe(true);
   });
 

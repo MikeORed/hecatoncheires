@@ -13,13 +13,19 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function createManagedTestStacks(overrides?: Partial<{
-  stage: string;
-  configName: string;
-  modelBindings: Array<{ modelId: string; label: string; thresholds?: { outputTokensPerHour: number } }>;
-  harnessConfig: Partial<HarnessConfig>;
-  signalChannel: AgentCoreManagedStackProps['signalChannel'];
-}>) {
+function createManagedTestStacks(
+  overrides?: Partial<{
+    stage: string;
+    configName: string;
+    modelBindings: Array<{
+      modelId: string;
+      label: string;
+      thresholds?: { outputTokensPerHour: number };
+    }>;
+    harnessConfig: Partial<HarnessConfig>;
+    signalChannel: AgentCoreManagedStackProps['signalChannel'];
+  }>,
+) {
   const stage = overrides?.stage ?? 'test';
   const configName = overrides?.configName ?? 'test-managed';
   const modelBindings = overrides?.modelBindings ?? [
@@ -562,7 +568,6 @@ describe('AgentCoreManagedStack — Signal channel integration', () => {
   });
 });
 
-
 // ---------------------------------------------------------------------------
 // Task 5.4: Governance composition and input validation errors
 // Validates: Requirement 9.7
@@ -600,7 +605,9 @@ describe('AgentCoreManagedStack — Input validation errors', () => {
         stage: 'test',
         configName: 'test-managed',
         agentType: 'openclaw' as 'agentcore-managed',
-        modelBindings: [{ modelId: 'us.anthropic.claude-sonnet-4-20250514-v1:0', label: 'default' }],
+        modelBindings: [
+          { modelId: 'us.anthropic.claude-sonnet-4-20250514-v1:0', label: 'default' },
+        ],
         thresholds: {
           outputTokensPerHour: 500,
           guardrailBlocksPer10Min: 3,

@@ -16,7 +16,10 @@ describe('OperatingPolicyAdapter', () => {
 
   beforeEach(() => {
     mockClient = { send: vi.fn() };
-    adapter = new OperatingPolicyAdapter(mockClient as unknown as IAMClient, 'hecaton-operating-policy');
+    adapter = new OperatingPolicyAdapter(
+      mockClient as unknown as IAMClient,
+      'hecaton-operating-policy',
+    );
   });
 
   describe('writePolicy', () => {
@@ -52,9 +55,7 @@ describe('OperatingPolicyAdapter', () => {
 
     it('wraps SDK errors in InternalError', async () => {
       mockClient.send.mockRejectedValue(new Error('Access denied'));
-      await expect(adapter.deletePolicy('test-role', 'test-policy')).rejects.toThrow(
-        InternalError,
-      );
+      await expect(adapter.deletePolicy('test-role', 'test-policy')).rejects.toThrow(InternalError);
     });
   });
 

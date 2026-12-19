@@ -25,17 +25,14 @@ export function validateGrant(
   if (!template) {
     return {
       valid: false,
-      error: new ShapeNotFoundError(
-        `Shape '${grant.shapeName}' not found in catalog`,
-        { shapeName: grant.shapeName },
-      ),
+      error: new ShapeNotFoundError(`Shape '${grant.shapeName}' not found in catalog`, {
+        shapeName: grant.shapeName,
+      }),
     };
   }
 
   // 2. Check all required parameters are present
-  const missingParams = template.requiredParameters.filter(
-    (param) => !(param in grant.parameters),
-  );
+  const missingParams = template.requiredParameters.filter((param) => !(param in grant.parameters));
   if (missingParams.length > 0) {
     return {
       valid: false,

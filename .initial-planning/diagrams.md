@@ -25,7 +25,7 @@ What Hecatoncheires is and what surrounds it.
 > [!note] Status: partly built
 > Built: the operator, the platform, the AgentCore Managed harness leg, Bedrock, and the guardrail enforcement edge. Bedrock invocation logging is enabled by `packages/cdk/lib/stacks/shared-infra.stack.ts` and writes to a log group the platform owns.
 > Specification: the OpenClaw and AgentCore Runtime legs. `AgentIdentity` builds a trust policy for both types, but neither has a stack, and `packages/cdk/bin/app.ts` skips any seed whose `agentType` is not `agentcore-managed`.
-> Gap: two edges run one way in practice. "Reads invocation logs" does not happen; the log group exists and Bedrock writes to it, and nothing consumes it. "Stores/retrieves agent configs & tunables" stores only.
+> Gap: two edges run one way in practice. "Reads invocation logs" does not happen; the log group exists and Bedrock writes to it, and nothing consumes it. "Stores/retrieves agent configs & tunables" stores only at runtime: `AppConfigRuntimeTunablesAdapter` exists in `packages/api`, and nothing consumes it.
 
 ```mermaid
 C4Context
@@ -223,7 +223,7 @@ How invocation logs become structured ops events.
 > [!note] Status: specification
 > Built: two edges. Bedrock to CloudWatch Logs, which the shared stack enables through the Bedrock model invocation logging configuration, and the ops bus to its archive, a seven-day EventBridge archive. The ops bus itself exists and receives events from the breaker, grant, revoke, and drift Lambdas.
 > Specification: every other edge. There is no subscription filter, no enrichment Lambda, no S3 export, no profile-ID mapping lookup, and no dashboard. The rule feeding a policy modulator consumer does not exist either; the Lambdas publish to the ops bus rather than consuming from it.
-> Gap: the AppConfig node implies a runtime read of sensitive-tool patterns. `packages/api/src/adapters/appconfig/` contains only a `.gitkeep`.
+> Gap: the AppConfig node implies a runtime read of sensitive-tool patterns. The `RuntimeTunablesPort` and `AppConfigRuntimeTunablesAdapter` exist in `packages/api/src/adapters/appconfig/`, and the `MetricEmitterPort` and `CloudWatchMetricEmitterAdapter` exist in `packages/api/src/adapters/cloudwatch/`. Nothing consumes either, and the enrichment Lambda that would read the patterns does not exist.
 
 ```mermaid
 flowchart TB
@@ -409,7 +409,7 @@ Every component and edge that a `cdk deploy --all` currently creates.
 > [!note] Status: built
 > Built: everything drawn, on the same transcription basis as diagram 3. Alarm thresholds are synth-time constants taken from the seed JSON, so the alarms have no runtime configuration input.
 > Specification: the telemetry pipeline, the fleet dashboard, and S3 retention are removed from this diagram rather than drawn as future work. They are in diagram 5. The signals bus is in diagram 7.
-> Gap: the AppConfig nodes are written at deploy time and read by nothing. The SNS topic has no subscription, so the operator edge from it delivers nothing yet.
+> Gap: the AppConfig nodes are written at deploy time. A reader port and adapter exist in `packages/api`, and no handler or use-case calls them, so nothing reads the nodes. The SNS topic has no subscription, so the operator edge from it delivers nothing yet.
 
 ```mermaid
 flowchart TB

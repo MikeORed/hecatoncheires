@@ -10,6 +10,7 @@
 import { vi } from 'vitest';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { Construct } from 'constructs';
+import { LAMBDA_RUNTIME } from '../lib/config/lambda-runtime.js';
 
 vi.mock('aws-cdk-lib/aws-lambda-nodejs', () => {
   return {
@@ -27,7 +28,7 @@ vi.mock('aws-cdk-lib/aws-lambda-nodejs', () => {
 
         super(scope, id, {
           ...rest,
-          runtime: (props.runtime as lambda.Runtime) ?? lambda.Runtime.NODEJS_20_X,
+          runtime: (props.runtime as lambda.Runtime) ?? LAMBDA_RUNTIME,
           handler: (handler as string) ?? 'index.handler',
           code: lambda.Code.fromInline('exports.handler = async () => ({})'),
         } as lambda.FunctionProps);

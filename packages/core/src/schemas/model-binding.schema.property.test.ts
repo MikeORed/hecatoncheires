@@ -8,7 +8,6 @@ import {
   arbAgentConfiguration,
 } from '../test-generators/agent-configuration.arb.js';
 
-
 const PBT_CONFIG = { numRuns: 200 };
 
 describe('Model Bindings Validation Property Tests', () => {
@@ -175,7 +174,11 @@ describe('Model Bindings Validation Property Tests', () => {
       fc.assert(
         fc.property(arbAgentConfiguration, arbNonPositiveThreshold, (config, badThreshold) => {
           const bindings = [
-            { modelId: 'some-model', label: 'primary', thresholds: { outputTokensPerHour: badThreshold } },
+            {
+              modelId: 'some-model',
+              label: 'primary',
+              thresholds: { outputTokensPerHour: badThreshold },
+            },
           ];
           const input = { ...config, modelBindings: bindings };
           const result = AgentConfigurationSchema.safeParse(input);
@@ -193,7 +196,11 @@ describe('Model Bindings Validation Property Tests', () => {
       fc.assert(
         fc.property(arbAgentConfiguration, arbNonIntegerThreshold, (config, badThreshold) => {
           const bindings = [
-            { modelId: 'some-model', label: 'primary', thresholds: { outputTokensPerHour: badThreshold } },
+            {
+              modelId: 'some-model',
+              label: 'primary',
+              thresholds: { outputTokensPerHour: badThreshold },
+            },
           ];
           const input = { ...config, modelBindings: bindings };
           const result = AgentConfigurationSchema.safeParse(input);

@@ -4,8 +4,7 @@ import { createGrantRecord } from './grant-record.factory.js';
 import { ValidationError } from '../errors/validation-error.js';
 
 const PBT_CONFIG = { numRuns: 100 };
-const UUIDV7_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UUIDV7_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const configNameArb = fc
   .stringMatching(/^[a-z][a-z0-9-]*[a-z0-9]$/)
@@ -119,9 +118,7 @@ describe('GrantRecord Factory - Property Tests', () => {
         } catch (err) {
           expect(err).toBeInstanceOf(ValidationError);
           expect((err as ValidationError).details).toBeDefined();
-          expect(
-            Object.keys((err as ValidationError).details!).length,
-          ).toBeGreaterThan(0);
+          expect(Object.keys((err as ValidationError).details!).length).toBeGreaterThan(0);
         }
       }),
       PBT_CONFIG,

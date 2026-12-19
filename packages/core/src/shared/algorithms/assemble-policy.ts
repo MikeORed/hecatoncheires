@@ -1,4 +1,9 @@
-import type { GrantRecord, ShapeTemplate, IamPolicyDocument, IamStatement } from '../../types/index.js';
+import type {
+  GrantRecord,
+  ShapeTemplate,
+  IamPolicyDocument,
+  IamStatement,
+} from '../../types/index.js';
 import { ShapeNotFoundError } from '../../errors/index.js';
 import { resolveShape } from './resolve-shape.js';
 

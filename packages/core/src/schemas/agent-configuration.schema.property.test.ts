@@ -53,9 +53,7 @@ describe('AgentConfigurationSchema — Property Tests', () => {
 
             if (!result.success) {
               const errorMessages = result.error.issues.map((issue) => issue.message);
-              const hasDuplicateError = errorMessages.some((msg) =>
-                msg.includes(duplicateLabel),
-              );
+              const hasDuplicateError = errorMessages.some((msg) => msg.includes(duplicateLabel));
               expect(hasDuplicateError).toBe(true);
             }
           },
@@ -78,7 +76,15 @@ describe('AgentConfigurationSchema — Property Tests', () => {
           ),
           fc.string({ minLength: 1, maxLength: 100 }),
           fc.string({ minLength: 1, maxLength: 100 }),
-          (configName, duplicateLabel, otherBindings, extraBinding, agentType, guardrailId, owner) => {
+          (
+            configName,
+            duplicateLabel,
+            otherBindings,
+            extraBinding,
+            agentType,
+            guardrailId,
+            owner,
+          ) => {
             // Ensure the duplicate label doesn't collide with "other" bindings
             const usedLabels = new Set(otherBindings.map((b) => b.label));
             fc.pre(!usedLabels.has(duplicateLabel));
@@ -104,9 +110,7 @@ describe('AgentConfigurationSchema — Property Tests', () => {
 
             if (!result.success) {
               const errorMessages = result.error.issues.map((issue) => issue.message);
-              const hasDuplicateError = errorMessages.some((msg) =>
-                msg.includes(duplicateLabel),
-              );
+              const hasDuplicateError = errorMessages.some((msg) => msg.includes(duplicateLabel));
               expect(hasDuplicateError).toBe(true);
             }
           },

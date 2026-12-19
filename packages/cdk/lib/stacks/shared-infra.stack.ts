@@ -14,6 +14,7 @@ import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
+import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 import { NamingGenerator, EnvVar } from '@hecaton/core';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -51,6 +52,12 @@ export const DEFAULT_GUARDRAIL_CONFIG: GuardrailPolicyConfig = {
 
 export interface SharedInfraStackProps extends cdk.StackProps {
   stage: string;
+  /**
+   * Whether to create the BedrockLoggingConfig custom resource, which sets the
+   * account-level Bedrock invocation logging configuration. Defaults to true.
+   * The log group, overflow bucket, and delivery role are created either way.
+   */
+  manageBedrockLogging?: boolean;
 }
 
 /**
@@ -75,7 +82,7 @@ export class SharedInfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: SharedInfraStackProps) {
     super(scope, id, props);
 
-    const { stage } = props;
+    const { stage, manageBedrockLogging = true } = props;
     const naming = new NamingGenerator(stage);
 
     // --- EventBridge custom bus ---
@@ -135,13 +142,13 @@ export class SharedInfraStack extends cdk.Stack {
     const breakerLambda = new NodejsFunction(this, 'BreakerLambda', {
       functionName: naming.lambdaName('breaker-trip'),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'breaker-trip.alarm.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         // getBreakerDependencies() → getDependencies() requires the grant
@@ -203,13 +210,13 @@ export class SharedInfraStack extends cdk.Stack {
     const grantLambda = new NodejsFunction(this, 'GrantShapeLambda', {
       functionName: naming.lambdaName('grant-shape'),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'grant-shape.http.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
@@ -222,13 +229,13 @@ export class SharedInfraStack extends cdk.Stack {
     const revokeLambda = new NodejsFunction(this, 'RevokeShapeLambda', {
       functionName: naming.lambdaName('revoke-shape'),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'revoke-shape.http.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
@@ -240,14 +247,23 @@ export class SharedInfraStack extends cdk.Stack {
 
     const fleetLambda = new NodejsFunction(this, 'QueryFleetStateLambda', {
       functionName: naming.lambdaName('query-fleet-state'),
-      entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'query-fleet-state.http.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      entry: join(
+        __dirname,
+        '..',
+        '..',
+        '..',
+        'api',
+        'src',
+        'handlers',
+        'query-fleet-state.http.ts',
+      ),
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
@@ -343,13 +359,13 @@ export class SharedInfraStack extends cdk.Stack {
     const driftLambda = new NodejsFunction(this, 'DriftDetectionLambda', {
       functionName: naming.driftDetectionLambdaName(),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'drift-detect.event.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
@@ -479,73 +495,77 @@ export class SharedInfraStack extends cdk.Stack {
       }),
     );
 
-    // Custom resource to enable Bedrock model invocation logging
-    const bedrockLoggingConfig = new cr.AwsCustomResource(this, 'BedrockLoggingConfig', {
-      onCreate: {
-        service: 'Bedrock',
-        action: 'putModelInvocationLoggingConfiguration',
-        parameters: {
-          loggingConfig: {
-            cloudWatchConfig: {
-              logGroupName: bedrockLogGroup.logGroupName,
-              roleArn: bedrockLoggingRole.roleArn,
-              largeDataDeliveryS3Config: {
-                bucketName: bedrockOverflowBucket.bucketName,
-                keyPrefix: bedrockOverflowKeyPrefix,
+    // Custom resource to enable Bedrock model invocation logging. The underlying
+    // API sets an account-level singleton, so stages that must not touch it
+    // (e.g. itest stages) disable it with manageBedrockLogging=false.
+    if (manageBedrockLogging) {
+      const bedrockLoggingConfig = new cr.AwsCustomResource(this, 'BedrockLoggingConfig', {
+        onCreate: {
+          service: 'Bedrock',
+          action: 'putModelInvocationLoggingConfiguration',
+          parameters: {
+            loggingConfig: {
+              cloudWatchConfig: {
+                logGroupName: bedrockLogGroup.logGroupName,
+                roleArn: bedrockLoggingRole.roleArn,
+                largeDataDeliveryS3Config: {
+                  bucketName: bedrockOverflowBucket.bucketName,
+                  keyPrefix: bedrockOverflowKeyPrefix,
+                },
               },
+              textDataDeliveryEnabled: true,
+              imageDataDeliveryEnabled: false,
+              embeddingDataDeliveryEnabled: false,
             },
-            textDataDeliveryEnabled: true,
-            imageDataDeliveryEnabled: false,
-            embeddingDataDeliveryEnabled: false,
           },
+          physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
         },
-        physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
-      },
-      onUpdate: {
-        service: 'Bedrock',
-        action: 'putModelInvocationLoggingConfiguration',
-        parameters: {
-          loggingConfig: {
-            cloudWatchConfig: {
-              logGroupName: bedrockLogGroup.logGroupName,
-              roleArn: bedrockLoggingRole.roleArn,
-              largeDataDeliveryS3Config: {
-                bucketName: bedrockOverflowBucket.bucketName,
-                keyPrefix: bedrockOverflowKeyPrefix,
+        onUpdate: {
+          service: 'Bedrock',
+          action: 'putModelInvocationLoggingConfiguration',
+          parameters: {
+            loggingConfig: {
+              cloudWatchConfig: {
+                logGroupName: bedrockLogGroup.logGroupName,
+                roleArn: bedrockLoggingRole.roleArn,
+                largeDataDeliveryS3Config: {
+                  bucketName: bedrockOverflowBucket.bucketName,
+                  keyPrefix: bedrockOverflowKeyPrefix,
+                },
               },
+              textDataDeliveryEnabled: true,
+              imageDataDeliveryEnabled: false,
+              embeddingDataDeliveryEnabled: false,
             },
-            textDataDeliveryEnabled: true,
-            imageDataDeliveryEnabled: false,
-            embeddingDataDeliveryEnabled: false,
           },
+          physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
         },
-        physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
-      },
-      policy: cr.AwsCustomResourcePolicy.fromStatements([
-        new iam.PolicyStatement({
-          actions: [
-            'bedrock:PutModelInvocationLoggingConfiguration',
-            'bedrock:GetModelInvocationLoggingConfiguration',
-          ],
-          resources: ['*'],
-        }),
-        // Required so the custom resource can hand the delivery role to Bedrock
-        // when configuring invocation logging.
-        new iam.PolicyStatement({
-          actions: ['iam:PassRole'],
-          resources: [bedrockLoggingRole.roleArn],
-          conditions: {
-            StringEquals: { 'iam:PassedToService': 'bedrock.amazonaws.com' },
-          },
-        }),
-      ]),
-    });
+        policy: cr.AwsCustomResourcePolicy.fromStatements([
+          new iam.PolicyStatement({
+            actions: [
+              'bedrock:PutModelInvocationLoggingConfiguration',
+              'bedrock:GetModelInvocationLoggingConfiguration',
+            ],
+            resources: ['*'],
+          }),
+          // Required so the custom resource can hand the delivery role to Bedrock
+          // when configuring invocation logging.
+          new iam.PolicyStatement({
+            actions: ['iam:PassRole'],
+            resources: [bedrockLoggingRole.roleArn],
+            conditions: {
+              StringEquals: { 'iam:PassedToService': 'bedrock.amazonaws.com' },
+            },
+          }),
+        ]),
+      });
 
-    // Force the delivery role and its inline policy to fully settle before
-    // Bedrock validates them. Without this, the custom resource can call
-    // PutModelInvocationLoggingConfiguration before the role's policy has
-    // propagated, producing a "Failed to validate permissions" error.
-    bedrockLoggingConfig.node.addDependency(bedrockLoggingRole);
+      // Force the delivery role and its inline policy to fully settle before
+      // Bedrock validates them. Without this, the custom resource can call
+      // PutModelInvocationLoggingConfiguration before the role's policy has
+      // propagated, producing a "Failed to validate permissions" error.
+      bedrockLoggingConfig.node.addDependency(bedrockLoggingRole);
+    }
 
     this.bedrockLogGroup = bedrockLogGroup;
 
