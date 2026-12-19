@@ -88,8 +88,8 @@ Dependency rules: `core` imports nothing outside itself (zod is the sole externa
 
 ### Prerequisites
 
-- Node.js 20 LTS (see `.nvmrc`)
-- pnpm 9.x (`corepack enable` handles this)
+- Node.js 26 (see `.nvmrc`)
+- pnpm 9.15.9, pinned in `packageManager` (`corepack enable` handles this)
 - AWS account with CDK bootstrapped (for deployment)
 
 ### Install and build
@@ -133,7 +133,7 @@ pnpm --filter @hecaton/cdk deploy --all
 | Layer | Technology |
 |-------|-----------|
 | Language | TypeScript 5.5, strict mode, ESM-only |
-| Package manager | pnpm 9.x with workspaces |
+| Package manager | pnpm 9.15.9 with workspaces |
 | Validation | zod 3.23 |
 | Infrastructure | aws-cdk-lib 2.258+ |
 | Runtime | AWS Lambda (esbuild bundled) |

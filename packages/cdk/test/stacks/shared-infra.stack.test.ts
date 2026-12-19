@@ -3,6 +3,7 @@ import { App } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { NamingGenerator, EnvVar } from '@hecaton/core';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
+import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
 import { DEFAULT_GUARDRAIL_CONFIG } from '../../lib/stacks/shared-infra.stack.js';
 
 // Shared synth — all tests use the same stage:'test' config, so synth once.
@@ -355,10 +356,10 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('uses nodejs20.x runtime', () => {
+    it('uses the configured Node.js runtime', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'hecaton-test-breaker-trip',
-        Runtime: 'nodejs20.x',
+        Runtime: LAMBDA_RUNTIME.name,
       });
     });
 
@@ -587,10 +588,10 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('uses nodejs20.x runtime', () => {
+    it('uses the configured Node.js runtime', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'hecaton-test-drift-detection',
-        Runtime: 'nodejs20.x',
+        Runtime: LAMBDA_RUNTIME.name,
       });
     });
 

@@ -14,6 +14,7 @@ import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
+import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 import { NamingGenerator, EnvVar } from '@hecaton/core';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -135,13 +136,13 @@ export class SharedInfraStack extends cdk.Stack {
     const breakerLambda = new NodejsFunction(this, 'BreakerLambda', {
       functionName: naming.lambdaName('breaker-trip'),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'breaker-trip.alarm.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         // getBreakerDependencies() → getDependencies() requires the grant
@@ -203,13 +204,13 @@ export class SharedInfraStack extends cdk.Stack {
     const grantLambda = new NodejsFunction(this, 'GrantShapeLambda', {
       functionName: naming.lambdaName('grant-shape'),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'grant-shape.http.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
@@ -222,13 +223,13 @@ export class SharedInfraStack extends cdk.Stack {
     const revokeLambda = new NodejsFunction(this, 'RevokeShapeLambda', {
       functionName: naming.lambdaName('revoke-shape'),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'revoke-shape.http.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
@@ -241,13 +242,13 @@ export class SharedInfraStack extends cdk.Stack {
     const fleetLambda = new NodejsFunction(this, 'QueryFleetStateLambda', {
       functionName: naming.lambdaName('query-fleet-state'),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'query-fleet-state.http.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
@@ -343,13 +344,13 @@ export class SharedInfraStack extends cdk.Stack {
     const driftLambda = new NodejsFunction(this, 'DriftDetectionLambda', {
       functionName: naming.driftDetectionLambdaName(),
       entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'drift-detect.event.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
       bundling: {
         externalModules: ['@aws-sdk/*'],
-        target: 'node20',
+        target: ESBUILD_TARGET,
       },
       environment: {
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,

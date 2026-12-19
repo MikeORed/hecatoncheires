@@ -5,6 +5,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { EnvVar } from '@hecaton/core';
+import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
 import {
   AgentPolicyModulator,
   ProfileBinding,
@@ -40,7 +41,7 @@ function createTemplate(overrides?: {
   });
 
   const mockLambda = new lambda.Function(stack, 'MockBreakerLambda', {
-    runtime: lambda.Runtime.NODEJS_20_X,
+    runtime: LAMBDA_RUNTIME,
     handler: 'index.handler',
     code: lambda.Code.fromInline('exports.handler = async () => {}'),
   });
@@ -311,11 +312,11 @@ describe('AgentPolicyModulator construct', () => {
   });
 
   describe('RegistrySeed Lambda configuration', () => {
-    it('uses Node.js 20 runtime', () => {
+    it('uses the configured Node.js runtime', () => {
       const template = createTemplate();
       const functions = template.findResources('AWS::Lambda::Function');
       const registrySeedFunctions = Object.values(functions).filter(
-        (fn) => fn.Properties.Runtime === 'nodejs20.x' && fn.Properties.MemorySize === 128,
+        (fn) => fn.Properties.Runtime === LAMBDA_RUNTIME.name && fn.Properties.MemorySize === 128,
       );
       expect(registrySeedFunctions.length).toBeGreaterThanOrEqual(1);
     });

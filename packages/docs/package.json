@@ -11,6 +11,6 @@
   "dependencies": {
     "astro": "^5.9",
     "@astrojs/mdx": "^4.3",
-    "@astrojs/rss": "^4.0"
+    "@astrojs/rss": "^4.0.20"
   }
 }

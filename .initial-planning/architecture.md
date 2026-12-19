@@ -407,15 +407,15 @@ Pin to current stable. These are the floor versions for project init:
 
 | Dependency | Version | Notes |
 |---|---|---|
-| Node.js | 20 LTS | Lambda runtime target |
+| Node.js | 26 | Lambda runtime target (`nodejs26.x`) |
 | TypeScript | ^5.5 | Strict mode, no implicit any |
-| pnpm | 9.x | Workspace tooling |
+| pnpm | 9.15.9 | Workspace tooling |
 | Vitest | ^4.0 | Test runner, all packages |
 | zod | ^3.23 | Schema validation, core's only external dep |
 | aws-cdk-lib | ^2.258.0 | Floor for stable CfnHarness in bedrockagentcore module |
 | constructs | ^10.0 | CDK peer dep |
 | @aws-sdk/* | ^3.x (latest) | Lambda runtime, bundled per-handler via esbuild |
-| esbuild | ^0.21 | Handler bundling (CDK NodejsFunction uses this) |
+| esbuild | ^0.28 | Handler bundling (CDK NodejsFunction uses this) |
 
 `packages/web` framework TBD. Likely Vite + React. Selected when the package materializes in Phase 3.
 

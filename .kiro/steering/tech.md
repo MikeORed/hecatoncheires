@@ -2,13 +2,13 @@
 
 ## Runtime & Language
 
-- **Node.js 20 LTS** (`.nvmrc`)
+- **Node.js 26** (`.nvmrc`)
 - **TypeScript ^5.5** — strict mode, `noImplicitAny`, `strictNullChecks`, `noUnusedLocals`, `noUnusedParameters`
 - **ESM-only** — all packages set `"type": "module"`, module resolution is `Node16`
 
 ## Package Manager
 
-- **pnpm 9.x** with workspaces (`packages/*`)
+- **pnpm 9.15.9** (pinned in `packageManager`) with workspaces (`packages/*`)
 - Cross-package references use `workspace:*` protocol
 
 ## Key Dependencies
@@ -19,7 +19,7 @@
 | aws-cdk-lib ^2.258.0 | cdk | Infrastructure as code |
 | constructs ^10.0 | cdk | CDK peer dependency |
 | @aws-sdk/* ^3 | api | DynamoDB, IAM, EventBridge, CloudWatch clients |
-| esbuild ^0.21 | api | Lambda handler bundling |
+| esbuild ^0.28 | api, cdk | Lambda handler bundling |
 
 ## Dev Dependencies (root)
 
