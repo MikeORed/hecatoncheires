@@ -130,17 +130,13 @@ describe('SharedInfraStack', () => {
   describe('Tag propagation', () => {
     it('applies hecatoncheires:managed tag to EventBridge bus', () => {
       template.hasResourceProperties('AWS::Events::EventBus', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:managed`, Value: 'true' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:managed`, Value: 'true' }]),
       });
     });
 
     it('applies hecatoncheires:stage tag to SNS topic', () => {
       template.hasResourceProperties('AWS::SNS::Topic', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:stage`, Value: 'test' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:stage`, Value: 'test' }]),
       });
     });
 
@@ -178,16 +174,12 @@ describe('SharedInfraStack', () => {
     it('does not apply hecatoncheires:config or hecatoncheires:agent-type to EventBridge bus', () => {
       template.hasResourceProperties('AWS::Events::EventBus', {
         Tags: Match.not(
-          Match.arrayWith([
-            Match.objectLike({ Key: `${naming.projectFullName}:config` }),
-          ]),
+          Match.arrayWith([Match.objectLike({ Key: `${naming.projectFullName}:config` })]),
         ),
       });
       template.hasResourceProperties('AWS::Events::EventBus', {
         Tags: Match.not(
-          Match.arrayWith([
-            Match.objectLike({ Key: `${naming.projectFullName}:agent-type` }),
-          ]),
+          Match.arrayWith([Match.objectLike({ Key: `${naming.projectFullName}:agent-type` })]),
         ),
       });
     });
@@ -195,16 +187,12 @@ describe('SharedInfraStack', () => {
     it('does not apply hecatoncheires:config or hecatoncheires:agent-type to DynamoDB tables', () => {
       template.hasResourceProperties('AWS::DynamoDB::Table', {
         Tags: Match.not(
-          Match.arrayWith([
-            Match.objectLike({ Key: `${naming.projectFullName}:config` }),
-          ]),
+          Match.arrayWith([Match.objectLike({ Key: `${naming.projectFullName}:config` })]),
         ),
       });
       template.hasResourceProperties('AWS::DynamoDB::Table', {
         Tags: Match.not(
-          Match.arrayWith([
-            Match.objectLike({ Key: `${naming.projectFullName}:agent-type` }),
-          ]),
+          Match.arrayWith([Match.objectLike({ Key: `${naming.projectFullName}:agent-type` })]),
         ),
       });
     });
@@ -542,16 +530,12 @@ describe('SharedInfraStack', () => {
     it('does not apply hecatoncheires:config or hecatoncheires:agent-type to AppConfig Application', () => {
       template.hasResourceProperties('AWS::AppConfig::Application', {
         Tags: Match.not(
-          Match.arrayWith([
-            Match.objectLike({ Key: `${naming.projectFullName}:config` }),
-          ]),
+          Match.arrayWith([Match.objectLike({ Key: `${naming.projectFullName}:config` })]),
         ),
       });
       template.hasResourceProperties('AWS::AppConfig::Application', {
         Tags: Match.not(
-          Match.arrayWith([
-            Match.objectLike({ Key: `${naming.projectFullName}:agent-type` }),
-          ]),
+          Match.arrayWith([Match.objectLike({ Key: `${naming.projectFullName}:agent-type` })]),
         ),
       });
     });
@@ -719,6 +703,48 @@ describe('SharedInfraStack', () => {
       template.hasOutput('BedrockLogGroupArn', {
         Export: { Name: 'TestStack-bedrockLogGroupArn' },
       });
+    });
+  });
+});
+
+describe('SharedInfraStack manageBedrockLogging', () => {
+  const loggingCustomResources = (t: Template) =>
+    Object.values(t.findResources('Custom::AWS')).filter((r) =>
+      JSON.stringify(r.Properties).includes('putModelInvocationLoggingConfiguration'),
+    );
+
+  it('creates the BedrockLoggingConfig custom resource by default', () => {
+    expect(loggingCustomResources(template)).toHaveLength(1);
+  });
+
+  it('creates the custom resource when manageBedrockLogging is true', () => {
+    const t = Template.fromStack(
+      new SharedInfraStack(new App(), 'LoggingOnStack', {
+        stage: 'test',
+        manageBedrockLogging: true,
+      }),
+    );
+    expect(loggingCustomResources(t)).toHaveLength(1);
+  });
+
+  it('omits the custom resource but keeps log group, bucket, and delivery role when disabled', () => {
+    const t = Template.fromStack(
+      new SharedInfraStack(new App(), 'LoggingOffStack', {
+        stage: 'test',
+        manageBedrockLogging: false,
+      }),
+    );
+    expect(loggingCustomResources(t)).toHaveLength(0);
+    t.hasResourceProperties('AWS::Logs::LogGroup', {
+      LogGroupName: '/aws/bedrock/invocations/test',
+    });
+    t.resourceCountIs('AWS::S3::Bucket', 1);
+    t.hasResourceProperties('AWS::IAM::Role', {
+      AssumeRolePolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({ Principal: { Service: 'bedrock.amazonaws.com' } }),
+        ]),
+      },
     });
   });
 });

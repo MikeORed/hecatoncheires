@@ -52,6 +52,12 @@ export const DEFAULT_GUARDRAIL_CONFIG: GuardrailPolicyConfig = {
 
 export interface SharedInfraStackProps extends cdk.StackProps {
   stage: string;
+  /**
+   * Whether to create the BedrockLoggingConfig custom resource, which sets the
+   * account-level Bedrock invocation logging configuration. Defaults to true.
+   * The log group, overflow bucket, and delivery role are created either way.
+   */
+  manageBedrockLogging?: boolean;
 }
 
 /**
@@ -76,7 +82,7 @@ export class SharedInfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: SharedInfraStackProps) {
     super(scope, id, props);
 
-    const { stage } = props;
+    const { stage, manageBedrockLogging = true } = props;
     const naming = new NamingGenerator(stage);
 
     // --- EventBridge custom bus ---
@@ -241,7 +247,16 @@ export class SharedInfraStack extends cdk.Stack {
 
     const fleetLambda = new NodejsFunction(this, 'QueryFleetStateLambda', {
       functionName: naming.lambdaName('query-fleet-state'),
-      entry: join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', 'query-fleet-state.http.ts'),
+      entry: join(
+        __dirname,
+        '..',
+        '..',
+        '..',
+        'api',
+        'src',
+        'handlers',
+        'query-fleet-state.http.ts',
+      ),
       runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
@@ -480,73 +495,77 @@ export class SharedInfraStack extends cdk.Stack {
       }),
     );
 
-    // Custom resource to enable Bedrock model invocation logging
-    const bedrockLoggingConfig = new cr.AwsCustomResource(this, 'BedrockLoggingConfig', {
-      onCreate: {
-        service: 'Bedrock',
-        action: 'putModelInvocationLoggingConfiguration',
-        parameters: {
-          loggingConfig: {
-            cloudWatchConfig: {
-              logGroupName: bedrockLogGroup.logGroupName,
-              roleArn: bedrockLoggingRole.roleArn,
-              largeDataDeliveryS3Config: {
-                bucketName: bedrockOverflowBucket.bucketName,
-                keyPrefix: bedrockOverflowKeyPrefix,
+    // Custom resource to enable Bedrock model invocation logging. The underlying
+    // API sets an account-level singleton, so stages that must not touch it
+    // (e.g. itest stages) disable it with manageBedrockLogging=false.
+    if (manageBedrockLogging) {
+      const bedrockLoggingConfig = new cr.AwsCustomResource(this, 'BedrockLoggingConfig', {
+        onCreate: {
+          service: 'Bedrock',
+          action: 'putModelInvocationLoggingConfiguration',
+          parameters: {
+            loggingConfig: {
+              cloudWatchConfig: {
+                logGroupName: bedrockLogGroup.logGroupName,
+                roleArn: bedrockLoggingRole.roleArn,
+                largeDataDeliveryS3Config: {
+                  bucketName: bedrockOverflowBucket.bucketName,
+                  keyPrefix: bedrockOverflowKeyPrefix,
+                },
               },
+              textDataDeliveryEnabled: true,
+              imageDataDeliveryEnabled: false,
+              embeddingDataDeliveryEnabled: false,
             },
-            textDataDeliveryEnabled: true,
-            imageDataDeliveryEnabled: false,
-            embeddingDataDeliveryEnabled: false,
           },
+          physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
         },
-        physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
-      },
-      onUpdate: {
-        service: 'Bedrock',
-        action: 'putModelInvocationLoggingConfiguration',
-        parameters: {
-          loggingConfig: {
-            cloudWatchConfig: {
-              logGroupName: bedrockLogGroup.logGroupName,
-              roleArn: bedrockLoggingRole.roleArn,
-              largeDataDeliveryS3Config: {
-                bucketName: bedrockOverflowBucket.bucketName,
-                keyPrefix: bedrockOverflowKeyPrefix,
+        onUpdate: {
+          service: 'Bedrock',
+          action: 'putModelInvocationLoggingConfiguration',
+          parameters: {
+            loggingConfig: {
+              cloudWatchConfig: {
+                logGroupName: bedrockLogGroup.logGroupName,
+                roleArn: bedrockLoggingRole.roleArn,
+                largeDataDeliveryS3Config: {
+                  bucketName: bedrockOverflowBucket.bucketName,
+                  keyPrefix: bedrockOverflowKeyPrefix,
+                },
               },
+              textDataDeliveryEnabled: true,
+              imageDataDeliveryEnabled: false,
+              embeddingDataDeliveryEnabled: false,
             },
-            textDataDeliveryEnabled: true,
-            imageDataDeliveryEnabled: false,
-            embeddingDataDeliveryEnabled: false,
           },
+          physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
         },
-        physicalResourceId: cr.PhysicalResourceId.of('bedrock-logging-config'),
-      },
-      policy: cr.AwsCustomResourcePolicy.fromStatements([
-        new iam.PolicyStatement({
-          actions: [
-            'bedrock:PutModelInvocationLoggingConfiguration',
-            'bedrock:GetModelInvocationLoggingConfiguration',
-          ],
-          resources: ['*'],
-        }),
-        // Required so the custom resource can hand the delivery role to Bedrock
-        // when configuring invocation logging.
-        new iam.PolicyStatement({
-          actions: ['iam:PassRole'],
-          resources: [bedrockLoggingRole.roleArn],
-          conditions: {
-            StringEquals: { 'iam:PassedToService': 'bedrock.amazonaws.com' },
-          },
-        }),
-      ]),
-    });
+        policy: cr.AwsCustomResourcePolicy.fromStatements([
+          new iam.PolicyStatement({
+            actions: [
+              'bedrock:PutModelInvocationLoggingConfiguration',
+              'bedrock:GetModelInvocationLoggingConfiguration',
+            ],
+            resources: ['*'],
+          }),
+          // Required so the custom resource can hand the delivery role to Bedrock
+          // when configuring invocation logging.
+          new iam.PolicyStatement({
+            actions: ['iam:PassRole'],
+            resources: [bedrockLoggingRole.roleArn],
+            conditions: {
+              StringEquals: { 'iam:PassedToService': 'bedrock.amazonaws.com' },
+            },
+          }),
+        ]),
+      });
 
-    // Force the delivery role and its inline policy to fully settle before
-    // Bedrock validates them. Without this, the custom resource can call
-    // PutModelInvocationLoggingConfiguration before the role's policy has
-    // propagated, producing a "Failed to validate permissions" error.
-    bedrockLoggingConfig.node.addDependency(bedrockLoggingRole);
+      // Force the delivery role and its inline policy to fully settle before
+      // Bedrock validates them. Without this, the custom resource can call
+      // PutModelInvocationLoggingConfiguration before the role's policy has
+      // propagated, producing a "Failed to validate permissions" error.
+      bedrockLoggingConfig.node.addDependency(bedrockLoggingRole);
+    }
 
     this.bedrockLogGroup = bedrockLogGroup;
 

@@ -124,9 +124,9 @@ describe('isKnownPrincipal property tests', () => {
       fc.assert(
         fc.property(
           unrecognizedArn,
-          fc.array(anyValidArn, { minLength: 1, maxLength: 5 }).map((arns) =>
-            arns.map((a) => a.arn),
-          ),
+          fc
+            .array(anyValidArn, { minLength: 1, maxLength: 5 })
+            .map((arns) => arns.map((a) => a.arn)),
           (modifierArn, knownPrincipals) => {
             expect(isKnownPrincipal(modifierArn, knownPrincipals)).toBe(false);
           },
@@ -189,10 +189,7 @@ describe('isKnownPrincipal property tests', () => {
           (modifier, existingPrincipals, _extraArn) => {
             // Create a known principal with the same role name as modifier
             const matchingPrincipal = `arn:aws:iam::000000000000:role/${modifier.roleName}`;
-            const knownArns = [
-              ...existingPrincipals.map((kp) => kp.arn),
-              matchingPrincipal,
-            ];
+            const knownArns = [...existingPrincipals.map((kp) => kp.arn), matchingPrincipal];
 
             expect(isKnownPrincipal(modifier.arn, knownArns)).toBe(true);
           },

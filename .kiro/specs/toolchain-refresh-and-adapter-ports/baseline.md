@@ -91,3 +91,44 @@ Changes: `packageManager` set to `pnpm@10.34.10`; the `pnpm.onlyBuiltDependencie
 | `pnpm --filter @hecaton/cdk synth` | 1 | `cdk.json` runs `npx tsx bin/app.ts`; `npx` (Volta shim on this machine) fails to resolve tsx, even for `npx tsx --version` outside pnpm. `pnpm exec tsx bin/app.ts` synthesizes with exit 0. Looks like a local Windows/Volta quirk; not confirmed against pnpm 9. Task 3.1 should re-check it. |
 
 CI: every workflow uses `pnpm/action-setup@v4` with no `version`, so it reads `packageManager`. Only `docs.yml` hardcoded a version (`pnpm@9` for `withastro/action`, which needs it because `packages/docs/package.json` has no `packageManager`). It now matches. Running pnpm 10 required `CI=true` for non-interactive install (an earlier interactive `pnpm install` hung).
+
+## Test stage baseline (task 3.1)
+
+Run after the toolchain waves (tasks 2.1 to 2.7), on Node v26.15.1 and pnpm 10.34.10 (`lockfileVersion` unchanged). Install used `CI=true`. This is the baseline for the feature waves.
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm install --frozen-lockfile` | 0 | Pass. Lockfile up to date; `sharp` build script ignored (expected). |
+| `pnpm build` | 0 | Pass. |
+| `pnpm lint` | 0 | Pass. |
+| `pnpm format:check` | 0 | Pass after fixes below. |
+| `pnpm test` | 0 | Pass. 49 files passed, 1 skipped (50). 626 tests passed, 5 todo (631). About 156 s. |
+| `pnpm --filter @hecaton/cdk synth` | 0 | Pass for `Hecaton-Dev-SharedInfra` and `Hecaton-Dev-AgentConfig-TestManaged`, after the `cdk.json` fix below. |
+
+Deploy to the Dev_Stage and the smoke check are not part of this task (task 3.3).
+
+### Failures found and fixes
+
+1. **`format:check` failed on 143 files.** Two separate causes.
+   - *CRLF line endings (local artifact, now guarded).* The index holds LF (`git ls-files --eol` shows `i/lf w/crlf`); the CRLF comes only from `core.autocrlf=true` on this Windows checkout, so Linux CI was not affected. I did not change git config. I added a repo-level `.gitattributes` (`* text=auto eol=lf`) so Windows checkouts get LF working trees and match Prettier's default `endOfLine: lf`. I rejected `endOfLine: "auto"` in `.prettierrc` because it would let CRLF or mixed endings pass in CI. The existing working tree stayed CRLF until Prettier rewrote the `.ts` files as LF.
+   - *Real formatting drift (not a CRLF issue).* After normalizing CRLF to LF, 45 files still failed `prettier --check`. The refreshed Prettier (3.10.3) formats some long lines differently (for example, long object property values now wrap). I ran `pnpm format`. The change is formatting only, 46 `.ts` files under `packages/`. This would also have failed on CI.
+2. **`cdk synth` failed because `cdk.json` ran `npx tsx bin/app.ts`** and `npx` is a Volta shim on this machine that cannot resolve `tsx`. Changed the `app` command to `pnpm exec tsx bin/app.ts`. It uses the `tsx` devDependency of `packages/cdk` (requirement 4.7), runs from the package directory that `cdk` uses as cwd, and does not depend on `npx`. The same command is what the planned synth helper (task 8.2) uses.
+3. **One transient `EPERM` on `rename` in `packages/cdk/cdk.out`** during the first synth after the test run (Windows file lock on the asset staging directory). Two later runs passed with exit 0. `cdk.out` is git-ignored. Not treated as a defect.
+
+### Notes
+- `packages/api/scripts/smoke-check.mjs` exists untracked in the working tree; it belongs to task 3.2 and was not touched here.
+
+## Test stage: Dev_Stage deploy and smoke check (task 3.3)
+
+Target: stage `dev`, AWS profile `temp-creds-1`, account 723944466306, region us-east-1 (from `deploy-verify-agentcore-harness.tmp.md`).
+
+| Step | Result |
+|---|---|
+| `pnpm --filter @hecaton/cdk exec cdk deploy --all --require-approval never -c stage=dev --profile temp-creds-1` | Pass. `Hecaton-Dev-SharedInfra` and `Hecaton-Dev-AgentConfig-TestManaged` both `UPDATE_COMPLETE` (runtime update to nodejs26.x). No stack replaced or deleted. |
+| Restore tripped `test-managed` agent | Done. Re-granted `core-invocation` with `onboard-agent-grant.mjs` (policy `hecaton-operating-policy`, deny-all replaced by Allow); token alarm set to OK (all three component alarms and composite `hecaton-dev-test-managed-composite` are OK); registry `#META` set to `breakerState=armed`, `status=active`. |
+| `node packages/api/scripts/smoke-check.mjs --stage dev --profile temp-creds-1` | Pass, exit 0. Five `hecaton-dev-*` Lambdas on `nodejs26.x`; `GET /fleet` returned 200, `success=true`, 1 well-formed agent. |
+
+Observations:
+- The operating policy now holds many duplicated Allow statement pairs, one per past `core-invocation` grant in the ledger. This is functionally harmless but shows grant assembly does not dedupe repeated grants of the same shape. Not addressed here.
+- The deploy command exits 1 under PowerShell only because CDK writes warnings to stderr; CloudFormation reported success for both stacks.
+- The runbook's `ProfileEntityId` changed from `s1u33wxmls7k` to `yxnzsy9vnm8q`; the registry and policy use the current value.

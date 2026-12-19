@@ -135,21 +135,15 @@ describe('AgentPolicyModulator construct', () => {
       const template = createTemplate({ profileBindings: [binding] });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'my-profile-entity' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'my-profile-entity' }]),
       });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'GuardrailBlocked',
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'my-profile-entity' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'my-profile-entity' }]),
       });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'GuardrailObserved',
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'my-profile-entity' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'my-profile-entity' }]),
       });
     });
   });
@@ -179,15 +173,11 @@ describe('AgentPolicyModulator construct', () => {
       const template = createTemplate({ profileBindings: twoBindings });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'profile-a-id' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-a-id' }]),
       });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'profile-b-id' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-b-id' }]),
       });
     });
 
@@ -204,17 +194,13 @@ describe('AgentPolicyModulator construct', () => {
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
         Threshold: 10000,
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'profile-a-id' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-a-id' }]),
       });
       // Secondary profile should fall back to agent-level default (50000)
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
         Threshold: 50000,
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'profile-b-id' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-b-id' }]),
       });
     });
   });
@@ -243,9 +229,7 @@ describe('AgentPolicyModulator construct', () => {
     it('composite alarm has an alarm action referencing the Breaker Lambda', () => {
       const template = createTemplate();
       template.hasResourceProperties('AWS::CloudWatch::CompositeAlarm', {
-        AlarmActions: Match.arrayWith([
-          Match.objectLike({ 'Fn::GetAtt': Match.anyValue() }),
-        ]),
+        AlarmActions: Match.arrayWith([Match.objectLike({ 'Fn::GetAtt': Match.anyValue() })]),
       });
     });
 
@@ -448,9 +432,7 @@ describe('AgentPolicyModulator construct', () => {
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         Namespace: 'AWS/Bedrock',
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([
-          { Name: 'InferenceProfileId', Value: 'contract-profile-id' },
-        ]),
+        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'contract-profile-id' }]),
         Statistic: 'Sum',
         Period: 3600,
         Threshold: 500,

@@ -2,6 +2,12 @@
 export type { GrantLedgerPort } from './ports/grant-ledger.port.js';
 export type { OperatingPolicyPort } from './ports/operating-policy.port.js';
 export type { BusEmitterPort, BusEvent } from './ports/bus-emitter.port.js';
+export type { RuntimeTunablesPort } from './ports/runtime-tunables.port.js';
+export type { MetricEmitterPort } from './ports/metric-emitter.port.js';
+// Adapters
+export { AppConfigRuntimeTunablesAdapter } from './adapters/appconfig/runtime-tunables.adapter.js';
+export type { AppConfigRuntimeTunablesOptions } from './adapters/appconfig/runtime-tunables.adapter.js';
+export { CloudWatchMetricEmitterAdapter } from './adapters/cloudwatch/metric-emitter.adapter.js';
 
 // Response envelope utilities
 export { successResponse, errorResponse } from './adapters/http/dto/responses/envelope.js';

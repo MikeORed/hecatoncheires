@@ -33,9 +33,7 @@ describe('RuntimeTunables Factory - Property Tests', () => {
         const result = createRuntimeTunables(input);
 
         expect(Object.isFrozen(result)).toBe(true);
-        expect(result.thresholds.outputTokensPerHour).toBe(
-          input.thresholds.outputTokensPerHour,
-        );
+        expect(result.thresholds.outputTokensPerHour).toBe(input.thresholds.outputTokensPerHour);
         expect(result.thresholds.guardrailBlocksPer10Min).toBe(
           input.thresholds.guardrailBlocksPer10Min,
         );
@@ -45,9 +43,7 @@ describe('RuntimeTunables Factory - Property Tests', () => {
         expect(result.featureFlags.pipelineSpeedBreaker).toBe(
           input.featureFlags.pipelineSpeedBreaker,
         );
-        expect(result.featureFlags.timeBoxedGrants).toBe(
-          input.featureFlags.timeBoxedGrants,
-        );
+        expect(result.featureFlags.timeBoxedGrants).toBe(input.featureFlags.timeBoxedGrants);
       }),
       PBT_CONFIG,
     );
@@ -84,7 +80,9 @@ describe('RuntimeTunables Factory - Property Tests', () => {
       // Non-integer threshold values
       fc.record({
         thresholds: fc.record({
-          outputTokensPerHour: fc.double({ min: 0.1, max: 100, noNaN: true }).filter((n) => !Number.isInteger(n)),
+          outputTokensPerHour: fc
+            .double({ min: 0.1, max: 100, noNaN: true })
+            .filter((n) => !Number.isInteger(n)),
           guardrailBlocksPer10Min: positiveIntArb,
           guardrailObservationsPerHour: positiveIntArb,
         }),
@@ -123,9 +121,7 @@ describe('RuntimeTunables Factory - Property Tests', () => {
         } catch (err) {
           expect(err).toBeInstanceOf(ValidationError);
           expect((err as ValidationError).details).toBeDefined();
-          expect(
-            Object.keys((err as ValidationError).details!).length,
-          ).toBeGreaterThan(0);
+          expect(Object.keys((err as ValidationError).details!).length).toBeGreaterThan(0);
         }
       }),
       PBT_CONFIG,

@@ -69,7 +69,9 @@ describe('GrantLedgerAdapter', () => {
             configName: { S: 'test-agent' },
             grantId: { S: '01912345-6789-7abc-8def-0123456789ab' },
             shapeName: { S: 'core-invocation' },
-            parameters: { S: '{"inferenceProfileArn":"arn:aws:bedrock:us-east-1:123:profile/test"}' },
+            parameters: {
+              S: '{"inferenceProfileArn":"arn:aws:bedrock:us-east-1:123:profile/test"}',
+            },
             grantedAt: { S: '2026-07-20T12:00:00.000Z' },
             grantedBy: { S: 'admin@company.com' },
           },

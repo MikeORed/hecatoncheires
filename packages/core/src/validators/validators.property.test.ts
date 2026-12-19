@@ -52,24 +52,29 @@ describe('Validators Property Tests', () => {
      */
     it('Property 12: validates that unknown shapes produce ShapeNotFoundError', () => {
       fc.assert(
-        fc.property(arbConfigName, arbUnknownShapeName, arbDatetime, (configName, shapeName, grantedAt) => {
-          const grant: GrantRecord = {
-            configName,
-            shapeName,
-            parameters: {},
-            grantedAt,
-            grantedBy: 'test-user',
-          };
+        fc.property(
+          arbConfigName,
+          arbUnknownShapeName,
+          arbDatetime,
+          (configName, shapeName, grantedAt) => {
+            const grant: GrantRecord = {
+              configName,
+              shapeName,
+              parameters: {},
+              grantedAt,
+              grantedBy: 'test-user',
+            };
 
-          const result: ValidationResult = validateGrant(grant, SHAPE_CATALOG);
+            const result: ValidationResult = validateGrant(grant, SHAPE_CATALOG);
 
-          expect(result.valid).toBe(false);
-          if (!result.valid) {
-            expect(result.error).toBeInstanceOf(ShapeNotFoundError);
-            expect(result.error.code).toBe('SHAPE_NOT_FOUND');
-            expect(result.error.details?.shapeName).toBe(shapeName);
-          }
-        }),
+            expect(result.valid).toBe(false);
+            if (!result.valid) {
+              expect(result.error).toBeInstanceOf(ShapeNotFoundError);
+              expect(result.error.code).toBe('SHAPE_NOT_FOUND');
+              expect(result.error.details?.shapeName).toBe(shapeName);
+            }
+          },
+        ),
         PBT_CONFIG,
       );
     });
@@ -160,14 +165,18 @@ describe('Validators Property Tests', () => {
               expiresAt = grantedAt;
             } else {
               // expiresAt is earlier than grantedAt
-              const earlier = new Date(baseDate.getTime() - Math.floor(Math.random() * 86400000) - 1);
+              const earlier = new Date(
+                baseDate.getTime() - Math.floor(Math.random() * 86400000) - 1,
+              );
               expiresAt = earlier.toISOString();
             }
 
             const grant: GrantRecord = {
               configName,
               shapeName: shape.shapeName,
-              parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123456789012:profile/test' },
+              parameters: {
+                inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123456789012:profile/test',
+              },
               grantedAt,
               grantedBy: 'test-user',
               expiresAt,

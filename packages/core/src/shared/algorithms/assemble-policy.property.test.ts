@@ -28,8 +28,7 @@ const arbArn = fc
     fc.string({ minLength: 1, maxLength: 30 }).filter((s) => s.trim().length > 0),
   )
   .map(
-    ([service, region, account, resource]) =>
-      `arn:aws:${service}:${region}:${account}:${resource}`,
+    ([service, region, account, resource]) => `arn:aws:${service}:${region}:${account}:${resource}`,
   );
 
 /**
@@ -121,27 +120,24 @@ describe('assemblePolicy property tests', () => {
   describe('Property 8: Policy assembly preserves all resolved statements without deduplication', () => {
     it('assembled policy Statement count equals sum of individually resolved statement counts', () => {
       fc.assert(
-        fc.property(
-          fc.array(arbValidGrant, { minLength: 1, maxLength: 5 }),
-          (grants) => {
-            const policy = assemblePolicy(grants, SHAPE_CATALOG, defaultContext);
+        fc.property(fc.array(arbValidGrant, { minLength: 1, maxLength: 5 }), (grants) => {
+          const policy = assemblePolicy(grants, SHAPE_CATALOG, defaultContext);
 
-            // Manually resolve each grant and count the total statements
-            const expectedCount = grants.reduce((sum, grant) => {
-              const template = SHAPE_CATALOG.find((t) => t.shapeName === grant.shapeName)!;
-              if (grant.shapeName === 'core-invocation') {
-                // core-invocation now produces TWO statements per template
-                // statement: one for the profile resource and one for the
-                // backing foundation models (gated by aws:InferenceProfileArn).
-                return sum + template.statements.length * 2;
-              }
-              const resolved = resolveShape(template, grant.parameters);
-              return sum + resolved.length;
-            }, 0);
+          // Manually resolve each grant and count the total statements
+          const expectedCount = grants.reduce((sum, grant) => {
+            const template = SHAPE_CATALOG.find((t) => t.shapeName === grant.shapeName)!;
+            if (grant.shapeName === 'core-invocation') {
+              // core-invocation now produces TWO statements per template
+              // statement: one for the profile resource and one for the
+              // backing foundation models (gated by aws:InferenceProfileArn).
+              return sum + template.statements.length * 2;
+            }
+            const resolved = resolveShape(template, grant.parameters);
+            return sum + resolved.length;
+          }, 0);
 
-            expect(policy.Statement).toHaveLength(expectedCount);
-          },
-        ),
+          expect(policy.Statement).toHaveLength(expectedCount);
+        }),
         { numRuns: 100 },
       );
     });
@@ -156,14 +152,11 @@ describe('assemblePolicy property tests', () => {
 
     it('any set of valid grants produces a valid IAM policy document', () => {
       fc.assert(
-        fc.property(
-          fc.array(arbValidGrant, { minLength: 0, maxLength: 5 }),
-          (grants) => {
-            const policy = assemblePolicy(grants, SHAPE_CATALOG, defaultContext);
-            const result = IamPolicyDocumentSchema.safeParse(policy);
-            expect(result.success).toBe(true);
-          },
-        ),
+        fc.property(fc.array(arbValidGrant, { minLength: 0, maxLength: 5 }), (grants) => {
+          const policy = assemblePolicy(grants, SHAPE_CATALOG, defaultContext);
+          const result = IamPolicyDocumentSchema.safeParse(policy);
+          expect(result.success).toBe(true);
+        }),
         { numRuns: 100 },
       );
     });

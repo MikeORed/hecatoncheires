@@ -209,9 +209,7 @@ describe('revoke-shape.http handler', () => {
 
     it('maps domain InternalError to 500', async () => {
       const mockDeps = createMockDeps();
-      mockDeps.grantLedger.deleteGrant.mockRejectedValue(
-        new InternalError('DynamoDB timeout', {}),
-      );
+      mockDeps.grantLedger.deleteGrant.mockRejectedValue(new InternalError('DynamoDB timeout', {}));
       vi.mocked(getDependencies).mockReturnValue(mockDeps);
 
       const result = await handler(

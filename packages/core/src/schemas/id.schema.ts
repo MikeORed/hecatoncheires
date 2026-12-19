@@ -7,8 +7,7 @@ import { z } from 'zod';
  *   - Version nibble `7` in the 13th position
  *   - Variant bits `10xx` (first nibble of 4th group is `8`, `9`, `a`, or `b`)
  */
-const UUIDV7_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UUIDV7_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /**
  * Schema validating that a string conforms to the UUIDv7 format.

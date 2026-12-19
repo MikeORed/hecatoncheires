@@ -1,16 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import {
-  AgentConfigurationSchema,
-  ConfigNamePattern,
-} from './agent-configuration.schema.js';
+import { AgentConfigurationSchema, ConfigNamePattern } from './agent-configuration.schema.js';
 
 describe('AgentConfigurationSchema', () => {
   const validInput = {
     configName: 'my-agent-01',
     agentType: 'agentcore-managed' as const,
-    modelBindings: [
-      { modelId: 'anthropic.claude-3-sonnet', label: 'primary' },
-    ],
+    modelBindings: [{ modelId: 'anthropic.claude-3-sonnet', label: 'primary' }],
     guardrailId: 'gr-abc123',
     owner: 'team-platform',
   };
@@ -36,11 +31,7 @@ describe('AgentConfigurationSchema', () => {
   });
 
   it('accepts all valid agentType values', () => {
-    for (const agentType of [
-      'agentcore-managed',
-      'openclaw',
-      'agentcore-runtime',
-    ] as const) {
+    for (const agentType of ['agentcore-managed', 'openclaw', 'agentcore-runtime'] as const) {
       const result = AgentConfigurationSchema.safeParse({
         ...validInput,
         agentType,
@@ -53,7 +44,11 @@ describe('AgentConfigurationSchema', () => {
     const result = AgentConfigurationSchema.parse({
       ...validInput,
       modelBindings: [
-        { modelId: 'anthropic.claude-3-sonnet', label: 'primary', thresholds: { outputTokensPerHour: 5000 } },
+        {
+          modelId: 'anthropic.claude-3-sonnet',
+          label: 'primary',
+          thresholds: { outputTokensPerHour: 5000 },
+        },
       ],
     });
     expect(result.modelBindings[0].thresholds?.outputTokensPerHour).toBe(5000);

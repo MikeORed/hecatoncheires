@@ -8,10 +8,7 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
 import { NamingGenerator, ConfigNamePattern } from '@hecaton/core';
 
-import {
-  AgentIdentity,
-  AgentIdentityOutputs,
-} from '../constructs/agent-identity.construct.js';
+import { AgentIdentity, AgentIdentityOutputs } from '../constructs/agent-identity.construct.js';
 import {
   AgentPolicyModulator,
   AgentPolicyModulatorOutputs,
@@ -135,9 +132,7 @@ export abstract class AgentConfigStack extends cdk.Stack {
         : cdk.Arn.format(
             {
               service: 'bedrock',
-              resource: binding.modelId.includes('.')
-                ? 'inference-profile'
-                : 'foundation-model',
+              resource: binding.modelId.includes('.') ? 'inference-profile' : 'foundation-model',
               resourceName: binding.modelId,
               arnFormat: cdk.ArnFormat.SLASH_RESOURCE_NAME,
               // Foundation-model ARNs are account-less; inference-profile ARNs
@@ -176,10 +171,8 @@ export abstract class AgentConfigStack extends cdk.Stack {
 
     const guardrail = new bedrock.CfnGuardrail(this, 'Guardrail', {
       name: naming.guardrailName(configName),
-      blockedInputMessaging:
-        'Your request was blocked by the content safety guardrail.',
-      blockedOutputsMessaging:
-        'The response was blocked by the content safety guardrail.',
+      blockedInputMessaging: 'Your request was blocked by the content safety guardrail.',
+      blockedOutputsMessaging: 'The response was blocked by the content safety guardrail.',
       contentPolicyConfig: {
         filtersConfig: mergedConfig.contentFilters.map((filter) => ({
           type: filter.type,
@@ -273,7 +266,7 @@ export abstract class AgentConfigStack extends cdk.Stack {
     );
 
     const strategyConfig =
-      stage === 'dev'
+      stage === 'dev' || stage.startsWith('itest')
         ? {
             deploymentDurationInMinutes: 0,
             growthFactor: 100,
@@ -340,10 +333,7 @@ export abstract class AgentConfigStack extends cdk.Stack {
     }
 
     // Merge denied topics: append override topics to default topics
-    const deniedTopics = [
-      ...defaultConfig.deniedTopics,
-      ...(overrides.deniedTopics ?? []),
-    ];
+    const deniedTopics = [...defaultConfig.deniedTopics, ...(overrides.deniedTopics ?? [])];
 
     return { contentFilters, deniedTopics };
   }

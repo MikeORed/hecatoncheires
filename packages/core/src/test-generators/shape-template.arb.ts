@@ -14,7 +14,10 @@ const arbIamAction = fc
 /**
  * Arbitrary for a single IAM action or an array of actions.
  */
-const arbActionField = fc.oneof(arbIamAction, fc.array(arbIamAction, { minLength: 1, maxLength: 4 }));
+const arbActionField = fc.oneof(
+  arbIamAction,
+  fc.array(arbIamAction, { minLength: 1, maxLength: 4 }),
+);
 
 /**
  * Arbitrary for a parameter placeholder name (used in resource ARNs).
@@ -52,12 +55,7 @@ const arbCondition = fc.option(
   fc.dictionary(
     fc.constantFrom('StringEquals', 'StringLike', 'ArnLike', 'IpAddress'),
     fc.dictionary(
-      fc.constantFrom(
-        'aws:RequestedRegion',
-        'aws:PrincipalOrgID',
-        's3:prefix',
-        'aws:SourceArn',
-      ),
+      fc.constantFrom('aws:RequestedRegion', 'aws:PrincipalOrgID', 's3:prefix', 'aws:SourceArn'),
       fc.string({ minLength: 1, maxLength: 50 }),
       { minKeys: 1, maxKeys: 2 },
     ),
@@ -88,7 +86,12 @@ export const arbIamStatementTemplate = fc
  */
 export const arbShapeTemplate = fc.record({
   shapeName: fc.string({ minLength: 1, maxLength: 60 }),
-  riskTier: fc.constantFrom('low' as const, 'medium' as const, 'high' as const, 'critical' as const),
+  riskTier: fc.constantFrom(
+    'low' as const,
+    'medium' as const,
+    'high' as const,
+    'critical' as const,
+  ),
   requiredParameters: fc.array(
     fc.constantFrom('accountId', 'region', 'bucketName', 'tableName', 'queueName', 'modelId'),
     { minLength: 0, maxLength: 5 },
@@ -101,7 +104,12 @@ export const arbShapeTemplate = fc.record({
  */
 export const arbInvalidShapeTemplate = fc.record({
   shapeName: fc.constant(''),
-  riskTier: fc.constantFrom('low' as const, 'medium' as const, 'high' as const, 'critical' as const),
+  riskTier: fc.constantFrom(
+    'low' as const,
+    'medium' as const,
+    'high' as const,
+    'critical' as const,
+  ),
   requiredParameters: fc.array(fc.string({ minLength: 1, maxLength: 20 }), {
     minLength: 0,
     maxLength: 5,

@@ -25,8 +25,7 @@ const arbProfileArn = fc
     fc.stringMatching(/^[a-z][a-z0-9-]*$/).filter((s) => s.length >= 3 && s.length <= 30),
   )
   .map(
-    ([region, account, name]) =>
-      `arn:aws:bedrock:${region}:${account}:inference-profile/${name}`,
+    ([region, account, name]) => `arn:aws:bedrock:${region}:${account}:inference-profile/${name}`,
   );
 
 /**
@@ -265,16 +264,14 @@ describe('AgentRegistryAdapter property tests', () => {
             // First call: TransactWriteItems fails with condition check
             // Second call: GetItem — findConflictingProfile checks profiles[0] first
             //   and finds it owned by existingAgentId
-            mockClient.send
-              .mockRejectedValueOnce(transactionError)
-              .mockResolvedValueOnce({
-                Item: {
-                  pk: { S: `PROFILE_ARN#${collidingProfileArn}` },
-                  sk: { S: '#LOCK' },
-                  agentId: { S: existingAgentId },
-                  profileArn: { S: collidingProfileArn },
-                },
-              });
+            mockClient.send.mockRejectedValueOnce(transactionError).mockResolvedValueOnce({
+              Item: {
+                pk: { S: `PROFILE_ARN#${collidingProfileArn}` },
+                sk: { S: '#LOCK' },
+                agentId: { S: existingAgentId },
+                profileArn: { S: collidingProfileArn },
+              },
+            });
 
             await expect(adapter.registerAgent(record)).rejects.toThrow(ProfileExclusivityError);
           },
@@ -317,16 +314,14 @@ describe('AgentRegistryAdapter property tests', () => {
               CancellationReasons: cancellationReasons,
             });
 
-            mockClient.send
-              .mockRejectedValueOnce(transactionError)
-              .mockResolvedValueOnce({
-                Item: {
-                  pk: { S: `PROFILE_ARN#${collidingProfileArn}` },
-                  sk: { S: '#LOCK' },
-                  agentId: { S: existingAgentId },
-                  profileArn: { S: collidingProfileArn },
-                },
-              });
+            mockClient.send.mockRejectedValueOnce(transactionError).mockResolvedValueOnce({
+              Item: {
+                pk: { S: `PROFILE_ARN#${collidingProfileArn}` },
+                sk: { S: '#LOCK' },
+                agentId: { S: existingAgentId },
+                profileArn: { S: collidingProfileArn },
+              },
+            });
 
             try {
               await adapter.registerAgent(record);
@@ -371,9 +366,7 @@ describe('AgentRegistryAdapter property tests', () => {
           // Each profile lock item uses the exclusivity condition
           for (let i = 0; i < profiles.length; i++) {
             const lockPut = transactItems[i].Put;
-            expect(lockPut.ConditionExpression).toBe(
-              'attribute_not_exists(pk) OR agentId = :aid',
-            );
+            expect(lockPut.ConditionExpression).toBe('attribute_not_exists(pk) OR agentId = :aid');
             expect(lockPut.ExpressionAttributeValues[':aid']).toEqual({
               S: record.agentId,
             });

@@ -14,10 +14,9 @@ export function resolveShape(
   const missing = template.requiredParameters.filter((p) => !(p in parameters));
 
   if (missing.length > 0) {
-    throw new InvalidShapeParametersError(
-      `Missing required parameters: ${missing.join(', ')}`,
-      { missingParameters: missing },
-    );
+    throw new InvalidShapeParametersError(`Missing required parameters: ${missing.join(', ')}`, {
+      missingParameters: missing,
+    });
   }
 
   return template.statements.map((stmt) => {

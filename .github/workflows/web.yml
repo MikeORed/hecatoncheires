@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths-ignore:
       - 'packages/docs/**'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'packages/docs/**'
 
 jobs:
   build-and-test:

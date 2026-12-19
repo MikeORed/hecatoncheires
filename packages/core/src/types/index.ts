@@ -9,6 +9,7 @@ import {
   GrantRecordSchema,
   IamPolicyDocumentSchema,
   IamStatementSchema,
+  MetricDatumSchema,
 } from '../schemas/index.js';
 
 export type AgentConfiguration = z.infer<typeof AgentConfigurationSchema>;
@@ -20,3 +21,5 @@ export type ShapeTemplate = z.infer<typeof ShapeTemplateSchema>;
 export type GrantRecord = z.infer<typeof GrantRecordSchema>;
 export type IamPolicyDocument = z.infer<typeof IamPolicyDocumentSchema>;
 export type IamStatement = z.infer<typeof IamStatementSchema>;
+export type MetricDatum = z.output<typeof MetricDatumSchema>;
+export type MetricDatumInput = z.input<typeof MetricDatumSchema>;

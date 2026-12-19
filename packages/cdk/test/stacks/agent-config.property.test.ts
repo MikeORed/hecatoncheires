@@ -17,7 +17,7 @@
 
 import { describe, it } from 'vitest';
 
-describe('CDK property tests (disabled — pending bundling optimization)', () => {
+describe('CDK property tests (disabled ï¿½ pending bundling optimization)', () => {
   it.todo('Property 1: Resource naming consistency');
   it.todo('Property 3: Tag propagation completeness');
   it.todo('Property 9: External principal validation for openclaw');

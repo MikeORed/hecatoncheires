@@ -13,7 +13,11 @@ function createTestStacks(overrides?: {
   stage?: string;
   configName?: string;
   agentType?: 'agentcore-managed' | 'openclaw' | 'agentcore-runtime';
-  modelBindings?: Array<{ modelId: string; label: string; thresholds?: { outputTokensPerHour: number } }>;
+  modelBindings?: Array<{
+    modelId: string;
+    label: string;
+    thresholds?: { outputTokensPerHour: number };
+  }>;
   externalPrincipalArn?: string;
   guardrailOverrides?: {
     contentFilters?: {
@@ -91,9 +95,7 @@ const openclawTemplate = openclawStacks.template;
 // Pre-synthesized for guardrail overrides test
 const guardrailOverrideStacks = createTestStacks({
   guardrailOverrides: {
-    contentFilters: [
-      { type: 'VIOLENCE', inputStrength: 'HIGH', outputStrength: 'HIGH' },
-    ],
+    contentFilters: [{ type: 'VIOLENCE', inputStrength: 'HIGH', outputStrength: 'HIGH' }],
     deniedTopics: [
       {
         name: 'harmful-instructions',
@@ -122,9 +124,7 @@ describe('AgentConfigStack (via TestAgentConfigStack)', () => {
   describe('Inference profile', () => {
     it('creates an inference profile tagged with hecatoncheires:config={configName}', () => {
       defaultTemplate.hasResourceProperties('AWS::Bedrock::ApplicationInferenceProfile', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:config`, Value: 'sre-ops' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:config`, Value: 'sre-ops' }]),
       });
     });
 
@@ -137,9 +137,7 @@ describe('AgentConfigStack (via TestAgentConfigStack)', () => {
 
     it('tags the inference profile with hecatoncheires:managed=true', () => {
       defaultTemplate.hasResourceProperties('AWS::Bedrock::ApplicationInferenceProfile', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:managed`, Value: 'true' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:managed`, Value: 'true' }]),
       });
     });
   });
@@ -240,29 +238,21 @@ describe('AgentConfigStack (via TestAgentConfigStack)', () => {
   describe('Standard tags', () => {
     it('applies hecatoncheires:managed=true to all resources', () => {
       defaultTemplate.hasResourceProperties('AWS::Bedrock::ApplicationInferenceProfile', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:managed`, Value: 'true' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:managed`, Value: 'true' }]),
       });
 
       defaultTemplate.hasResourceProperties('AWS::Bedrock::Guardrail', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:managed`, Value: 'true' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:managed`, Value: 'true' }]),
       });
     });
 
     it('applies hecatoncheires:stage tag to resources', () => {
       defaultTemplate.hasResourceProperties('AWS::Bedrock::ApplicationInferenceProfile', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:stage`, Value: 'test' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:stage`, Value: 'test' }]),
       });
 
       defaultTemplate.hasResourceProperties('AWS::Bedrock::Guardrail', {
-        Tags: Match.arrayWith([
-          { Key: `${naming.projectFullName}:stage`, Value: 'test' },
-        ]),
+        Tags: Match.arrayWith([{ Key: `${naming.projectFullName}:stage`, Value: 'test' }]),
       });
     });
 
@@ -312,9 +302,7 @@ describe('AgentConfigStack (via TestAgentConfigStack)', () => {
     it('IAM role name follows NamingGenerator pattern', () => {
       const naming = new NamingGenerator('test');
       const roles = defaultTemplate.findResources('AWS::IAM::Role');
-      const roleNames = Object.values(roles).map(
-        (r) => r.Properties.RoleName as string,
-      );
+      const roleNames = Object.values(roles).map((r) => r.Properties.RoleName as string);
       expect(roleNames).toContain(naming.roleName('sre-ops'));
     });
   });
@@ -363,9 +351,7 @@ describe('AgentPolicyModulator integration (via TestAgentConfigStack)', () => {
     it('exports profileEntityId as CfnOutputs (one per profile)', () => {
       // With a single binding labeled 'default', the output logical ID includes the label
       const outputs = defaultTemplate.findOutputs('*');
-      const profileOutputKeys = Object.keys(outputs).filter((k) =>
-        k.includes('ProfileEntityId'),
-      );
+      const profileOutputKeys = Object.keys(outputs).filter((k) => k.includes('ProfileEntityId'));
       expect(profileOutputKeys.length).toBeGreaterThanOrEqual(1);
     });
   });
@@ -533,8 +519,7 @@ describe('AgentIdentity (via TestAgentConfigStack)', () => {
       expect(rendered).toContain(':guardrail/');
       // And it must NOT carry a GuardrailIdentifier condition.
       const cond = applyGuardrailStmt!.Condition as
-        | Record<string, Record<string, unknown>>
-        | undefined;
+        Record<string, Record<string, unknown>> | undefined;
       const hasGuardrailCond =
         cond?.StringEquals !== undefined &&
         cond.StringEquals['bedrock:GuardrailIdentifier'] !== undefined;
@@ -555,15 +540,12 @@ describe('AgentIdentity (via TestAgentConfigStack)', () => {
       });
       expect(getProfileStmt).toBeDefined();
 
-      const condition = getProfileStmt!.Condition as Record<
-        string,
-        Record<string, unknown>
-      >;
+      const condition = getProfileStmt!.Condition as Record<string, Record<string, unknown>>;
       expect(condition).toBeDefined();
       expect(condition.StringEquals).toBeDefined();
-      expect(
-        condition.StringEquals[`aws:ResourceTag/${naming.projectFullName}:managed`],
-      ).toBe('true');
+      expect(condition.StringEquals[`aws:ResourceTag/${naming.projectFullName}:managed`]).toBe(
+        'true',
+      );
     });
 
     it('boundary S3 resources scoped to hecaton-* only', () => {
@@ -598,12 +580,8 @@ describe('AgentIdentity (via TestAgentConfigStack)', () => {
       });
       expect(logWriteStmt).toBeDefined();
       const writeResources = logWriteStmt!.Resource as string | string[];
-      const writeResourceArr = Array.isArray(writeResources)
-        ? writeResources
-        : [writeResources];
-      expect(
-        writeResourceArr.every((r) => r.includes('/aws/bedrock/')),
-      ).toBe(true);
+      const writeResourceArr = Array.isArray(writeResources) ? writeResources : [writeResources];
+      expect(writeResourceArr.every((r) => r.includes('/aws/bedrock/'))).toBe(true);
 
       // Find log read statement
       const logReadStmt = statements.find((stmt) => {
@@ -612,12 +590,8 @@ describe('AgentIdentity (via TestAgentConfigStack)', () => {
       });
       expect(logReadStmt).toBeDefined();
       const readResources = logReadStmt!.Resource as string | string[];
-      const readResourceArr = Array.isArray(readResources)
-        ? readResources
-        : [readResources];
-      expect(
-        readResourceArr.every((r) => r.includes('/aws/bedrock/')),
-      ).toBe(true);
+      const readResourceArr = Array.isArray(readResources) ? readResources : [readResources];
+      expect(readResourceArr.every((r) => r.includes('/aws/bedrock/'))).toBe(true);
     });
   });
 
@@ -712,7 +686,6 @@ describe('AgentIdentity (via TestAgentConfigStack)', () => {
   });
 });
 
-
 // ---------------------------------------------------------------------------
 // Task 9.3: AppConfig Runtime Tunables assertion tests
 // Validates: Requirements 8.1 (AppConfig profile, hosted version, deployment strategy)
@@ -781,6 +754,21 @@ describe('AppConfig Runtime Tunables (via TestAgentConfigStack)', () => {
         DeploymentDurationInMinutes: 0,
         GrowthFactor: 100,
         FinalBakeTimeInMinutes: 0,
+      });
+    });
+
+    it.each(['itest', 'itest-a1'])('uses 0-duration for itest stage %s', (stage) => {
+      createTestStacks({ stage }).template.hasResourceProperties(
+        'AWS::AppConfig::DeploymentStrategy',
+        { DeploymentDurationInMinutes: 0, GrowthFactor: 100, FinalBakeTimeInMinutes: 0 },
+      );
+    });
+
+    it('uses 10-minute duration for prod stage', () => {
+      prodTemplate.hasResourceProperties('AWS::AppConfig::DeploymentStrategy', {
+        DeploymentDurationInMinutes: 10,
+        GrowthFactor: 10,
+        FinalBakeTimeInMinutes: 2,
       });
     });
 

@@ -36,7 +36,11 @@ describe('validateGrantSet', () => {
   it('returns valid for grants with different shapeNames', () => {
     const grants: GrantRecord[] = [
       baseGrant,
-      { ...baseGrant, shapeName: 's3-prefix-read', grantId: '0190d4a1-7e00-7000-8000-000000000002' },
+      {
+        ...baseGrant,
+        shapeName: 's3-prefix-read',
+        grantId: '0190d4a1-7e00-7000-8000-000000000002',
+      },
     ];
     const result = validateGrantSet(grants);
     expect(result).toEqual({ valid: true });

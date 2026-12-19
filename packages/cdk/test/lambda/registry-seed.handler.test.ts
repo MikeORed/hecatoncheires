@@ -129,7 +129,9 @@ describe('registry-seed handler — construct/handler contract', () => {
     // Must be a DynamoDB List of Maps matching mapProfiles: profileArn,
     // profileEntityId, modelId, label. An empty/missing list makes grantShape
     // scope the operating policy to no profile ARNs.
-    const profilesAttr = meta!.Put.Item.profiles as { L?: Array<{ M: Record<string, { S: string }> }> };
+    const profilesAttr = meta!.Put.Item.profiles as {
+      L?: Array<{ M: Record<string, { S: string }> }>;
+    };
     expect(profilesAttr.L).toBeDefined();
     expect(profilesAttr.L!.length).toBe(1);
     const entry = profilesAttr.L![0].M;
@@ -148,13 +150,15 @@ describe('registry-seed handler — construct/handler contract', () => {
         profiles: [
           {
             profileEntityId: 'entity-a',
-            profileArn: 'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/entity-a',
+            profileArn:
+              'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/entity-a',
             modelId: 'model-a',
             label: 'primary',
           },
           {
             profileEntityId: 'entity-b',
-            profileArn: 'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/entity-b',
+            profileArn:
+              'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/entity-b',
             modelId: 'model-b',
             label: 'secondary',
           },

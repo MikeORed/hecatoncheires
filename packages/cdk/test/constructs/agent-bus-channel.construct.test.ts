@@ -11,8 +11,7 @@ import { AgentBusChannel } from '../../lib/constructs/agent-bus-channel.construc
 
 const TEST_STAGE = 'test';
 const TEST_CONFIG_NAME = 'sre-ops';
-const TEST_SIGNALS_BUS_ARN =
-  'arn:aws:events:us-east-1:123456789012:event-bus/test-signals-bus';
+const TEST_SIGNALS_BUS_ARN = 'arn:aws:events:us-east-1:123456789012:event-bus/test-signals-bus';
 const TEST_SOURCE_NAMESPACE = 'hecatoncheires.signals';
 
 function createTemplate(overrides?: {

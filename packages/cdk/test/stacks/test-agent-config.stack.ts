@@ -1,8 +1,5 @@
 import { Construct } from 'constructs';
-import {
-  AgentConfigStack,
-  AgentConfigStackProps,
-} from '../../lib/stacks/agent-config.stack.js';
+import { AgentConfigStack, AgentConfigStackProps } from '../../lib/stacks/agent-config.stack.js';
 
 /**
  * TestAgentConfigStack — minimal concrete implementation of AgentConfigStack

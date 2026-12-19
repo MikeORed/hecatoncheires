@@ -2,6 +2,14 @@
   "name": "@hecaton/api",
   "version": "0.0.1",
   "type": "module",
+  "main": "./dist/public-api.js",
+  "types": "./dist/public-api.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/public-api.d.ts",
+      "import": "./dist/public-api.js"
+    }
+  },
   "scripts": {
     "build": "tsc --build",
     "test": "vitest run --passWithNoTests",
@@ -9,6 +17,7 @@
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
+    "@aws-sdk/client-appconfigdata": "3.1194.0",
     "@aws-sdk/client-bedrock-agentcore": "3.1194.0",
     "@aws-sdk/client-cloudwatch": "3.1194.0",
     "@aws-sdk/client-dynamodb": "3.1194.0",

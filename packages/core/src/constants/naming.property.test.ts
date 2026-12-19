@@ -55,9 +55,7 @@ describe('NamingGenerator property tests', () => {
       fc.assert(
         fc.property(validStage, validConfigName, (stage, configName) => {
           const naming = new NamingGenerator(stage);
-          expect(naming.roleName(configName)).toBe(
-            `hecaton-${stage}-${configName}-agent-role`,
-          );
+          expect(naming.roleName(configName)).toBe(`hecaton-${stage}-${configName}-agent-role`);
         }),
         { numRuns: 100 },
       );
@@ -67,9 +65,7 @@ describe('NamingGenerator property tests', () => {
       fc.assert(
         fc.property(validStage, validConfigName, (stage, configName) => {
           const naming = new NamingGenerator(stage);
-          expect(naming.profileName(configName)).toBe(
-            `hecaton-${stage}-${configName}-profile`,
-          );
+          expect(naming.profileName(configName)).toBe(`hecaton-${stage}-${configName}-profile`);
         }),
         { numRuns: 100 },
       );
@@ -79,9 +75,7 @@ describe('NamingGenerator property tests', () => {
       fc.assert(
         fc.property(validStage, validConfigName, (stage, configName) => {
           const naming = new NamingGenerator(stage);
-          expect(naming.guardrailName(configName)).toBe(
-            `hecaton-${stage}-${configName}-guardrail`,
-          );
+          expect(naming.guardrailName(configName)).toBe(`hecaton-${stage}-${configName}-guardrail`);
         }),
         { numRuns: 100 },
       );
@@ -114,9 +108,7 @@ describe('NamingGenerator property tests', () => {
         fc.property(validStage, validConfigName, (stage, configName) => {
           const naming = new NamingGenerator(stage);
           const alarms = naming.alarmNames(configName);
-          expect(alarms.observation).toBe(
-            `hecaton-${stage}-${configName}-observation-alarm`,
-          );
+          expect(alarms.observation).toBe(`hecaton-${stage}-${configName}-observation-alarm`);
         }),
         { numRuns: 100 },
       );
@@ -148,9 +140,7 @@ describe('NamingGenerator property tests', () => {
       fc.assert(
         fc.property(validStage, validHandlerName, (stage, handlerName) => {
           const naming = new NamingGenerator(stage);
-          expect(naming.lambdaName(handlerName)).toBe(
-            `hecaton-${stage}-${handlerName}`,
-          );
+          expect(naming.lambdaName(handlerName)).toBe(`hecaton-${stage}-${handlerName}`);
         }),
         { numRuns: 100 },
       );
@@ -187,9 +177,7 @@ describe('NamingGenerator property tests', () => {
         fc.property(validStage, validPurpose, (stage, purpose) => {
           const naming = new NamingGenerator(stage);
           const capitalizedStage = stage.charAt(0).toUpperCase() + stage.slice(1);
-          expect(naming.stackName(purpose)).toBe(
-            `Hecaton-${capitalizedStage}-${purpose}`,
-          );
+          expect(naming.stackName(purpose)).toBe(`Hecaton-${capitalizedStage}-${purpose}`);
         }),
         { numRuns: 100 },
       );
@@ -204,24 +192,19 @@ describe('NamingGenerator property tests', () => {
         { numRuns: 100 },
       );
     });
-
   });
 
   describe('Property 11: Naming generator rejects empty or whitespace-only stage', () => {
     it('throws ValidationError for empty or whitespace-only stage', () => {
       fc.assert(
-        fc.property(
-          fc.constantFrom('', ' ', '\t', '\n', '   ', '\t\n'),
-          (stage) => {
-            expect(() => new NamingGenerator(stage)).toThrow(ValidationError);
-          },
-        ),
+        fc.property(fc.constantFrom('', ' ', '\t', '\n', '   ', '\t\n'), (stage) => {
+          expect(() => new NamingGenerator(stage)).toThrow(ValidationError);
+        }),
         { numRuns: 100 },
       );
     });
   });
 });
-
 
 describe('NamingGenerator extension property tests', () => {
   // **Validates: Requirements 7.1, 7.2, 7.3, 7.4, 7.5**
@@ -391,7 +374,6 @@ describe('NamingGenerator extension property tests', () => {
   });
 });
 
-
 describe('Magic String Cleanup Properties', () => {
   // **Validates: Requirements 1.3**
 
@@ -462,7 +444,6 @@ describe('Magic String Cleanup Properties', () => {
   });
 });
 
-
 describe('Tag Consolidation Properties', () => {
   const projectFullName = 'hecatoncheires';
 
@@ -503,9 +484,7 @@ describe('Tag Consolidation Properties', () => {
           const result = naming.sharedTags();
 
           const keys = Object.keys(result).sort();
-          expect(keys).toEqual(
-            [`${projectFullName}:managed`, `${projectFullName}:stage`].sort(),
-          );
+          expect(keys).toEqual([`${projectFullName}:managed`, `${projectFullName}:stage`].sort());
 
           expect(result[`${projectFullName}:managed`]).toBe('true');
           expect(result[`${projectFullName}:stage`]).toBe(stage);
@@ -578,7 +557,6 @@ describe('Tag Consolidation Properties', () => {
   });
 });
 
-
 describe('Multi-Profile Identity: Per-profile alarm naming', () => {
   // Feature: multi-profile-identity
   // **Validates: Requirements 5.5**
@@ -596,9 +574,7 @@ describe('Multi-Profile Identity: Per-profile alarm naming', () => {
         fc.property(validStage, validConfigName, validLabel, (stage, configName, label) => {
           const naming = new NamingGenerator(stage);
           const alarms = naming.perProfileAlarmNames(configName, label);
-          expect(alarms.token).toBe(
-            `hecaton-${stage}-${configName}-${label}-token-alarm`,
-          );
+          expect(alarms.token).toBe(`hecaton-${stage}-${configName}-${label}-token-alarm`);
         }),
         { numRuns: 200 },
       );
@@ -609,9 +585,7 @@ describe('Multi-Profile Identity: Per-profile alarm naming', () => {
         fc.property(validStage, validConfigName, validLabel, (stage, configName, label) => {
           const naming = new NamingGenerator(stage);
           const alarms = naming.perProfileAlarmNames(configName, label);
-          expect(alarms.block).toBe(
-            `hecaton-${stage}-${configName}-${label}-block-alarm`,
-          );
+          expect(alarms.block).toBe(`hecaton-${stage}-${configName}-${label}-block-alarm`);
         }),
         { numRuns: 200 },
       );

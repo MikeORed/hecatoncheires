@@ -53,10 +53,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     it('writes deny-all policy and emits capability-changed event', async () => {
       const deps = createMockDeps();
 
-      const result = await onboardAgent(
-        { configName: 'test-agent', roleName: 'test-role' },
-        deps,
-      );
+      const result = await onboardAgent({ configName: 'test-agent', roleName: 'test-role' }, deps);
 
       expect(deps.operatingPolicy.writePolicy).toHaveBeenCalledWith(
         'test-role',
@@ -73,10 +70,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     it('returns confirmation only after both policy write and emission succeed', async () => {
       const deps = createMockDeps();
 
-      const result = await onboardAgent(
-        { configName: 'test-agent', roleName: 'test-role' },
-        deps,
-      );
+      const result = await onboardAgent({ configName: 'test-agent', roleName: 'test-role' }, deps);
 
       expect(result.configName).toBe('test-agent');
     });

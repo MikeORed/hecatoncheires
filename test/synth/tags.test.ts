@@ -1,0 +1,84 @@
+import { beforeAll, describe, expect, inject, it } from 'vitest';
+import {
+  loadAssembly,
+  SYNTH_SCENARIOS,
+  type SynthAssembly,
+  type SynthScenario,
+} from '../support/synth.js';
+
+const MANAGED_TAG = 'hecatoncheires:managed';
+const STAGE_TAG = 'hecatoncheires:stage';
+
+/** Normalizes CloudFormation tag shapes (list of Key/Value or a plain map) into a map. */
+function tagMap(tags: unknown): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  if (Array.isArray(tags)) {
+    for (const entry of tags) {
+      if (entry && typeof entry === 'object' && 'Key' in entry) {
+        const { Key, Value } = entry as { Key: string; Value: unknown };
+        result[Key] = Value;
+      }
+    }
+  } else if (tags && typeof tags === 'object') {
+    Object.assign(result, tags);
+  }
+  return result;
+}
+
+/**
+ * A resource type is taggable when the CDK tag aspect applied tags to at least one resource of
+ * that type, which shows up as a `Tags` property in the template. Every resource of such a type
+ * must then carry the required tags. Resource types without any `Tags` property (for example
+ * custom resources and IAM policies) do not support tagging and are excluded.
+ */
+function taggableTypes(assemblies: SynthAssembly[]): Set<string> {
+  const types = new Set<string>();
+  for (const assembly of assemblies) {
+    for (const template of Object.values(assembly.templates)) {
+      for (const resource of Object.values(template.Resources ?? {})) {
+        if (resource.Properties && 'Tags' in resource.Properties) {
+          types.add(resource.Type);
+        }
+      }
+    }
+  }
+  return types;
+}
+
+describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])('tags (%s scenario)', (scenario) => {
+  const { stage } = SYNTH_SCENARIOS[scenario];
+  let assembly: SynthAssembly;
+
+  beforeAll(async () => {
+    assembly = await loadAssembly(stage, inject('synthOutdirs')[scenario]);
+  });
+
+  it('finds taggable resources in the synthesized stacks', () => {
+    expect(taggableTypes([assembly]).size).toBeGreaterThan(0);
+  });
+
+  it('tags every taggable resource with managed and the synthesized stage', () => {
+    const types = taggableTypes([assembly]);
+    const failures: string[] = [];
+    let checked = 0;
+
+    for (const [stackName, template] of Object.entries(assembly.templates)) {
+      for (const [logicalId, resource] of Object.entries(template.Resources ?? {})) {
+        if (!types.has(resource.Type)) continue;
+        checked++;
+        const tags = tagMap(resource.Properties?.Tags);
+        if (tags[MANAGED_TAG] !== 'true') {
+          failures.push(`${stackName}/${logicalId} (${resource.Type}): missing ${MANAGED_TAG}`);
+        }
+        if (tags[STAGE_TAG] !== stage) {
+          failures.push(
+            `${stackName}/${logicalId} (${resource.Type}): ${STAGE_TAG}=${String(tags[STAGE_TAG])}, expected ${stage}`,
+          );
+        }
+      }
+    }
+
+    expect(checked).toBeGreaterThan(0);
+    expect(failures).toEqual([]);
+  });
+});

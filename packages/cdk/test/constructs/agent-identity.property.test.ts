@@ -120,8 +120,7 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
       fc.stringMatching(/^[a-z][a-z0-9-]{2,30}[a-z0-9]$/),
     )
     .map(
-      ([account, region, name]) =>
-        `arn:aws:bedrock:${region}:${account}:inference-profile/${name}`,
+      ([account, region, name]) => `arn:aws:bedrock:${region}:${account}:inference-profile/${name}`,
     );
 
   /** Arbitrary for a plausible guardrail ID */
@@ -156,9 +155,7 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
         arbGuardrailId,
         (configName, agentType, profileArn, guardrailId) => {
           const externalPrincipalArn =
-            agentType === 'openclaw'
-              ? 'arn:aws:iam::123456789012:role/external-agent'
-              : undefined;
+            agentType === 'openclaw' ? 'arn:aws:iam::123456789012:role/external-agent' : undefined;
 
           const template = createStack({
             configName,
@@ -198,9 +195,11 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
             // Two inference statements: profile + foundation-model.
             expect(inferenceStatements.length).toBe(2);
 
-            const resourcesOf = (stmt: { Resource?: string | string[] } & Record<string, unknown>) =>
+            const resourcesOf = (
+              stmt: { Resource?: string | string[] } & Record<string, unknown>,
+            ) =>
               Array.isArray((stmt as { Resource?: string | string[] }).Resource)
-                ? ((stmt as { Resource: string[] }).Resource)
+                ? (stmt as { Resource: string[] }).Resource
                 : [(stmt as { Resource?: string }).Resource];
 
             // The foundation-model statement targets foundation-model/* and is
@@ -221,7 +220,10 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
 
             // The profile statement targets the profile ARN(s) directly.
             const profileStmt = inferenceStatements.find(
-              (s) => !resourcesOf(s).some((r) => typeof r === 'string' && r.includes('foundation-model')),
+              (s) =>
+                !resourcesOf(s).some(
+                  (r) => typeof r === 'string' && r.includes('foundation-model'),
+                ),
             );
             expect(profileStmt).toBeDefined();
             expect(resourcesOf(profileStmt!)).toContain(profileArn);
@@ -291,9 +293,7 @@ describe('Property 5: Deny-by-default operating policy', () => {
     fc.assert(
       fc.property(arbConfigName, agentTypeArb, (configName, agentType) => {
         const externalPrincipalArn =
-          agentType === 'openclaw'
-            ? 'arn:aws:iam::123456789012:role/external-agent'
-            : undefined;
+          agentType === 'openclaw' ? 'arn:aws:iam::123456789012:role/external-agent' : undefined;
 
         const template = createStack({ configName, agentType, externalPrincipalArn });
 
@@ -310,8 +310,7 @@ describe('Property 5: Deny-by-default operating policy', () => {
             Resource: string;
           }>;
           return statements.some(
-            (stmt) =>
-              stmt.Effect === 'Deny' && stmt.Action === '*' && stmt.Resource === '*',
+            (stmt) => stmt.Effect === 'Deny' && stmt.Action === '*' && stmt.Resource === '*',
           );
         });
 
@@ -319,8 +318,7 @@ describe('Property 5: Deny-by-default operating policy', () => {
         expect(operatingPolicies.length).toBe(1);
 
         // That policy must have exactly one statement
-        const opPolicyDoc =
-          policies[operatingPolicies[0]].Properties.PolicyDocument;
+        const opPolicyDoc = policies[operatingPolicies[0]].Properties.PolicyDocument;
         const opStatements = opPolicyDoc.Statement as Array<{
           Effect: string;
           Action: string;
@@ -375,9 +373,7 @@ describe('Property 8: S3 resource scoping', () => {
     fc.assert(
       fc.property(arbConfigName, agentTypeArb, (configName, agentType) => {
         const externalPrincipalArn =
-          agentType === 'openclaw'
-            ? 'arn:aws:iam::123456789012:role/external-agent'
-            : undefined;
+          agentType === 'openclaw' ? 'arn:aws:iam::123456789012:role/external-agent' : undefined;
 
         const template = createStack({ configName, agentType, externalPrincipalArn });
 
@@ -398,9 +394,7 @@ describe('Property 8: S3 resource scoping', () => {
           const s3Actions = ['s3:GetObject', 's3:PutObject', 's3:ListBucket'];
 
           for (const statement of statements) {
-            const actions = Array.isArray(statement.Action)
-              ? statement.Action
-              : [statement.Action];
+            const actions = Array.isArray(statement.Action) ? statement.Action : [statement.Action];
 
             const hasS3Action = actions.some((action) => s3Actions.includes(action));
 
