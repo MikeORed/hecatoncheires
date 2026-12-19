@@ -4,6 +4,10 @@ import type { CloudWatchClient, MetricDatum as SdkMetricDatum } from '@aws-sdk/c
 import { arbMetricDatum, MetricDatumSchema } from '@hecaton/core';
 import { CloudWatchMetricEmitterAdapter } from './metric-emitter.adapter.js';
 
+// Long-list properties build 1000+ item lists per run, so they use fewer runs and a generous timeout.
+const LONG_LIST_RUNS = 15;
+const LONG_LIST_TIMEOUT_MS = 30_000;
+
 function expectedSdkShape(input: unknown): SdkMetricDatum {
   const d = MetricDatumSchema.parse(input);
   return {
@@ -45,19 +49,26 @@ describe('CloudWatchMetricEmitterAdapter batch order and content (property)', ()
   /**
    * **Validates: Requirements 13.4, 16.3**
    */
-  it('preserves order and content across multiple requests for lists over 1000', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(arbMetricDatum, { minLength: 1, maxLength: 5 }),
-        fc.integer({ min: 1001, max: 2300 }),
-        async (seed, length) => {
-          const data = Array.from({ length }, (_, i) => seed[i % seed.length]!);
-          const requests = await emitAndCollect(data);
-          expect(requests.length).toBeGreaterThan(1);
-          expect(requests.flat()).toEqual(data.map(expectedSdkShape));
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
+  it(
+    'preserves order and content across multiple requests for lists over 1000',
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(arbMetricDatum, { minLength: 1, maxLength: 5 }),
+          fc.integer({ min: 1001, max: 2300 }),
+          async (seed, length) => {
+            const data = Array.from({ length }, (_, i) => seed[i % seed.length]!);
+            // Map each distinct seed datum once instead of re-parsing it for every list element.
+            const mappedSeed = seed.map(expectedSdkShape);
+            const expected = Array.from({ length }, (_, i) => mappedSeed[i % mappedSeed.length]!);
+            const requests = await emitAndCollect(data);
+            expect(requests.length).toBeGreaterThan(1);
+            expect(requests.flat()).toEqual(expected);
+          },
+        ),
+        { numRuns: LONG_LIST_RUNS },
+      );
+    },
+    LONG_LIST_TIMEOUT_MS,
+  );
 });

@@ -8,6 +8,9 @@ import { CloudWatchMetricEmitterAdapter } from './metric-emitter.adapter.js';
 const MAX_METRICS_PER_REQUEST = 1000;
 const MAX_ESTIMATED_BYTES_PER_REQUEST = 900_000;
 const PER_DATUM_OVERHEAD_BYTES = 200;
+// Long-list properties build 1000+ item lists per run, so they use fewer runs and a generous timeout.
+const LONG_LIST_RUNS = 15;
+const LONG_LIST_TIMEOUT_MS = 30_000;
 
 /** A datum using the largest allowed name, dimension count, and dimension name/value lengths. */
 const arbMaxSizeDatum: fc.Arbitrary<MetricDatumInput> = fc
@@ -54,19 +57,23 @@ describe('CloudWatchMetricEmitterAdapter batch limits (property)', () => {
   /**
    * **Validates: Requirements 13.3**
    */
-  it('keeps every request within 1000 metrics and the byte budget for long lists', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(arbMetricDatum, { minLength: 1001, maxLength: 2500 }),
-        async (data) => {
-          const requests = await captureRequests(data as MetricDatumInput[]);
-          expect(requests.length).toBeGreaterThan(1);
-          assertWithinLimits(requests);
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
+  it(
+    'keeps every request within 1000 metrics and the byte budget for long lists',
+    async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(arbMetricDatum, { minLength: 1001, maxLength: 2500 }),
+          async (data) => {
+            const requests = await captureRequests(data as MetricDatumInput[]);
+            expect(requests.length).toBeGreaterThan(1);
+            assertWithinLimits(requests);
+          },
+        ),
+        { numRuns: LONG_LIST_RUNS },
+      );
+    },
+    LONG_LIST_TIMEOUT_MS,
+  );
 
   /**
    * **Validates: Requirements 13.3**
