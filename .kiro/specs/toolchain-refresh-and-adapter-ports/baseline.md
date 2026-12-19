@@ -72,3 +72,22 @@ allowBuilds:
   esbuild: set this to true or false
 ```
 The value is a placeholder string, not a boolean. The current `pnpm-workspace.yaml` on this branch still contains it unchanged.
+
+## pnpm 10 trial (task 2.7)
+
+Result: **passed. pnpm 10.34.10 is kept.** Trial ran on branch `trial/pnpm10`, branched from commit `a1c6c83` (tag-equivalent branch `trial-base-pnpm9` holds the pnpm 9.15.9 configuration for easy revert).
+
+Changes: `packageManager` set to `pnpm@10.34.10`; the `pnpm.onlyBuiltDependencies` block removed from the root `package.json` (pnpm 10 ignores it and warns) and `onlyBuiltDependencies: [esbuild]` added to `pnpm-workspace.yaml`; `.github/workflows/docs.yml` `withastro/action` `package-manager` changed from `pnpm@9` to `pnpm@10.34.10`.
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm install --lockfile-only` | 0 | `pnpm-lock.yaml` unchanged (lockfileVersion identical) |
+| `pnpm install --frozen-lockfile` | 0 | esbuild 0.25/0.27/0.28 postinstalls ran; `sharp` build ignored, same as under 9 |
+| `pnpm build` | 0 | |
+| `pnpm lint` | 0 | |
+| `pnpm test` | 0 | 49 files passed, 1 skipped; 626 tests passed, 5 todo |
+| `pnpm --filter @hecaton/docs build` (docs.yml equivalent) | 0 | |
+| `pnpm format:check` | 1 | Same CRLF failure as the baseline, not caused by pnpm 10 |
+| `pnpm --filter @hecaton/cdk synth` | 1 | `cdk.json` runs `npx tsx bin/app.ts`; `npx` (Volta shim on this machine) fails to resolve tsx, even for `npx tsx --version` outside pnpm. `pnpm exec tsx bin/app.ts` synthesizes with exit 0. Looks like a local Windows/Volta quirk; not confirmed against pnpm 9. Task 3.1 should re-check it. |
+
+CI: every workflow uses `pnpm/action-setup@v4` with no `version`, so it reads `packageManager`. Only `docs.yml` hardcoded a version (`pnpm@9` for `withastro/action`, which needs it because `packages/docs/package.json` has no `packageManager`). It now matches. Running pnpm 10 required `CI=true` for non-interactive install (an earlier interactive `pnpm install` hung).

@@ -409,7 +409,7 @@ Pin to current stable. These are the floor versions for project init:
 |---|---|---|
 | Node.js | 26 | Lambda runtime target (`nodejs26.x`) |
 | TypeScript | ^5.5 | Strict mode, no implicit any |
-| pnpm | 9.15.9 | Workspace tooling |
+| pnpm | 10.34.10 | Workspace tooling |
 | Vitest | ^4.0 | Test runner, all packages |
 | zod | ^3.23 | Schema validation, core's only external dep |
 | aws-cdk-lib | ^2.258.0 | Floor for stable CfnHarness in bedrockagentcore module |

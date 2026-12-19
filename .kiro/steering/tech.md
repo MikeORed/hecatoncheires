@@ -8,7 +8,7 @@
 
 ## Package Manager
 
-- **pnpm 9.15.9** (pinned in `packageManager`) with workspaces (`packages/*`)
+- **pnpm 10.34.10** (pinned in `packageManager`) with workspaces (`packages/*`)
 - Cross-package references use `workspace:*` protocol
 
 ## Key Dependencies
