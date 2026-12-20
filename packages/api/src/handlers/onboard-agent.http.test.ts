@@ -43,6 +43,8 @@ function createMockDeps() {
       deletePolicy: vi.fn().mockResolvedValue(undefined),
       getDefaultPolicyName: vi.fn().mockReturnValue('hecaton-operating-policy'),
     },
+    metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+    stage: 'test',
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
       emitBatch: vi.fn().mockResolvedValue([]),

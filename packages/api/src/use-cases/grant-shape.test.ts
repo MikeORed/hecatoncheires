@@ -26,6 +26,8 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
       deletePolicy: vi.fn().mockResolvedValue(undefined),
       getDefaultPolicyName: vi.fn().mockReturnValue('hecaton-operating-policy'),
     },
+    metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+    stage: 'test',
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
       emitBatch: vi.fn().mockResolvedValue([]),
@@ -130,6 +132,8 @@ describe('Feature: phase-1-api-package-setup', () => {
         grantedBy: 'admin@company.com',
       };
       const deps = createMockDeps({
+        metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+        stage: 'test',
         busEmitter: {
           emit: vi.fn().mockRejectedValue(new Error('EventBridge failure')),
           emitBatch: vi.fn().mockResolvedValue([]),
@@ -329,5 +333,53 @@ describe('Feature: phase-1-api-package-setup', () => {
       expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
       expect(deps.busEmitter.emit).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('ActiveGrantCount state metric (grant-shape)', () => {
+  const existing: GrantRecord = {
+    grantId: '01912345-6789-7abc-8def-0123456789aa',
+    configName: 'test-agent',
+    shapeName: 'core-invocation',
+    parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
+    grantedAt: '2026-07-20T12:00:00.000Z',
+    grantedBy: 'admin@company.com',
+  };
+  const added: GrantRecord = {
+    ...existing,
+    grantId: '01912345-6789-7abc-8def-0123456789ab',
+    parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/other' },
+  };
+  it('emits the distinct identity count after the change with ConfigName and Stage', async () => {
+    const deps = createMockDeps({ stage: 'dev' });
+    // Two legacy duplicates of one identity plus the new identity: 2 distinct.
+    vi.mocked(deps.grantLedger.queryGrantsByConfig).mockResolvedValue([
+      existing,
+      { ...existing, grantId: 'legacy-duplicate' },
+    ]);
+    await grantShape(added, 'test-role', deps);
+    expect(deps.metricEmitter.emit).toHaveBeenCalledOnce();
+    expect(deps.metricEmitter.emit).toHaveBeenCalledWith([
+      expect.objectContaining({
+        metricName: 'ActiveGrantCount',
+        value: 2,
+        unit: 'Count',
+        dimensions: { ConfigName: 'test-agent', Stage: 'dev' },
+      }),
+    ]);
+  });
+  it('emits nothing for a repeat grant, which changes no ledger row', async () => {
+    const deps = createMockDeps();
+    vi.mocked(deps.grantLedger.queryGrantsByConfig).mockResolvedValue([existing]);
+    await grantShape({ ...existing, grantId: 'other-id' }, 'test-role', deps);
+    expect(deps.metricEmitter.emit).not.toHaveBeenCalled();
+  });
+  it('still succeeds and emits the event when the metric emitter throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deps = createMockDeps({
+      metricEmitter: { emit: vi.fn().mockRejectedValue(new Error('cloudwatch down')) },
+    });
+    await expect(grantShape(added, 'test-role', deps)).resolves.toEqual(added);
+    expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
   });
 });

@@ -28,6 +28,8 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
       deletePolicy: vi.fn().mockResolvedValue(undefined),
       getDefaultPolicyName: vi.fn().mockReturnValue('hecaton-operating-policy'),
     },
+    metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+    stage: 'test',
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
       emitBatch: vi.fn().mockResolvedValue([]),
@@ -49,6 +51,8 @@ describe('Feature: phase-1-api-package-setup', () => {
   describe('Property 7: Best-effort emission independence (revoke-shape)', () => {
     it('if emit throws, revoke-shape use-case still completes successfully', async () => {
       const deps = createMockDeps({
+        metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+        stage: 'test',
         busEmitter: {
           emit: vi.fn().mockRejectedValue(new Error('EventBridge failure')),
           emitBatch: vi.fn().mockResolvedValue([]),
@@ -150,5 +154,58 @@ describe('Feature: phase-1-api-package-setup', () => {
       });
       expect(correlationId).toBeUndefined();
     });
+  });
+});
+
+describe('ActiveGrantCount state metric (revoke-shape)', () => {
+  const input = { configName: 'test-agent', roleName: 'test-role', grantId: 'grant-123' };
+  it('emits the distinct identity count of the remaining rows with ConfigName and Stage', async () => {
+    const other: GrantRecord = {
+      ...STORED_GRANT,
+      grantId: 'grant-456',
+      shapeName: 's3-prefix-read',
+      parameters: { bucketArn: 'arn:aws:s3:::bucket', prefix: 'data/' },
+    };
+    const deps = createMockDeps({ stage: 'dev' });
+    // The named row has a legacy duplicate; both go, leaving one identity.
+    vi.mocked(deps.grantLedger.queryGrantsByConfig).mockResolvedValue([
+      STORED_GRANT,
+      { ...STORED_GRANT, grantId: 'legacy-duplicate' },
+      other,
+    ]);
+    await revokeShape(input, deps);
+    expect(deps.metricEmitter.emit).toHaveBeenCalledOnce();
+    expect(deps.metricEmitter.emit).toHaveBeenCalledWith([
+      expect.objectContaining({
+        metricName: 'ActiveGrantCount',
+        value: 1,
+        unit: 'Count',
+        dimensions: { ConfigName: 'test-agent', Stage: 'dev' },
+      }),
+    ]);
+  });
+  it('emits 0 when the last grant is revoked', async () => {
+    const deps = createMockDeps();
+    await revokeShape(input, deps);
+    expect(deps.metricEmitter.emit).toHaveBeenCalledWith([
+      expect.objectContaining({ metricName: 'ActiveGrantCount', value: 0 }),
+    ]);
+  });
+  it('emits nothing for an unknown grantId', async () => {
+    const deps = createMockDeps();
+    await revokeShape({ ...input, grantId: 'unknown' }, deps);
+    expect(deps.metricEmitter.emit).not.toHaveBeenCalled();
+  });
+  it('still succeeds and emits the event when the metric emitter throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deps = createMockDeps({
+      metricEmitter: { emit: vi.fn().mockRejectedValue(new Error('cloudwatch down')) },
+    });
+    await expect(revokeShape(input, deps)).resolves.toEqual({
+      configName: 'test-agent',
+      grantId: 'grant-123',
+      operation: 'revoked',
+    });
+    expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
   });
 });

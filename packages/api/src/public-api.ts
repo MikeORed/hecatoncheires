@@ -21,3 +21,12 @@ export { errorStatusMap } from './adapters/http/error-status-map.js';
 // Dependencies
 export type { Dependencies } from './shared/dependencies.js';
 export { getDependencies, resetDependencies } from './shared/dependencies.js';
+export { getEnrichmentDependencies } from './shared/dependencies.js';
+export type { EnrichmentDependencies } from './use-cases/enrich-invocation-batch.js';
+// Telemetry pipeline
+export type { TelemetrySinkPort, SinkResult } from './ports/telemetry-sink.port.js';
+export { encodeSubscriptionPayload } from './adapters/cloudwatch-logs/dto/subscription-payload.mapper.js';
+export { OpsEventSinkAdapter } from './adapters/eventbridge/ops-event-sink.adapter.js';
+export { CanonicalArchiveSinkAdapter } from './adapters/s3/canonical-archive-sink.adapter.js';
+export { MetricProjectionSink } from './adapters/cloudwatch/metric-projection-sink.adapter.js';
+export type { MetricProjectionSinkOptions } from './adapters/cloudwatch/metric-projection-sink.adapter.js';

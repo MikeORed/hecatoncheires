@@ -18,6 +18,8 @@ function createMockDeps(overrides?: Partial<BreakerDependencies>): BreakerDepend
       deletePolicy: vi.fn().mockResolvedValue(undefined),
       getDefaultPolicyName: vi.fn().mockReturnValue('hecaton-operating-policy'),
     },
+    metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+    stage: 'test',
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
       emitBatch: vi.fn().mockResolvedValue([]),
@@ -117,7 +119,9 @@ describe('trip-breaker use-case', () => {
         'agentRegistry',
         'busEmitter',
         'grantLedger',
+        'metricEmitter',
         'operatingPolicy',
+        'stage',
       ]);
       expect(result.operation).toBe('breaker-tripped');
       expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
@@ -157,6 +161,8 @@ describe('trip-breaker use-case', () => {
         errorCode: 'ThrottlingException',
       });
       const deps = createMockDeps({
+        metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+        stage: 'test',
         busEmitter: {
           emit: vi.fn().mockRejectedValue(emitFailure),
           emitBatch: vi.fn().mockResolvedValue([]),
@@ -243,5 +249,40 @@ describe('trip-breaker use-case', () => {
 
       await expect(tripBreaker(DEFAULT_INPUT, deps)).rejects.toThrow('IAM write failed');
     });
+  });
+});
+
+describe('BreakerTripCount state metric', () => {
+  it('emits one BreakerTripCount datum of 1 with ConfigName and Stage after the deny-all write', async () => {
+    const deps = createMockDeps({ stage: 'dev' });
+    await tripBreaker(DEFAULT_INPUT, deps);
+    expect(deps.metricEmitter.emit).toHaveBeenCalledOnce();
+    expect(deps.metricEmitter.emit).toHaveBeenCalledWith([
+      expect.objectContaining({
+        metricName: 'BreakerTripCount',
+        value: 1,
+        unit: 'Count',
+        dimensions: { ConfigName: 'test-agent', Stage: 'dev' },
+      }),
+    ]);
+    const writeOrder = vi.mocked(deps.operatingPolicy.writePolicy).mock.invocationCallOrder[0];
+    const emitOrder = vi.mocked(deps.metricEmitter.emit).mock.invocationCallOrder[0];
+    expect(writeOrder).toBeLessThan(emitOrder);
+  });
+  it('does not emit when the deny-all write fails', async () => {
+    const deps = createMockDeps();
+    vi.mocked(deps.operatingPolicy.writePolicy).mockRejectedValue(new Error('iam down'));
+    await expect(tripBreaker(DEFAULT_INPUT, deps)).rejects.toThrow('iam down');
+    expect(deps.metricEmitter.emit).not.toHaveBeenCalled();
+  });
+  it('still succeeds and runs the later steps when the metric emitter throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deps = createMockDeps({
+      metricEmitter: { emit: vi.fn().mockRejectedValue(new Error('cloudwatch down')) },
+    });
+    const result = await tripBreaker(DEFAULT_INPUT, deps);
+    expect(result.operation).toBe('breaker-tripped');
+    expect(deps.agentRegistry.updateBreakerState).toHaveBeenCalledOnce();
+    expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
   });
 });

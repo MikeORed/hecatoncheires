@@ -18,6 +18,8 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
       deletePolicy: vi.fn().mockResolvedValue(undefined),
       getDefaultPolicyName: vi.fn().mockReturnValue('hecaton-operating-policy'),
     },
+    metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+    stage: 'test',
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
       emitBatch: vi.fn().mockResolvedValue([]),
@@ -40,6 +42,8 @@ describe('Feature: phase-1-api-package-setup', () => {
     it('if emit throws during onboard-agent, the error propagates to caller', async () => {
       const emitError = new InternalError('EventBridge failure', {});
       const deps = createMockDeps({
+        metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+        stage: 'test',
         busEmitter: {
           emit: vi.fn().mockRejectedValue(emitError),
           emitBatch: vi.fn().mockResolvedValue([]),

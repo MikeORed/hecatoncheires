@@ -8,3 +8,4 @@ export type { OperatingPolicyPort } from './operating-policy.port.js';
 export type { BusEmitterPort, BusEntryResult } from './bus-emitter.port.js';
 export type { RuntimeTunablesPort } from './runtime-tunables.port.js';
 export type { MetricEmitterPort } from './metric-emitter.port.js';
+export type { SinkResult, TelemetrySinkPort } from './telemetry-sink.port.js';

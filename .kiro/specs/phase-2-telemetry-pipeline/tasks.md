@@ -322,78 +322,78 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
     - Confirm `packages/core/src/domain/telemetry/` has no AWS SDK import
 
-- [ ] 6. Wave 5: API pipeline
-  - [~] 6.1 Define the TelemetrySinkPort
+- [x] 6. Wave 5: API pipeline
+  - [x] 6.1 Define the TelemetrySinkPort
     - Create `packages/api/src/ports/telemetry-sink.port.ts` with `SinkResult` (`ok`, `partial`, `failed`) and `TelemetrySinkPort` (`name`, `required`, `publish`), with the idempotency notes in the declaration comment; re-export from `ports/index.ts`
     - _Requirements: 30.1_
 
-  - [~] 6.2 Implement the subscription payload decoder
+  - [x] 6.2 Implement the subscription payload decoder
     - Create `packages/api/src/adapters/cloudwatch-logs/dto/subscription-payload.dto.ts` (zod schema) and `subscription-payload.mapper.ts` with `decodeSubscriptionEvent` (`data`, `control`, `invalid` with reason `base64`, `gzip`, `json`, or `schema`) and `encodeSubscriptionPayload`
     - Add an `arbSubscriptionPayload` test helper and unit tests using `spike/fixtures/subscription-envelope.json`
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 7.7_
 
-  - [~] 6.3 Write property test for subscription decoding
+  - [x] 6.3 Write property test for subscription decoding
     - Create `packages/api/src/adapters/cloudwatch-logs/dto/subscription-payload.property.test.ts`, at least 100 runs
     - **Property 14: Subscription payload round trip and decode failures**
     - **Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.7**
 
-  - [~] 6.4 Implement the profile cache
+  - [x] 6.4 Implement the profile cache
     - Create `packages/api/src/shared/caching-agent-registry.ts` with `CachingAgentRegistry`, which caches records for `profileCacheTtlMs` with an injected clock and never caches `null` or errors
     - _Requirements: 11.3, 11.4, 11.6, 11.8, 11.9_
 
-  - [~] 6.5 Write property test for the profile cache
+  - [x] 6.5 Write property test for the profile cache
     - Create `packages/api/src/shared/caching-agent-registry.property.test.ts` over generated lookup sequences and clock advances, at least 100 runs
     - **Property 17: Profile cache behavior**
     - **Validates: Requirements 11.3, 11.4, 11.6, 11.8**
 
-  - [~] 6.6 Implement the ops-event sink
+  - [x] 6.6 Implement the ops-event sink
     - Create `packages/api/src/adapters/eventbridge/ops-event-sink.adapter.ts` that maps invocations through `toEnrichedEvent`, calls `emitBatch`, returns `partial` for failed entries and `failed` (retryable) for a thrown error
     - Unit tests with a fake `BusEmitterPort`
     - _Requirements: 12.1, 12.7, 30.3_
 
-  - [~] 6.7 Implement the canonical archive sink
+  - [x] 6.7 Implement the canonical archive sink
     - Create `packages/api/src/adapters/s3/canonical-archive-sink.adapter.ts` that writes one gzip NDJSON object per batch at `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}.ndjson.gz`, with date parts from the earliest `occurredAt`, `batchKey` from SHA-256 of the sorted `invocationId` values, and `ContentType` and `ContentEncoding` set; export the pure key function for testing
     - Unit tests with a mocked `S3Client`: key, gzip content, and `failed` on `PutObject` error
     - _Requirements: 30.3, 31.3, 31.6_
 
-  - [~] 6.8 Write property test for the archive key
+  - [x] 6.8 Write property test for the archive key
     - Create `packages/api/src/adapters/s3/canonical-archive-key.property.test.ts`, at least 100 runs
     - **Property 18: Archive batch key is order-independent and idempotent**
     - **Validates: Requirements 31.3**
 
-  - [~] 6.9 Implement the metric projection sink
+  - [x] 6.9 Implement the metric projection sink
     - Create `packages/api/src/adapters/cloudwatch/metric-projection-sink.adapter.ts` that calls `projectMetrics` per invocation, emits through `MetricEmitterPort`, and returns `partial` with `timestamp-out-of-range` for dropped datums and `failed` on emitter error
     - Unit tests with a fake emitter
     - _Requirements: 19.5, 19.9, 30.3, 34.5_
 
-  - [~] 6.10 Implement the `enrichInvocationBatch` use-case
+  - [x] 6.10 Implement the `enrichInvocationBatch` use-case
     - Create `packages/api/src/use-cases/enrich-invocation-batch.ts` following the seven-step algorithm: parse messages, resolve distinct profiles once per batch through the cache (failures mark records failed and are not cached), call `runTelemetryBatch`, call every enabled sink exactly once concurrently, apply the required and non-required failure policy, publish `buildPipelineMetrics` output best-effort, and log one count-only summary
     - The use-case references no EventBridge, S3, or CloudWatch type
     - Unit tests with fakes for malformed, unknown-profile, registry failure, multi-profile agents, and metric publication failure
     - _Requirements: 11.2, 11.5, 11.7, 11.8, 12.10, 14.3, 14.4, 16.2, 19.1, 19.5, 30.2, 30.6, 30.7, 30.10_
 
-  - [~] 6.11 Write property test for sink fan-out
+  - [x] 6.11 Write property test for sink fan-out
     - Create `packages/api/src/use-cases/enrich-invocation-batch.property.test.ts` over generated sink sets and result combinations, at least 100 runs
     - **Property 16: Sink fan-out and failure policy**
     - **Validates: Requirements 30.2, 30.4, 30.6, 30.7, 30.10, 14.4**
 
-  - [~] 6.12 Add the enrichment dependency factory
+  - [x] 6.12 Add the enrichment dependency factory
     - Add `getEnrichmentDependencies()` to `packages/api/src/shared/dependencies.ts`, requiring only `AGENT_REGISTRY_TABLE_NAME`, `OPS_BUS_ARN`, `STAGE`, and `TELEMETRY_CONFIG` (plus `ARCHIVE_BUCKET_NAME` when the archive sink is enabled), parsing the config with `parseTelemetryConfig` and throwing `InternalError` when invalid, constructing only enabled sinks, using `getMetricEmitter`, and caching per execution environment; clear it in `resetDependencies`
     - Export `encodeSubscriptionPayload`, `TelemetrySinkPort`, and the sink adapter types from `packages/api/src/public-api.ts`
     - Unit tests for each missing variable, an invalid config, and a disabled sink not being constructed
     - _Requirements: 19.6, 25.10, 30.4, 30.8, 30.9, 34.8_
 
-  - [~] 6.13 Implement the `.logs` handler
+  - [x] 6.13 Implement the `.logs` handler
     - Create `packages/api/src/handlers/enrich-invocation-log.logs.ts` that decodes, returns on `control`, logs and counts `decode` failures on `invalid`, delegates to the use-case, and throws `InternalError` when a required sink failed; no business logic
     - Handler tests with mocked dependencies, and add the entry to the bundling smoke test if it enumerates handlers explicitly
     - _Requirements: 10.3, 10.4, 12.7, 25.2, 25.4_
 
-  - [~] 6.14 Publish the state metrics from the breaker, grant, and revoke paths
+  - [x] 6.14 Publish the state metrics from the breaker, grant, and revoke paths
     - Inject a `MetricEmitterPort` (from `getMetricEmitter`) into the breaker and grant/revoke dependencies; emit `BreakerTripCount` (1, `ConfigName`, `Stage`) after the deny-all write in `trip-breaker.ts`, and `ActiveGrantCount` (distinct identities, `ConfigName`, `Stage`) after a ledger change in `grant-shape.ts` and `revoke-shape.ts`, all best-effort
     - Tests for each datum and for success when the emitter throws
     - _Requirements: 19.2, 19.5, 19.6_
 
-  - [~] 6.15 Checkpoint: wave 5 verification
+  - [x] 6.15 Checkpoint: wave 5 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 

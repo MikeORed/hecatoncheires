@@ -8,6 +8,7 @@ import {
 import type { PolicyAssemblyContext } from '@hecaton/core';
 
 import type { Dependencies } from '../shared/dependencies.js';
+import { emitActiveGrantCount } from '../shared/state-metrics.js';
 
 export interface RevokeShapeInput {
   configName: string;
@@ -83,6 +84,8 @@ export async function revokeShape(
   // 5. Delete the named row
   await deps.grantLedger.deleteGrant(input.configName, input.grantId);
 
+  // Publish the active grant count (best-effort; never throws)
+  await emitActiveGrantCount(deps.metricEmitter, remaining, input.configName, deps.stage);
   // 6. Emit grant-changed event (best-effort). The event is built inside the try, so a
   //    ValidationError from the factory is swallowed like an emit failure and cannot fail a revoke
   //    whose policy is already written.

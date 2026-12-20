@@ -55,6 +55,18 @@
     "5.21 Write property test for batch isolation": {
       "status": "passed",
       "lastRunTimestamp": 1797783386645
+    },
+    "6.3 Write property test for subscription decoding": {
+      "status": "passed",
+      "lastRunTimestamp": 1797784067869
+    },
+    "6.5 Write property test for the profile cache": {
+      "status": "passed",
+      "lastRunTimestamp": 1797784070096
+    },
+    "6.11 Write property test for sink fan-out": {
+      "status": "passed",
+      "lastRunTimestamp": 1797784248685
     }
   },
   "executionHistory": {
@@ -1314,6 +1326,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782580869
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797783792313
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784031444
       }
     ],
     "6.2 Implement the subscription payload decoder": [
@@ -1331,6 +1353,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782580904
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797783794696
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784032238
       }
     ],
     "6.3 Write property test for subscription decoding": [
@@ -1348,6 +1380,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782580944
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784037240
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784106561
       }
     ],
     "6.4 Implement the profile cache": [
@@ -1365,6 +1407,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782580979
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797783796868
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784033038
       }
     ],
     "6.5 Write property test for the profile cache": [
@@ -1382,6 +1434,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581020
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784039395
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784107357
       }
     ],
     "6.6 Implement the ops-event sink": [
@@ -1399,6 +1461,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581056
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784041843
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784107907
       }
     ],
     "6.7 Implement the canonical archive sink": [
@@ -1416,6 +1488,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581090
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784044797
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784108713
       }
     ],
     "6.8 Write property test for the archive key": [
@@ -1433,6 +1515,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581130
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784112793
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784205490
       }
     ],
     "6.9 Implement the metric projection sink": [
@@ -1450,6 +1542,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581167
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784046876
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784109217
       }
     ],
     "6.10 Implement the `enrichInvocationBatch` use-case": [
@@ -1467,6 +1569,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581209
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784115998
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784206021
       }
     ],
     "6.11 Write property test for sink fan-out": [
@@ -1484,6 +1596,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581244
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784209546
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784302813
       }
     ],
     "6.12 Add the enrichment dependency factory": [
@@ -1501,6 +1623,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581284
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784213111
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784302286
       }
     ],
     "6.13 Implement the `.logs` handler": [
@@ -1518,6 +1650,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581319
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784306341
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784374316
       }
     ],
     "6.14 Publish the state metrics from the breaker, grant, and revoke paths": [
@@ -1535,6 +1677,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581355
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797783799392
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784033521
       }
     ],
     "6.15 Checkpoint: wave 5 verification": [
@@ -1552,6 +1704,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581393
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784376975
+      },
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784806359
       }
     ],
     "7.1 Implement `replay-telemetry.mjs`": [
@@ -1920,6 +2082,13 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797783731666
+      }
+    ],
+    "6. Wave 5: API pipeline": [
+      {
+        "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797784806429
       }
     ]
   }

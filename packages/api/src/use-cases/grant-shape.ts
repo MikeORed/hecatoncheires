@@ -11,6 +11,7 @@ import {
 } from '@hecaton/core';
 
 import type { Dependencies } from '../shared/dependencies.js';
+import { emitActiveGrantCount } from '../shared/state-metrics.js';
 
 /**
  * Grant-shape use-case. Idempotent on the Grant_Identity (configName, shapeName, parameters).
@@ -81,6 +82,13 @@ export async function grantShape(
     throw policyWriteError;
   }
 
+  // Publish the active grant count (best-effort; never throws)
+  await emitActiveGrantCount(
+    deps.metricEmitter,
+    [...existingRows, grant],
+    grant.configName,
+    deps.stage,
+  );
   // 7. Emit grant-changed event (best-effort). Only a call that wrote a new row gets here. The event
   //    is built inside the try, so a ValidationError from the factory is swallowed like an emit
   //    failure and cannot fail a grant whose policy is already written.

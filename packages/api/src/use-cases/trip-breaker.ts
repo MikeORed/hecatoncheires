@@ -2,6 +2,7 @@ import { DomainError, createBreakerTrippedEvent } from '@hecaton/core';
 import type { IamPolicyDocument } from '@hecaton/core';
 
 import type { BreakerDependencies } from '../shared/dependencies.js';
+import { emitBreakerTripCount } from '../shared/state-metrics.js';
 
 export interface TripBreakerInput {
   configName: string;
@@ -48,6 +49,8 @@ export async function tripBreaker(
     DENY_ALL_POLICY,
   );
 
+  // Count the trip (best-effort; never throws)
+  await emitBreakerTripCount(deps.metricEmitter, input.configName, deps.stage);
   // 2. Update registry breaker state (best-effort)
   try {
     await deps.agentRegistry.updateBreakerState(input.agentId, 'tripped', 'breaker-tripped');

@@ -127,6 +127,8 @@ function createHarness(rows: readonly GrantRecord[]) {
       deletePolicy: vi.fn().mockResolvedValue(undefined),
       getDefaultPolicyName: vi.fn().mockReturnValue(POLICY_NAME),
     },
+    metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+    stage: 'test',
     busEmitter: { emit, emitBatch: vi.fn<BusEmitterPort['emitBatch']>().mockResolvedValue([]) },
     agentRegistry: {
       getByAgentId: vi.fn().mockResolvedValue(null),
