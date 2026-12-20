@@ -1,0 +1,60 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Remove the stray files and add ignore patterns": [
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804208198
+      },
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804361152
+      }
+    ],
+    "1.2 Move the semantic review file under `.kiro`": [
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804215536
+      },
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804362183
+      }
+    ],
+    "1.3 Add the hygiene check and its tests": [
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804409539
+      },
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804698979
+      }
+    ],
+    "1.4 Checkpoint: workstream A": [
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804713469
+      },
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804992889
+      }
+    ],
+    "1. Workstream A: repository hygiene": [
+      {
+        "executionId": "7e70cad3-9d6a-4f5e-8a3f-860ccb7424e1",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797804992920
+      }
+    ]
+  }
+}

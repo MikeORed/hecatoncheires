@@ -14,3 +14,10 @@ coverage/
 
 # Purely local secondary files
 local/
+
+# Foreign lockfiles and test output
+package-lock.json
+yarn.lock
+npm-shrinkwrap.json
+test-output.json
+test-results.json

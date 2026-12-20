@@ -14,8 +14,8 @@ The spec closes with a final verification.
 
 ## Tasks
 
-- [ ] 1. Workstream A: repository hygiene
-  - [ ] 1.1 Remove the stray files and add ignore patterns
+- [x] 1. Workstream A: repository hygiene
+  - [x] 1.1 Remove the stray files and add ignore patterns
     - `git rm` the following files:
       - `packages/api/console.log(Object.keys(m)))`
       - `packages/core/package-lock.json`
@@ -30,12 +30,12 @@ The spec closes with a final verification.
       - `test-results.json`
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
 
-  - [ ] 1.2 Move the semantic review file under `.kiro`
+  - [x] 1.2 Move the semantic review file under `.kiro`
     - `git mv semantic-review/2026-12-20-105742-pr-local-phase2-waves4-5.md .kiro/semantic-review/2026-12-20-105742-pr-local-phase2-waves4-5.md`
     - Confirm the root `semantic-review/` directory is gone, and that `git diff -M --stat` shows a pure rename.
     - _Requirements: 1.6, 1.7_
 
-  - [ ] 1.3 Add the hygiene check and its tests
+  - [x] 1.3 Add the hygiene check and its tests
     - Create `test/support/repo-hygiene.ts` with the three functions from the design: `findHygieneViolations`, `formatHygieneViolations` and `listTrackedPaths`.
       - Rules: `foreign-lockfile`, `test-output` and `shell-redirect-name`, matched on the last path segment.
       - `listTrackedPaths` uses `execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot })` with no shell.
@@ -48,7 +48,7 @@ The spec closes with a final verification.
     - Confirm that `test/vitest.synth.config.ts` picks up the file through `test/support/**/*.test.ts`, so the Integration_Workflow runs it with no workflow change.
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7_
 
-  - [ ] 1.4 Checkpoint: workstream A
+  - [x] 1.4 Checkpoint: workstream A
     - Run `pnpm typecheck:test`, `pnpm lint` and `pnpm test:synth`, and confirm they pass with the hygiene test included.
     - Ask the user if questions arise.
     - _Requirements: 2.6_
