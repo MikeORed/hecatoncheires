@@ -17,6 +17,26 @@ export {
 } from './enriched-invocation.schema.js';
 export type { EnrichedInvocationReadResult } from './enriched-invocation.schema.js';
 export {
+  CANONICAL_NUMERIC_FIELDS,
+  PROJECTION_DIMENSIONS,
+  WHEN_FIELDS,
+  MetricProjectionSchema,
+  TelemetryConfigSchema,
+  parseTelemetryConfig,
+  resolveSinkPolicy,
+} from './telemetry-config.schema.js';
+export type {
+  ProjectionDimensionName,
+  MetricProjection,
+  TelemetryConfig,
+  TelemetryConfigIssue,
+  TelemetryConfigParseResult,
+  ResolvedSinkSetting,
+  ResolvedSinkPolicy,
+} from './telemetry-config.schema.js';
+export { RawInvocationRecordSchema } from './raw-invocation-record.schema.js';
+export type { RawInvocationRecord } from './raw-invocation-record.schema.js';
+export {
   OpsEventSchema,
   GrantChangedDetailSchema,
   CapabilityChangedDetailSchema,

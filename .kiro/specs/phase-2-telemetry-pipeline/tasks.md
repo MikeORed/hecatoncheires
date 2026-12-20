@@ -207,273 +207,273 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Hand-off outcome (2026-12-20): `DRAFT` matched, so O9 is closed and Task 8.8 does not apply. Block series `GuardrailArn=…/evqw6zd7hs21`, `GuardrailVersion=DRAFT` exists with Sum 1.0; token series `ModelId=yxnzsy9vnm8q` has Sum 17.0. The trial trip reached `ALARM` through CloudWatch evaluation, and the breaker Lambda ran. Receipt of the `notify-breaker` notification is deferred as DEF-P2-01 in the Deferred_Items_Record (no dev subscriber), to be verified at the Task 9.4 deploy with `-c notificationSubscribers`
     - _Requirements: 27.8, 27.12, 28.6_
 
-- [ ] 5. Wave 4: Core telemetry domain
-  - [ ] 5.1 Implement the Raw_Record_Reader
+- [x] 5. Wave 4: Core telemetry domain
+  - [x] 5.1 Implement the Raw_Record_Reader
     - Create `packages/core/src/schemas/raw-invocation-record.schema.ts` as in the design: five required fields, everything else optional, unknown fields stripped, guardrail trace keyed by dynamic guardrail ID, content blocks with optional `toolUse`
     - Add `arbRawInvocationRecord` to `packages/core/src/test-generators/` with unique content sentinels, optional tool blocks, guardrail assessments, and input and output overflow variants
     - Add unit tests that the four spike record fixtures parse; export through `public-api.ts`
     - _Requirements: 9.1, 9.2, 13.6, 29.4, 25.1_
 
-  - [ ] 5.2 Implement tool-name extraction
+  - [x] 5.2 Implement tool-name extraction
     - Create `packages/core/src/domain/telemetry/tool-names.ts` with `extractToolNames`, scanning every output content block in order and never reading `toolConfig`; export it
     - _Requirements: 9.3, 9.10_
 
-  - [ ] 5.3 Write property test for tool-name extraction
+  - [x] 5.3 Write property test for tool-name extraction
     - Create `packages/core/src/domain/telemetry/tool-names.property.test.ts`, at least 100 runs
     - **Property 6: Tool names come from output tool-use blocks in order**
     - **Validates: Requirements 9.3, 9.10**
 
-  - [ ] 5.4 Implement guardrail outcome derivation
+  - [x] 5.4 Implement guardrail outcome derivation
     - Create `packages/core/src/domain/telemetry/guardrail-outcome.ts` with `deriveGuardrailOutcome` following the five ordered rules of the design; export it
     - _Requirements: 29.3_
 
-  - [ ] 5.5 Write property test for guardrail outcome derivation
+  - [x] 5.5 Write property test for guardrail outcome derivation
     - Create `packages/core/src/domain/telemetry/guardrail-outcome.property.test.ts` comparing against an oracle, at least 100 runs
     - **Property 7: Guardrail outcome derivation**
     - **Validates: Requirements 29.3**
 
-  - [ ] 5.6 Implement `deriveEnrichedInvocation` and `deriveInvocationId`
+  - [x] 5.6 Implement `deriveEnrichedInvocation` and `deriveInvocationId`
     - Create `packages/core/src/domain/telemetry/derive-enriched-invocation.ts` with `ProfileResolution`, `DerivationContext`, `DeriveResult`, `deriveInvocationId` (`bedrock:{requestId}`), and the derivation rules (tokens and `totalTokens`, nullable latency and stop reason, `bodyOverflowed`, tool names from the output body, skip reasons `malformed`, `unknown-profile`, `overflow-missing-metadata`), with no clock read and no single-profile assumption
     - Export through `public-api.ts` and add example tests for overflow input, output-pointer, and unknown-profile records
     - _Requirements: 9.4, 9.5, 9.6, 9.11, 11.7, 12.3, 13.1, 13.2, 13.7, 29.6, 29.9_
 
-  - [ ] 5.7 Write property test for the canonical record
+  - [x] 5.7 Write property test for the canonical record
     - Create `packages/core/src/domain/telemetry/enriched-invocation.property.test.ts`, at least 100 runs
     - **Property 8: Canonical record round trip and invariants**
     - **Validates: Requirements 29.1, 29.7, 29.9, 9.9**
 
-  - [ ] 5.8 Write property test for determinism and event IDs
+  - [x] 5.8 Write property test for determinism and event IDs
     - Create `packages/core/src/domain/telemetry/derivation-determinism.property.test.ts`, at least 100 runs
     - **Property 9: Derivation is deterministic and the event ID depends only on the request ID**
     - **Validates: Requirements 9.8, 12.3, 29.6**
 
-  - [ ] 5.9 Write property test for unknown-field tolerance
+  - [x] 5.9 Write property test for unknown-field tolerance
     - Create `packages/core/src/domain/telemetry/unknown-fields.property.test.ts`, at least 100 runs
     - **Property 10: Unknown fields do not change the result**
     - **Validates: Requirements 29.4, 29.8, 32.4, 32.6**
 
-  - [ ] 5.10 Implement `toEnrichedEvent`
+  - [x] 5.10 Implement `toEnrichedEvent`
     - Create `packages/core/src/domain/telemetry/enriched-event.ts` that wraps an Enriched_Invocation through `createInvocationEnrichedEvent`, measures the serialized detail with `TextEncoder`, drops tool names from the end until the entry fits the cap, and sets `toolNamesTruncated`; export it
     - _Requirements: 9.4, 12.2, 12.8_
 
-  - [ ] 5.11 Write property test for the event size cap
+  - [x] 5.11 Write property test for the event size cap
     - Create `packages/core/src/domain/telemetry/enriched-event.property.test.ts` including very long tool-name lists, at least 100 runs
     - **Property 12: Events fit the entry cap and stay valid**
     - **Validates: Requirements 12.8, 12.9, 9.9**
 
-  - [ ] 5.12 Implement the Telemetry_Config schema
+  - [x] 5.12 Implement the Telemetry_Config schema
     - Create `packages/core/src/schemas/telemetry-config.schema.ts` with `CANONICAL_NUMERIC_FIELDS`, `PROJECTION_DIMENSIONS`, `MetricProjectionSchema` (with required `enabled`), `TelemetryConfigSchema`, `parseTelemetryConfig` returning issue paths that name the entry, and `resolveSinkPolicy` with default `required` values
     - Add `arbTelemetryConfig` and an invalid-config generator to `packages/core/src/test-generators/`, and a unit test that `CANONICAL_NUMERIC_FIELDS` exist in `EnrichedInvocationSchemaV1.shape`; export through `public-api.ts`
     - _Requirements: 30.5, 30.8, 34.1, 34.2, 34.3, 34.4_
 
-  - [ ] 5.13 Write property test for config validation
+  - [x] 5.13 Write property test for config validation
     - Create `packages/core/src/schemas/telemetry-config.property.test.ts`, at least 100 runs
     - **Property 19: Telemetry config validation**
     - **Validates: Requirements 30.5, 34.2, 34.3, 34.4**
 
-  - [ ] 5.14 Implement `projectMetrics`
+  - [x] 5.14 Implement `projectMetrics`
     - Create `packages/core/src/domain/telemetry/project-metrics.ts`: skip disabled projections, evaluate `when`, read `source` (`one`, numeric field, `null` gives no datum), map dimensions to CloudWatch names, use `occurredAt` as timestamp, and list datums older than `metricMaxAgeMs` as dropped; no branch on `metricName`; export it
     - _Requirements: 34.5, 34.10, 34.11, 19.9_
 
-  - [ ] 5.15 Write property test for projections
+  - [x] 5.15 Write property test for projections
     - Create `packages/core/src/domain/telemetry/project-metrics.property.test.ts` with configs that include disabled projections, at least 100 runs
     - **Property 20: Projection emits exactly when enabled and the clause holds**
     - **Validates: Requirements 34.5, 34.10, 34.11, 19.9**
 
-  - [ ] 5.16 Implement `buildPipelineMetrics`
+  - [x] 5.16 Implement `buildPipelineMetrics`
     - Create `packages/core/src/domain/telemetry/pipeline-metrics.ts` producing `RecordsProcessed`, `RecordsSkipped` per reason, `RecordsFailed` per sink, `HandlerDurationMs`, and exactly one `SubscriptionLagMs` datum (handler start minus earliest log event timestamp, `Stage` only; none for an empty batch); export it
     - _Requirements: 14.3, 16.2, 16.7, 19.1, 34.12_
 
-  - [ ] 5.17 Write property test for pipeline metrics
+  - [x] 5.17 Write property test for pipeline metrics
     - Create `packages/core/src/domain/telemetry/pipeline-metrics.property.test.ts`, at least 100 runs
     - **Property 21: Pipeline metrics are once per batch with the batch maximum lag**
     - **Validates: Requirements 16.7, 19.1**
 
-  - [ ] 5.18 Implement the alarm-to-projection coupling check
+  - [x] 5.18 Implement the alarm-to-projection coupling check
     - Create `packages/core/src/domain/telemetry/alarm-projection-coupling.ts` with `findMissingAlarmProjections`, comparing metric name and dimension set (as sets of CloudWatch names) against enabled projections only; export it
     - _Requirements: 34.9, 27.11_
 
-  - [ ] 5.19 Write property test for the coupling check
+  - [x] 5.19 Write property test for the coupling check
     - Create `packages/core/src/domain/telemetry/alarm-projection-coupling.property.test.ts` comparing against an oracle, at least 100 runs
     - **Property 22: Alarm-to-projection coupling check**
     - **Validates: Requirements 34.9, 27.11**
 
-  - [ ] 5.20 Implement `runTelemetryBatch`
+  - [x] 5.20 Implement `runTelemetryBatch`
     - Create `packages/core/src/domain/telemetry/run-telemetry-batch.ts` that parses each raw value with the reader, resolves profiles through the supplied synchronous lookup, derives, builds events with `toEnrichedEvent`, projects metrics, and returns invocations, events, skipped records with reasons, and metric data, never throwing for a bad record and reading no clock or file; export it
     - _Requirements: 14.1, 14.2, 14.4, 14.5, 33.6_
 
-  - [ ] 5.21 Write property test for batch isolation
+  - [x] 5.21 Write property test for batch isolation
     - Create `packages/core/src/domain/telemetry/run-telemetry-batch.property.test.ts` mixing valid, malformed, and unknown-profile records, at least 100 runs
     - **Property 15: Batch isolation**
     - **Validates: Requirements 14.1, 14.2, 14.4, 14.5, 13.2, 13.7**
 
-  - [ ] 5.22 Write property test for content exclusion
+  - [x] 5.22 Write property test for content exclusion
     - Create `packages/core/src/domain/telemetry/no-content.property.test.ts` asserting no sentinel appears in the serialized Enriched_Invocation, Enriched_Event, projected data (all projections enabled), or the NDJSON line of the record, at least 100 runs
     - **Property 11: No content reaches the output**
     - **Validates: Requirements 5.10, 9.7, 12.2, 13.5, 29.5, 31.6, 33.8**
 
-  - [ ] 5.23 Commit golden canonical files
+  - [x] 5.23 Commit golden canonical files
     - Create `packages/core/src/domain/telemetry/__golden__/` with one Enriched_Invocation v1 file per spike record fixture (four record fixtures plus the record inside `subscription-envelope.json`), derived with stage `dev` and the registry values in the design
     - Add `golden.test.ts` asserting every golden file parses with `readEnrichedInvocation` and the current derivation of each fixture equals its golden file
     - _Requirements: 32.5, 9.2_
 
-  - [ ] 5.24 Checkpoint: wave 4 verification
+  - [x] 5.24 Checkpoint: wave 4 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
     - Confirm `packages/core/src/domain/telemetry/` has no AWS SDK import
 
 - [ ] 6. Wave 5: API pipeline
-  - [ ] 6.1 Define the TelemetrySinkPort
+  - [~] 6.1 Define the TelemetrySinkPort
     - Create `packages/api/src/ports/telemetry-sink.port.ts` with `SinkResult` (`ok`, `partial`, `failed`) and `TelemetrySinkPort` (`name`, `required`, `publish`), with the idempotency notes in the declaration comment; re-export from `ports/index.ts`
     - _Requirements: 30.1_
 
-  - [ ] 6.2 Implement the subscription payload decoder
+  - [~] 6.2 Implement the subscription payload decoder
     - Create `packages/api/src/adapters/cloudwatch-logs/dto/subscription-payload.dto.ts` (zod schema) and `subscription-payload.mapper.ts` with `decodeSubscriptionEvent` (`data`, `control`, `invalid` with reason `base64`, `gzip`, `json`, or `schema`) and `encodeSubscriptionPayload`
     - Add an `arbSubscriptionPayload` test helper and unit tests using `spike/fixtures/subscription-envelope.json`
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 7.7_
 
-  - [ ] 6.3 Write property test for subscription decoding
+  - [~] 6.3 Write property test for subscription decoding
     - Create `packages/api/src/adapters/cloudwatch-logs/dto/subscription-payload.property.test.ts`, at least 100 runs
     - **Property 14: Subscription payload round trip and decode failures**
     - **Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.7**
 
-  - [ ] 6.4 Implement the profile cache
+  - [~] 6.4 Implement the profile cache
     - Create `packages/api/src/shared/caching-agent-registry.ts` with `CachingAgentRegistry`, which caches records for `profileCacheTtlMs` with an injected clock and never caches `null` or errors
     - _Requirements: 11.3, 11.4, 11.6, 11.8, 11.9_
 
-  - [ ] 6.5 Write property test for the profile cache
+  - [~] 6.5 Write property test for the profile cache
     - Create `packages/api/src/shared/caching-agent-registry.property.test.ts` over generated lookup sequences and clock advances, at least 100 runs
     - **Property 17: Profile cache behavior**
     - **Validates: Requirements 11.3, 11.4, 11.6, 11.8**
 
-  - [ ] 6.6 Implement the ops-event sink
+  - [~] 6.6 Implement the ops-event sink
     - Create `packages/api/src/adapters/eventbridge/ops-event-sink.adapter.ts` that maps invocations through `toEnrichedEvent`, calls `emitBatch`, returns `partial` for failed entries and `failed` (retryable) for a thrown error
     - Unit tests with a fake `BusEmitterPort`
     - _Requirements: 12.1, 12.7, 30.3_
 
-  - [ ] 6.7 Implement the canonical archive sink
+  - [~] 6.7 Implement the canonical archive sink
     - Create `packages/api/src/adapters/s3/canonical-archive-sink.adapter.ts` that writes one gzip NDJSON object per batch at `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}.ndjson.gz`, with date parts from the earliest `occurredAt`, `batchKey` from SHA-256 of the sorted `invocationId` values, and `ContentType` and `ContentEncoding` set; export the pure key function for testing
     - Unit tests with a mocked `S3Client`: key, gzip content, and `failed` on `PutObject` error
     - _Requirements: 30.3, 31.3, 31.6_
 
-  - [ ] 6.8 Write property test for the archive key
+  - [~] 6.8 Write property test for the archive key
     - Create `packages/api/src/adapters/s3/canonical-archive-key.property.test.ts`, at least 100 runs
     - **Property 18: Archive batch key is order-independent and idempotent**
     - **Validates: Requirements 31.3**
 
-  - [ ] 6.9 Implement the metric projection sink
+  - [~] 6.9 Implement the metric projection sink
     - Create `packages/api/src/adapters/cloudwatch/metric-projection-sink.adapter.ts` that calls `projectMetrics` per invocation, emits through `MetricEmitterPort`, and returns `partial` with `timestamp-out-of-range` for dropped datums and `failed` on emitter error
     - Unit tests with a fake emitter
     - _Requirements: 19.5, 19.9, 30.3, 34.5_
 
-  - [ ] 6.10 Implement the `enrichInvocationBatch` use-case
+  - [~] 6.10 Implement the `enrichInvocationBatch` use-case
     - Create `packages/api/src/use-cases/enrich-invocation-batch.ts` following the seven-step algorithm: parse messages, resolve distinct profiles once per batch through the cache (failures mark records failed and are not cached), call `runTelemetryBatch`, call every enabled sink exactly once concurrently, apply the required and non-required failure policy, publish `buildPipelineMetrics` output best-effort, and log one count-only summary
     - The use-case references no EventBridge, S3, or CloudWatch type
     - Unit tests with fakes for malformed, unknown-profile, registry failure, multi-profile agents, and metric publication failure
     - _Requirements: 11.2, 11.5, 11.7, 11.8, 12.10, 14.3, 14.4, 16.2, 19.1, 19.5, 30.2, 30.6, 30.7, 30.10_
 
-  - [ ] 6.11 Write property test for sink fan-out
+  - [~] 6.11 Write property test for sink fan-out
     - Create `packages/api/src/use-cases/enrich-invocation-batch.property.test.ts` over generated sink sets and result combinations, at least 100 runs
     - **Property 16: Sink fan-out and failure policy**
     - **Validates: Requirements 30.2, 30.4, 30.6, 30.7, 30.10, 14.4**
 
-  - [ ] 6.12 Add the enrichment dependency factory
+  - [~] 6.12 Add the enrichment dependency factory
     - Add `getEnrichmentDependencies()` to `packages/api/src/shared/dependencies.ts`, requiring only `AGENT_REGISTRY_TABLE_NAME`, `OPS_BUS_ARN`, `STAGE`, and `TELEMETRY_CONFIG` (plus `ARCHIVE_BUCKET_NAME` when the archive sink is enabled), parsing the config with `parseTelemetryConfig` and throwing `InternalError` when invalid, constructing only enabled sinks, using `getMetricEmitter`, and caching per execution environment; clear it in `resetDependencies`
     - Export `encodeSubscriptionPayload`, `TelemetrySinkPort`, and the sink adapter types from `packages/api/src/public-api.ts`
     - Unit tests for each missing variable, an invalid config, and a disabled sink not being constructed
     - _Requirements: 19.6, 25.10, 30.4, 30.8, 30.9, 34.8_
 
-  - [ ] 6.13 Implement the `.logs` handler
+  - [~] 6.13 Implement the `.logs` handler
     - Create `packages/api/src/handlers/enrich-invocation-log.logs.ts` that decodes, returns on `control`, logs and counts `decode` failures on `invalid`, delegates to the use-case, and throws `InternalError` when a required sink failed; no business logic
     - Handler tests with mocked dependencies, and add the entry to the bundling smoke test if it enumerates handlers explicitly
     - _Requirements: 10.3, 10.4, 12.7, 25.2, 25.4_
 
-  - [ ] 6.14 Publish the state metrics from the breaker, grant, and revoke paths
+  - [~] 6.14 Publish the state metrics from the breaker, grant, and revoke paths
     - Inject a `MetricEmitterPort` (from `getMetricEmitter`) into the breaker and grant/revoke dependencies; emit `BreakerTripCount` (1, `ConfigName`, `Stage`) after the deny-all write in `trip-breaker.ts`, and `ActiveGrantCount` (distinct identities, `ConfigName`, `Stage`) after a ledger change in `grant-shape.ts` and `revoke-shape.ts`, all best-effort
     - Tests for each datum and for success when the emitter throws
     - _Requirements: 19.2, 19.5, 19.6_
 
-  - [ ] 6.15 Checkpoint: wave 5 verification
+  - [~] 6.15 Checkpoint: wave 5 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
 - [ ] 7. Wave 6: Offline Replay_Runner
-  - [ ] 7.1 Implement `replay-telemetry.mjs`
+  - [~] 7.1 Implement `replay-telemetry.mjs`
     - Create `packages/api/scripts/replay-telemetry.mjs` with the options in the design (`--registry`, `--assume-config`, `--stage`, `--config`, `--format canonical|events|metrics`, `--from-archive`), input detection for the five input kinds, and output as JSON lines on stdout with counts on stderr
     - Call only `runTelemetryBatch`, `parseTelemetryConfig`, and `readEnrichedInvocation` from the built `@hecaton/core`; no AWS import; exit non-zero on unreadable input or an invalid config
     - _Requirements: 31.8, 33.1, 33.2, 33.3, 33.4, 33.5_
 
-  - [ ] 7.2 Write the Replay_Runner test
+  - [~] 7.2 Write the Replay_Runner test
     - Create `packages/api/scripts/replay-telemetry.test.ts` that spawns the script over the five spike fixtures with `--assume-config test-managed` and compares the canonical output with the golden files, checks a gzip archive input, checks the non-zero exit paths, and asserts no content sentinel appears in the output
     - _Requirements: 33.7, 33.8_
 
-  - [ ] 7.3 Checkpoint: wave 6 verification
+  - [~] 7.3 Checkpoint: wave 6 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
 - [ ] 8. Wave 7: CDK pipeline
-  - [ ] 8.1 Add the default Telemetry_Config document
+  - [~] 8.1 Add the default Telemetry_Config document
     - Create `packages/cdk/lib/config/telemetry-config.default.json` exactly as in the design: only `GuardrailObservedCount` enabled; `GuardrailBlockedCount` disabled with the per-profile dimension; `InputTokens`, `OutputTokens`, `Invocations`, `ModelLatencyMs`, and `ToolUseCount` disabled with `configName` and `stage`
     - Add `packages/cdk/test/config/telemetry-config.default.test.ts` asserting it parses, the enabled set, and that `profileEntityId` appears only on the two guardrail projections
     - _Requirements: 19.7, 34.6_
 
-  - [ ] 8.2 Create the Enrichment_Lambda and its failure destination
+  - [~] 8.2 Create the Enrichment_Lambda and its failure destination
     - Create `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts` with the `NodejsFunction` `hecaton-{stage}-enrich-invocation-log` (runtime constant, timeout from `TELEMETRY_LIMITS`), the failure SQS queue (retention constant, `RemovalPolicy.DESTROY`), `retryAttempts`, `maxEventAge`, and `onFailure`
     - Grant only `events:PutEvents` on the bus, `dynamodb:Query` and `GetItem` on the registry table, `sqs:SendMessage` on the failure queue, `cloudwatch:PutMetricData` with `cloudwatch:namespace = Hecatoncheires`, and `s3:PutObject` on `canonical-archive/*` only when the archive sink is enabled; no other managed policy than basic execution
     - Update `test/synth/iam-scope.test.ts` in the same change to permit `cloudwatch:PutMetricData` only in a statement conditioned on the namespace, still failing on other `PutMetricData` statements and the AppConfig read actions; add `names.test.ts` rules for the new names
     - Wire it into `SharedInfraStack` and add `Template.fromStack()` tests for the role statements, both archive cases, and the async configuration
     - _Requirements: 13.3, 13.4, 14.6, 14.7, 14.8, 14.9, 14.10, 15.5, 15.6, 15.7, 15.8, 15.9, 16.3, 19.3, 19.4, 25.7, 25.8, 25.9, 31.5_
 
-  - [ ] 8.3 Add the subscription filter and invoke permission
+  - [~] 8.3 Add the subscription filter and invoke permission
     - In the telemetry construct, add one Subscription_Filter `hecaton-{stage}-enrich-invocation-log` on the Invocation_Log_Group with an all-events pattern targeting the Lambda, and a permission for `logs.amazonaws.com` scoped to the log group ARN and the stack account; add the name rule to `names.test.ts`
     - Construct tests for one filter, the target, and the permission conditions
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 25.8_
 
-  - [ ] 8.4 Wire the Telemetry_Config into synthesis
+  - [~] 8.4 Wire the Telemetry_Config into synthesis
     - In `packages/cdk/bin/app.ts` and `SharedInfraStack`, read the `telemetryConfig` context value or fall back to the default file, validate it with `parseTelemetryConfig` and fail synthesis naming the entry, run `findMissingAlarmProjections` against the `ALARM_METRICS` entries in the Metric_Namespace when any agent stack exists, and pass the document as `TELEMETRY_CONFIG` with `STAGE`, `AGENT_REGISTRY_TABLE_NAME`, `OPS_BUS_ARN`, and `ARCHIVE_BUCKET_NAME` when enabled
     - Tests for an invalid config, a config with `GuardrailObservedCount` disabled (synthesis fails naming the observation alarm), and the environment variables
     - _Requirements: 34.7, 34.8, 34.9_
 
-  - [ ] 8.5 Grant metric publication to the breaker, grant, and revoke Lambdas
+  - [~] 8.5 Grant metric publication to the breaker, grant, and revoke Lambdas
     - In `shared-infra.stack.ts`, add `cloudwatch:PutMetricData` with the namespace condition and no other `cloudwatch` action to the breaker, grant, and revoke roles; extend the stack tests
     - _Requirements: 19.3, 19.4_
 
-  - [ ] 8.6 Create the Fleet_Dashboard
+  - [~] 8.6 Create the Fleet_Dashboard
     - Create `packages/cdk/lib/constructs/fleet-dashboard.construct.ts` (`hecaton-{stage}-fleet`) with the five widgets of the design: token burn (`SEARCH` on `AWS/Bedrock` by `ModelId`), breaker trips (`BreakerTripCount`, title says trips not state), guardrail interventions (`InvocationsIntervened` by guardrail ARN and `GuardrailObservedCount`), capability state (`ActiveGrantCount`), and pipeline health (processed, skipped, failed, `HandlerDurationMs`, `SubscriptionLagMs`, visible messages of the Failure_Destination and Routing_DLQ)
     - Use metric names from core constants, no agent stack import, and no per-config drill-down; titles state per profile, per guardrail, or per config and account-wide native series
     - Wire into `SharedInfraStack`, add the name rule to `names.test.ts`, and add construct tests for five widgets and their metric names
     - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.10, 25.8, 28.8_
 
-  - [ ] 8.7 Add the S3 lifecycle rule
+  - [~] 8.7 Add the S3 lifecycle rule
     - Add one whole-bucket lifecycle rule to the Overflow_Bucket in `shared-infra.stack.ts`: expire current objects after `overflowRetentionDays` and abort incomplete multipart uploads after `multipartAbortDays`; no Athena, Glue, or full-log delivery
     - Stack tests for both rules and no prefix filter
     - _Requirements: 20.1, 20.2, 20.3, 20.5, 20.6, 31.7_
 
-  - [ ] 8.8 Apply the block alarm fallback if Task 4.11 reported a mismatch
+  - [~] 8.8 Apply the block alarm fallback if Task 4.11 reported a mismatch
     - Run this task only when the Task 4.11 hand-off record states that the `DRAFT` dimension did not match; otherwise mark it complete with a note that the fallback was not needed
     - Set `enabled: true` on `GuardrailBlockedCount` in `telemetry-config.default.json` and change `ALARM_METRICS.block` to `Hecatoncheires`, `GuardrailBlockedCount`, `ConfigName`, `Stage`, `ProfileEntityId`; update the construct, default-config, and alarm-pin tests
     - _Requirements: 27.11, 34.9_
 
-  - [ ] 8.9 Checkpoint: wave 7 verification
+  - [~] 8.9 Checkpoint: wave 7 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
 - [ ] 9. Wave 8: Synth and live tests
-  - [ ] 9.1 Write the synth tests for the pipeline
+  - [~] 9.1 Write the synth tests for the pipeline
     - Create `test/synth/telemetry-pipeline.test.ts` asserting: the Subscription_Filter and its target in both `default` and `nologging`; the Lambda permission; the Enrichment_Lambda role statements with no wildcard except the namespace-conditioned `PutMetricData`; the Failure_Destination; the S3 lifecycle rules; five dashboard widgets with the expected metric names; no `putModelInvocationLoggingConfiguration` custom resource in `nologging`
     - _Requirements: 7.8, 14.6, 15.10, 18.9, 20.7, 23.4, 24.5_
 
-  - [ ] 9.2 Implement the live-tier pipeline test
+  - [~] 9.2 Implement the live-tier pipeline test
     - Add `@aws-sdk/client-lambda`, `@aws-sdk/client-sqs`, and `@aws-sdk/client-eventbridge` to the root devDependencies pinned to `3.1194.0`
     - Create `test/live/telemetry-pipeline.live.test.ts` that creates a temporary capture rule and SQS queue on the itest Ops_Bus, invokes the deployed Enrichment_Lambda directly with `encodeSubscriptionPayload` payloads built from the fixtures and the itest config, reads the Enriched_Event from the queue, records the handler-start-to-capture delay without asserting p95, and deletes the rule, targets, and queue in a `finally` step before teardown
     - Make no real model invocation and no Bedrock logging configuration call; keep the context built with `manageBedrockLogging=false`
     - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 16.6, 23.5, 23.6, 23.7, 23.8, 23.10, 24.2, 24.3, 24.4_
 
-  - [ ] 9.3 Checkpoint: wave 8 verification
+  - [~] 9.3 Checkpoint: wave 8 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass without calling AWS
 
-  - [ ] 9.4 USER HAND-OFF: deploy the pipeline to dev and measure subscription delay
+  - [~] 9.4 USER HAND-OFF: deploy the pipeline to dev and measure subscription delay
     - Do not run this automatically. Ask the user to run the steps and report the output
     - Deploy: `pnpm --filter @hecaton/cdk exec cdk deploy --all` (stage `dev`; no task changes the account-level Bedrock logging configuration)
     - Run at least 20 invocations with `packages/api/scripts/invoke-harness.mjs` (question-style prompts), then read `SubscriptionLagMs` and `HandlerDurationMs` with `get-metric-statistics` and the `ingestionTime` of the same records with `filter-log-events`; record p50, p95, and maximum of the subscription delay (lag minus Bedrock delivery delay) and of handler duration (register items 8 and 11)
@@ -484,23 +484,23 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Record whether a detect-only guardrail outcome occurred; if none did, record that the observation alarm datapoints remain unverified because no dev filter is in detect mode
     - _Requirements: 16.5, 16.7, 27.8, 27.12_
 
-  - [ ] 9.5 USER HAND-OFF: run the live tier
+  - [~] 9.5 USER HAND-OFF: run the live tier
     - Do not run this automatically. Ask the user to run `HECATON_LIVE=1 pnpm test:live` against the default profile and report the result, including the recorded handler delay
     - _Requirements: 23.5, 23.8, 16.6_
 
 - [ ] 10. Wave 9: Documentation sync and final verification
-  - [ ] 10.1 Update the planning documents for the delivered pipeline
+  - [~] 10.1 Update the planning documents for the delivered pipeline
     - `.initial-planning/diagrams.md` section 5: status callout of built and specified edges, the registry table in place of "SSM/Env", and the Bedrock large-payload delivery in place of the "Export" edge
     - `.initial-planning/Hecatoncheires.md`: Phase 2 checklist with delivered and deferred items, the OpenClaw keystone as an external hand-off, and the OpenClaw harness as a separate spec
     - `.initial-planning/architecture.md`: the Subscription_Filter, Enrichment_Lambda, Ops_Event_Envelope, logging ownership rule, both replay paths and their limits, the Enriched_Event idempotency and unknown-field rules, the 90-day archive retention, the default custom metric count and cost basis, the future key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` as a design note, and the updated "Known gap" and "Features with a port but no consumer" text
     - _Requirements: 7.1, 12.5, 20.4, 22.1, 22.2, 26.1, 26.2, 26.3, 26.5, 31.2, 31.7, 31.9, 32.3, 34.13_
 
-  - [ ] 10.2 Record the decisions and deferred items
+  - [~] 10.2 Record the decisions and deferred items
     - Append one section per resolved Open Decision (O1 to O13) and per closed design decision (D1 to D7) to `.initial-planning/decisions.md` without editing existing sections; state the final O9 outcome from the hand-off records
     - Add to the Deferred_Items_Record in `.initial-planning/architecture.md`, each with its reason: sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the multi-profile condition fix, Athena and Glue, S3 full-log delivery, SQS consumer queues, the signals bus, the breaker armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config with its trigger condition
     - _Requirements: 26.4, 26.6_
 
-  - [ ] 10.3 Final verification
+  - [~] 10.3 Final verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
     - Confirm `git grep -n -E "PutModelInvocationLoggingConfiguration|DeleteModelInvocationLoggingConfiguration" -- packages test` finds no new call site, `git grep -n client-sns -- packages` finds nothing, and no OpenClaw stack or seed was added

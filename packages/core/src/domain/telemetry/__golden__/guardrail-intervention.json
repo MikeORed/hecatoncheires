@@ -1,0 +1,35 @@
+{
+  "canonicalVersion": 1,
+  "invocationId": "bedrock:22222222-2222-4222-8222-222222222222",
+  "requestId": "22222222-2222-4222-8222-222222222222",
+  "occurredAt": "2026-12-19T21:34:55Z",
+  "accountId": "111111111111",
+  "region": "us-east-1",
+  "inferenceRegion": null,
+  "operation": "ConverseStream",
+  "stage": "dev",
+  "configName": "test-managed",
+  "agentId": "agent-0001",
+  "roleName": "hecaton-dev-test-managed-agent-role",
+  "profileEntityId": "a1b2c3d4e5f6",
+  "profileLabel": "primary",
+  "foundationModelId": "us.anthropic.claude-sonnet-4",
+  "inputTokens": 0,
+  "outputTokens": 0,
+  "totalTokens": 0,
+  "cacheReadInputTokens": 0,
+  "cacheWriteInputTokens": 0,
+  "latencyMs": 330,
+  "stopReason": "guardrail_intervened",
+  "guardrail": {
+    "outcome": "blocked",
+    "guardrailId": "g1h2i3j4k5l6",
+    "interventionFilterTypes": [
+      "PROMPT_ATTACK"
+    ]
+  },
+  "toolNames": [],
+  "toolNamesTruncated": false,
+  "toolUseCount": 0,
+  "bodyOverflowed": false
+}

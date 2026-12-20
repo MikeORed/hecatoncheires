@@ -14,7 +14,7 @@ export function formatZodIssues(error: ZodError): string[] {
 }
 
 /** Renders an issue path as `guardrail.outcome` or `toolNames[1]`, and the empty path as `(root)`. */
-function formatPath(path: ReadonlyArray<string | number>): string {
+export function formatPath(path: ReadonlyArray<string | number>): string {
   if (path.length === 0) {
     return '(root)';
   }

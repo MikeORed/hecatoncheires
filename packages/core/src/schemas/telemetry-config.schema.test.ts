@@ -1,0 +1,160 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { arbInvalidTelemetryConfig, arbTelemetryConfig } from '../test-generators/index.js';
+import { EnrichedInvocationSchemaV1 } from './enriched-invocation.schema.js';
+import {
+  CANONICAL_NUMERIC_FIELDS,
+  PROJECTION_DIMENSIONS,
+  WHEN_FIELDS,
+  parseTelemetryConfig,
+  resolveSinkPolicy,
+} from './telemetry-config.schema.js';
+
+/** Copy of packages/cdk/lib/config/telemetry-config.default.json from the design. */
+const DEFAULT_CONFIG = {
+  configVersion: 1,
+  sinks: {
+    opsEvents: { enabled: true, required: true },
+    canonicalArchive: { enabled: false, required: false },
+    metrics: { enabled: true, required: false },
+  },
+  metricProjections: [
+    {
+      metricName: 'GuardrailObservedCount',
+      enabled: true,
+      unit: 'Count',
+      source: 'one',
+      dimensions: ['configName', 'stage', 'profileEntityId'],
+      when: { field: 'guardrail.outcome', equals: 'observed' },
+    },
+    {
+      metricName: 'GuardrailBlockedCount',
+      enabled: false,
+      unit: 'Count',
+      source: 'one',
+      dimensions: ['configName', 'stage', 'profileEntityId'],
+      when: { field: 'guardrail.outcome', equals: 'blocked' },
+    },
+    {
+      metricName: 'InputTokens',
+      enabled: false,
+      unit: 'Count',
+      source: 'inputTokens',
+      dimensions: ['configName', 'stage'],
+    },
+    {
+      metricName: 'OutputTokens',
+      enabled: false,
+      unit: 'Count',
+      source: 'outputTokens',
+      dimensions: ['configName', 'stage'],
+    },
+    {
+      metricName: 'Invocations',
+      enabled: false,
+      unit: 'Count',
+      source: 'one',
+      dimensions: ['configName', 'stage'],
+    },
+    {
+      metricName: 'ModelLatencyMs',
+      enabled: false,
+      unit: 'Milliseconds',
+      source: 'latencyMs',
+      dimensions: ['configName', 'stage'],
+    },
+    {
+      metricName: 'ToolUseCount',
+      enabled: false,
+      unit: 'Count',
+      source: 'toolUseCount',
+      dimensions: ['configName', 'stage'],
+    },
+  ],
+};
+
+describe('telemetry config constants', () => {
+  it('names only fields that exist in EnrichedInvocationSchemaV1.shape', () => {
+    const shape = EnrichedInvocationSchemaV1.shape;
+    for (const field of CANONICAL_NUMERIC_FIELDS) {
+      expect(shape).toHaveProperty(field);
+    }
+    for (const { path } of Object.values(PROJECTION_DIMENSIONS)) {
+      const [head] = path.split('.');
+      expect(shape).toHaveProperty(head ?? '');
+    }
+    for (const field of WHEN_FIELDS) {
+      const [head] = field.split('.');
+      expect(shape).toHaveProperty(head ?? '');
+    }
+  });
+});
+
+describe('parseTelemetryConfig', () => {
+  it('accepts the default configuration from the design', () => {
+    expect(parseTelemetryConfig(DEFAULT_CONFIG).status).toBe('ok');
+  });
+
+  it('names the dimension entry that is not in the allowlist', () => {
+    const config = structuredClone(DEFAULT_CONFIG);
+    const projection = config.metricProjections[3];
+    if (projection === undefined) throw new Error('fixture');
+    projection.dimensions = ['stage', 'requestId'];
+    const result = parseTelemetryConfig(config);
+    expect(result.status).toBe('invalid');
+    if (result.status === 'invalid') {
+      expect(result.issues.map((i) => i.path)).toContain('metricProjections[3].dimensions[1]');
+    }
+  });
+
+  it('rejects a projection without enabled', () => {
+    const config = structuredClone(DEFAULT_CONFIG);
+    const { enabled: _enabled, ...rest } = config.metricProjections[2] ?? {};
+    config.metricProjections[2] = rest as (typeof config.metricProjections)[number];
+    const result = parseTelemetryConfig(config);
+    expect(result.status).toBe('invalid');
+  });
+
+  it('accepts generated valid configs and reports the expected path for invalid ones', () => {
+    fc.assert(
+      fc.property(arbTelemetryConfig, (c) => parseTelemetryConfig(c).status === 'ok'),
+      { numRuns: 50 },
+    );
+    fc.assert(
+      fc.property(arbInvalidTelemetryConfig, ({ config, expectedPath }) => {
+        const result = parseTelemetryConfig(config);
+        return result.status === 'invalid' && result.issues.some((i) => i.path === expectedPath);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe('resolveSinkPolicy', () => {
+  it('defaults required to true for ops events and false for archive and metrics', () => {
+    const result = parseTelemetryConfig({
+      configVersion: 1,
+      sinks: {
+        opsEvents: { enabled: true },
+        canonicalArchive: { enabled: true },
+        metrics: { enabled: true },
+      },
+      metricProjections: [],
+    });
+    if (result.status !== 'ok') throw new Error('expected ok');
+    const policy = resolveSinkPolicy(result.value);
+    expect(policy.opsEvents.required).toBe(true);
+    expect(policy.canonicalArchive.required).toBe(false);
+    expect(policy.metrics.required).toBe(false);
+  });
+
+  it('keeps an explicit required value', () => {
+    const result = parseTelemetryConfig({
+      ...DEFAULT_CONFIG,
+      sinks: { ...DEFAULT_CONFIG.sinks, opsEvents: { enabled: true, required: false } },
+    });
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(resolveSinkPolicy(result.value).opsEvents.required).toBe(false);
+  });
+});
