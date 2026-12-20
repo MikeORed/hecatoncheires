@@ -144,7 +144,7 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
     - Confirm `git grep -n "Record<string, unknown>" packages/api/src/ports/bus-emitter.port.ts` finds nothing
 
-- [ ] 4. Wave 3: Notification path, alarm correction, and registry fix
+- [x] 4. Wave 3: Notification path, alarm correction, and registry fix
   - [x] 4.1 Remove the direct SNS publishes from api
     - Remove SNS publishing from `trip-breaker.ts` and `drift-detect.event.ts`; on emit failure `tripBreaker` logs `breaker-event-emit-failed` with config and alarm names and still returns `breaker-tripped`; the drift handler still propagates emit failures
     - Remove `snsNotifier` and the `SNS_TOPIC_ARN` requirement from `BreakerDependencies` and `DriftDependencies` in `shared/dependencies.ts`
@@ -164,7 +164,7 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Add construct tests for zero, one, and invalid entries, and keep secrets out of source and tests
     - _Requirements: 21.4, 21.5, 21.6, 21.7, 21.8, 21.10_
 
-  - [-] 4.4 Write synth tests for the notification path
+  - [x] 4.4 Write synth tests for the notification path
     - Create `test/synth/notification-routing.test.ts` asserting that exactly two Ops_Bus rules target the Notification_Topic with patterns equal to the `breakerTripped` and `driftDetected` contract entries, that every Ops_Bus rule target has the Routing_DLQ as dead-letter queue, that neither the breaker nor the drift role holds `sns:Publish`, and one subscription for a sample Subscriber_Config
     - _Requirements: 17.5, 21.9, 21.12, 28.7_
 
@@ -192,11 +192,11 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Create `packages/cdk/test/stacks/registry-index.test.ts` asserting the registry table defines every Registry_Index constant the adapter queries
     - _Requirements: 11.10, 11.11_
 
-  - [ ] 4.10 Checkpoint: wave 3 verification
+  - [x] 4.10 Checkpoint: wave 3 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
-  - [ ] 4.11 USER HAND-OFF: deploy to dev and verify the corrected alarms (closes O9)
+  - [x] 4.11 USER HAND-OFF: deploy to dev and verify the corrected alarms (closes O9)
     - Do not run this automatically. Ask the user to run the steps and report the output
     - Deploy: `pnpm --filter @hecaton/cdk exec cdk deploy --all` (stage `dev`, logging option at its default; no task changes the account-level Bedrock logging configuration)
     - (a) Invoke `packages/api/scripts/invoke-harness.mjs` with a plain prompt and with the spike's injection-style prompt
@@ -204,6 +204,7 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - (c) Lower one threshold for a trial through the seed or context, trigger it with a real invocation, and confirm through `describe-alarm-history` that CloudWatch evaluation reaches `ALARM`, the breaker Lambda runs, and one notification arrives through the `notify-breaker` rule; no `set-alarm-state`
     - (d) Restore the threshold, redeploy, and re-arm the breaker
     - Record the outcome in the hand-off record: `DRAFT` matched (O9 closed) or did not match (Task 8.8 applies the fallback and O9 closes at Task 9.4)
+    - Hand-off outcome (2026-12-20): `DRAFT` matched, so O9 is closed and Task 8.8 does not apply. Block series `GuardrailArn=…/evqw6zd7hs21`, `GuardrailVersion=DRAFT` exists with Sum 1.0; token series `ModelId=yxnzsy9vnm8q` has Sum 17.0. The trial trip reached `ALARM` through CloudWatch evaluation, and the breaker Lambda ran. Receipt of the `notify-breaker` notification is deferred as DEF-P2-01 in the Deferred_Items_Record (no dev subscriber), to be verified at the Task 9.4 deploy with `-c notificationSubscribers`
     - _Requirements: 27.8, 27.12, 28.6_
 
 - [ ] 5. Wave 4: Core telemetry domain
@@ -476,6 +477,8 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Do not run this automatically. Ask the user to run the steps and report the output
     - Deploy: `pnpm --filter @hecaton/cdk exec cdk deploy --all` (stage `dev`; no task changes the account-level Bedrock logging configuration)
     - Run at least 20 invocations with `packages/api/scripts/invoke-harness.mjs` (question-style prompts), then read `SubscriptionLagMs` and `HandlerDurationMs` with `get-metric-statistics` and the `ingestionTime` of the same records with `filter-log-events`; record p50, p95, and maximum of the subscription delay (lag minus Bedrock delivery delay) and of handler duration (register items 8 and 11)
+    - Deploy with `-c notificationSubscribers='[{"protocol":"email","endpoint":"<address>"}]'`, trip or observe one breaker notification, and close DEF-P2-01 in the Deferred_Items_Record with the evidence
+    - Run one grant or revoke on dev, read `hecaton-operating-policy` on the test-managed role, and confirm it has no Duplicate_Statement (12 legacy ledger rows exist). Close DEF-P2-03 with the statement count, or raise a defect against Task 2. DEF-P2-02 (`DeleteEvent`) stays open unless its decision is taken
     - Confirm `InvocationEnriched` events on the dev bus (bus archive or a temporary capture) and the pipeline health widget
     - If Task 8.8 applied the fallback, repeat the Task 4.11 steps (b) to (d) against `Hecatoncheires/GuardrailBlockedCount` and record that O9 is closed with the fallback
     - Record whether a detect-only guardrail outcome occurred; if none did, record that the observation alarm datapoints remain unverified because no dev filter is in detect mode
