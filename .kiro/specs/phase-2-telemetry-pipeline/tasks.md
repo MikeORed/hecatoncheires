@@ -459,17 +459,17 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
 - [ ] 9. Wave 8: Synth and live tests
-  - [ ] 9.1 Write the synth tests for the pipeline
+  - [x] 9.1 Write the synth tests for the pipeline
     - Create `test/synth/telemetry-pipeline.test.ts` asserting: the Subscription_Filter and its target in both `default` and `nologging`; the Lambda permission; the Enrichment_Lambda role statements with no wildcard except the namespace-conditioned `PutMetricData`; the Failure_Destination; the S3 lifecycle rules; five dashboard widgets with the expected metric names; no `putModelInvocationLoggingConfiguration` custom resource in `nologging`
     - _Requirements: 7.8, 14.6, 15.10, 18.9, 20.7, 23.4, 24.5_
 
-  - [ ] 9.2 Implement the live-tier pipeline test
+  - [x] 9.2 Implement the live-tier pipeline test
     - Add `@aws-sdk/client-lambda`, `@aws-sdk/client-sqs`, and `@aws-sdk/client-eventbridge` to the root devDependencies pinned to `3.1194.0`
     - Create `test/live/telemetry-pipeline.live.test.ts` that creates a temporary capture rule and SQS queue on the itest Ops_Bus, invokes the deployed Enrichment_Lambda directly with `encodeSubscriptionPayload` payloads built from the fixtures and the itest config, reads the Enriched_Event from the queue, records the handler-start-to-capture delay without asserting p95, and deletes the rule, targets, and queue in a `finally` step before teardown
     - Make no real model invocation and no Bedrock logging configuration call; keep the context built with `manageBedrockLogging=false`
     - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 16.6, 23.5, 23.6, 23.7, 23.8, 23.10, 24.2, 24.3, 24.4_
 
-  - [ ] 9.3 Checkpoint: wave 8 verification
+  - [x] 9.3 Checkpoint: wave 8 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass without calling AWS
 

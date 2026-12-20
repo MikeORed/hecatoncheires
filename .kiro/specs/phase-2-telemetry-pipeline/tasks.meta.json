@@ -2110,6 +2110,16 @@
         "executionId": "9d0aee20-6036-4642-8dbe-233b61250698",
         "chatSessionId": "sess_b8874c7a-b2af-44b5-ba5b-b665b6414688",
         "timestamp": 1797788080856
+      },
+      {
+        "executionId": "3088776c-e2cc-4664-b28b-8174cd58add3",
+        "chatSessionId": "sess_8e2dd27d-086c-4c99-a218-43e79ac50b80",
+        "timestamp": 1797789386480
+      },
+      {
+        "executionId": "3088776c-e2cc-4664-b28b-8174cd58add3",
+        "chatSessionId": "sess_8e2dd27d-086c-4c99-a218-43e79ac50b80",
+        "timestamp": 1797789464137
       }
     ],
     "9.2 Implement the live-tier pipeline test": [
@@ -2132,6 +2142,16 @@
         "executionId": "9d0aee20-6036-4642-8dbe-233b61250698",
         "chatSessionId": "sess_b8874c7a-b2af-44b5-ba5b-b665b6414688",
         "timestamp": 1797788080898
+      },
+      {
+        "executionId": "3088776c-e2cc-4664-b28b-8174cd58add3",
+        "chatSessionId": "sess_8e2dd27d-086c-4c99-a218-43e79ac50b80",
+        "timestamp": 1797789474017
+      },
+      {
+        "executionId": "3088776c-e2cc-4664-b28b-8174cd58add3",
+        "chatSessionId": "sess_8e2dd27d-086c-4c99-a218-43e79ac50b80",
+        "timestamp": 1797789805477
       }
     ],
     "9.3 Checkpoint: wave 8 verification": [
@@ -2154,6 +2174,16 @@
         "executionId": "9d0aee20-6036-4642-8dbe-233b61250698",
         "chatSessionId": "sess_b8874c7a-b2af-44b5-ba5b-b665b6414688",
         "timestamp": 1797788080939
+      },
+      {
+        "executionId": "3088776c-e2cc-4664-b28b-8174cd58add3",
+        "chatSessionId": "sess_8e2dd27d-086c-4c99-a218-43e79ac50b80",
+        "timestamp": 1797789809184
+      },
+      {
+        "executionId": "3088776c-e2cc-4664-b28b-8174cd58add3",
+        "chatSessionId": "sess_8e2dd27d-086c-4c99-a218-43e79ac50b80",
+        "timestamp": 1797790094468
       }
     ],
     "9.4 USER HAND-OFF: deploy the pipeline to dev and measure subscription delay": [
