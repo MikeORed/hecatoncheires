@@ -174,6 +174,10 @@ Keystone:
 - [ ] Sensitive-tool detection in enrichment Lambda (audit + breaker trigger, post-hoc)
 - [ ] Pipeline-speed circuit breaker (supplements Phase 1 alarms)
 - [ ] Per-config drill-down dashboards
+- [ ] Persistence and queryability of the Phase 2 output, as a delivered component
+  - Phase 2 puts Enriched_Events on the ops bus and its archive, and nothing can browse or query them as records. The CloudWatch dashboard shows aggregate metrics only. The observability dashboards and the controls in this phase (sensitive-tool detection, the breaker trigger, the pipeline-speed breaker, the drill-down views) need durable, queryable storage of the enriched records.
+  - Scope: a durable store with a partitioned layout and a query path, with a defined retention and access rule. The store technology is not chosen here. Athena and Glue over the `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` layout (DEF-P2-09, [architecture.md](./architecture.md)) is the leading candidate. A consumer path from the ops bus (DEF-P2-11) is expected to feed it.
+  - Content_Fields stay out of the store unless the data-handling decision in DEF-P2-10 is taken.
 - [ ] Config Rule supplement for drift detection (hardens the CloudTrail-based approach)
 - [ ] Service limit documentation
 - [ ] Operational runbooks

@@ -398,6 +398,7 @@ gantt
     Time-Boxed Grants           :p3a, 2026-08-03, 7d
     Pipeline-Speed Breaker      :p3b, after p3a, 5d
     Per-Config Dashboards       :p3c, after p3a, 5d
+    Enriched-Record Store + Query :p3e, after p3a, 7d
     Hardening + Runbooks        :p3d, after p3b, 5d
 
     section Phase 4 (post-v1)
