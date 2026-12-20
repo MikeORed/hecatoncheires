@@ -69,7 +69,7 @@ Two workstreams under one project:
 | 2026-06-08 | Problem space exploration complete | Michael | 🟢 |
 | 2026-06-22 | Requirements and design finalized | Michael | 🟡 |
 | 2026-07-13 | Phase 1: Identity + Boundaries + Basic Safety deployed | Michael | 🟡 |
-| 2026-08-03 | Phase 2: Telemetry Pipeline + Ops Bus + Dashboard live | Michael | ⏸️ |
+| 2026-08-03 | Phase 2: Telemetry Pipeline + Ops Bus + Dashboard live | Michael | 🟡 |
 | 2026-08-24 | Phase 3: Advanced Control + Hardening complete | Michael | ⏸️ |
 | TBD | Phase 4: Fleet Onboarding + Self-Service Provisioning | Michael | ⏸️ |
 | TBD | Event Augmentation: OpenClaw channel plugin merged upstream | Michael | 🟡 |
@@ -136,15 +136,39 @@ Decisions that closed after these lists were written are recorded in [decisions.
   - Unchecked, can only be established by a deployed run. `test/live/governed-fleet.live.test.ts` scripts the check, but a run result is not repository evidence.
 
 **Phase 2: Telemetry Pipeline + Ops Bus + Dashboard**
-- [ ] Ops EventBridge bus + Archive
-- [ ] Enrichment Lambda (log ingestion, profile ID resolution, ToolUse extraction)
-- [ ] SQS routing from enrichment to downstream consumers
-- [ ] CloudWatch Dashboard (fleet-level, 5 widgets)
-- [ ] S3 log retention (lifecycle policy)
-- [ ] S3 log partitioning for Athena query (by date and config)
-- [ ] Additional SNS subscriptions (Slack, PagerDuty, webhook) on the ops-bus delivery rule
-- [ ] Keystone: bring OpenClaw into the fleet — deploy and verify an external agent under governance against a running OpenClaw instance, proving agent-agnostic governance across a two-type fleet
 
+> [!note] Delivered to the repository and verified on dev, except the OpenClaw keystone
+> The pipeline was built from the `phase-2-telemetry-pipeline` spec. The evidence paths below are repository paths. The dev deploy and the live tier ran on 2026-12-20: 22 samples gave a subscription delay of p50 213 ms and p95 1,031 ms, and a handler duration of p50 94 ms and p95 682 ms. The live tier passed 7 of 7 tests on an isolated `itest` stage. Detect-only guardrail datapoints for the observation alarm were not observed, because no dev filter is in detect mode.
+
+Delivered:
+- [x] Ops EventBridge bus + Archive
+  - The bus and its 7-day archive exist from Phase 1. Phase 2 added the typed ops event envelope (`envelopeVersion: 1`, `packages/core/src/schemas/ops-event.schema.ts`) and the `InvocationEnriched` event, and moved every emitter onto the core factories.
+- [x] Enrichment Lambda (log ingestion, profile ID resolution, ToolUse extraction)
+  - `packages/api/src/handlers/enrich-invocation-log.logs.ts`, `packages/api/src/use-cases/enrich-invocation-batch.ts`, and the pure core in `packages/core/src/domain/telemetry/`. Tool names come from output tool-use blocks. The profile resolves through the agent registry by profile entity ID. One subscription filter on the invocation log group feeds it (`packages/cdk/lib/constructs/telemetry-pipeline.construct.ts`).
+- [x] CloudWatch Dashboard (fleet-level, 5 widgets)
+  - `packages/cdk/lib/constructs/fleet-dashboard.construct.ts`. The widgets are token burn, breaker trips, guardrail interventions, capability state, and pipeline health. The breaker widget shows trips, not the armed or tripped state.
+- [x] S3 log retention (lifecycle policy)
+  - One whole-bucket rule in `packages/cdk/lib/stacks/shared-infra.stack.ts`: 90-day expiry and a 7-day multipart abort. Test: `test/synth/telemetry-pipeline.test.ts`.
+- [x] Prerequisites found by the spike: deterministic grant identity and deduplicated policies (`packages/core/src/domain/capability/grant-identity.ts`), corrected breaker alarm metrics (`test/synth/alarm-metrics.test.ts`), a single notification path through the `notify-breaker` and `notify-drift` bus rules with a Routing_DLQ (`packages/cdk/lib/constructs/notification-routing.construct.ts`), and the registry `getByProfileArn` fix.
+- [x] Data-driven metric projections, optional canonical archive sink (default off), and the offline Replay_Runner (`packages/cdk/lib/config/telemetry-config.default.json`, `packages/api/scripts/replay-telemetry.mjs`)
+- [x] Subscribers on the notification topic through the `notificationSubscribers` context value (`email` and `https` protocols). Closed on dev with one confirmed email subscriber (DEF-P2-01).
+
+Not delivered, or delivered in part:
+- [ ] SQS routing from enrichment to downstream consumers
+  - Deferred. No consumer queue exists. Enriched events are on the ops bus and its archive. The Failure_Destination queue and the Routing_DLQ exist for failures only.
+- [ ] S3 log partitioning for Athena query (by date and config)
+  - Deferred, with Athena, Glue, and Bedrock native S3 full-log delivery. The intended key layout is recorded as a design note in [architecture.md](./architecture.md).
+- [ ] Additional SNS subscriptions (Slack, PagerDuty, webhook) on the ops-bus delivery rule
+  - Partly delivered. The `https` protocol covers a plain webhook. No Slack or PagerDuty integration was built or tested.
+- [ ] Re-arm of a tripped breaker in the registry
+  - Defect found on 2026-12-20. Nothing writes `breakerState='armed'` after a trip. Dev was re-armed with a one-off conditional DynamoDB update.
+
+Other deferrals are listed with their reasons in the Deferred_Items_Record in [architecture.md](./architecture.md): sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the multi-profile condition fix, the armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config.
+
+Keystone:
+- [ ] Keystone: bring OpenClaw into the fleet — deploy and verify an external agent under governance against a running OpenClaw instance, proving agent-agnostic governance across a two-type fleet
+  - External hand-off. The live validation against a running OpenClaw instance is outside the Phase 2 telemetry spec and is not done.
+  - The OpenClaw harness code (the stack subclass and its seed) is delivered by a separate spec. The Phase 2 telemetry spec added no OpenClaw stack and no seed.
 **Phase 3: Advanced Control + Hardening**
 - [ ] Time-boxed capability grants with auto-revocation (grant ledger + expiry sweep)
 - [ ] Sensitive-tool detection in enrichment Lambda (audit + breaker trigger, post-hoc)

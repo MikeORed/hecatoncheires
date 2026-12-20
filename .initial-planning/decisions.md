@@ -83,3 +83,148 @@ This is not gated on enrichment. Enrichment is its own Phase 2 workstream (ops-b
 Decided: 2026-09-21
 Code: `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/cdk/bin/app.ts` (skips any seed whose `agentType` is not `agentcore-managed`)
 Supersedes: The Phase 1 build-order step 13 in [architecture.md](./architecture.md) ("OpenClawHarness, then AgentCoreRuntimeHarness (lower priority)"), which sequenced both after Phase 1's deploy-and-verify as a single lower-priority tail rather than as per-phase keystones.
+
+## Phase 2 telemetry pipeline
+
+The sections below record the Open Decisions (O1 to O13) and the closed design decisions (D1 to D7) of the `phase-2-telemetry-pipeline` spec. They were resolved while the spec was written and delivered; the `Decided` date is the day the spec recorded the resolution as final (2026-12-20). Deferred work that follows from these decisions is tracked in the Phase 2 deferrals table in [architecture.md](./architecture.md).
+
+### O1: Bedrock native S3 full-log delivery stays off
+
+Question: Does the platform enable Bedrock's native S3 delivery of full invocation logs, or only the overflow delivery that Bedrock already uses for payloads too large for a log event?
+Decision: Off. The Overflow_Bucket receives oversize payloads only. The key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` is recorded as a design note in [architecture.md](./architecture.md) and nothing writes it. Full-log delivery stores Content_Fields that the pipeline is built to keep out, and nothing consumes it yet.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (overflow bucket, `bedrock-invocation-logs` prefix)
+
+### O2: SQS consumer queues are not built
+
+Question: Does Phase 2 build per-consumer SQS queues behind the Ops_Bus?
+Decision: No. Phase 2 delivers the Bus_Rule_Contract (five event patterns) and the Routing_DLQ for rule targets. A consumer queue is added when a consumer exists.
+Decided: 2026-12-20
+Code: `packages/core/src/constants/telemetry.ts` (`BUS_RULE_CONTRACT`), `packages/cdk/lib/constructs/notification-routing.construct.ts`
+
+### O3: The dashboard reads native Bedrock metrics plus projected custom metrics
+
+Question: Where do the Fleet_Dashboard and the alarms get their metrics?
+Decision: From the native `AWS/Bedrock` and `AWS/Bedrock/Guardrails` namespaces, plus custom metrics in the `Hecatoncheires` namespace that are projected from the Enriched_Invocation as data (the Telemetry_Config of Requirement 34) and published through `MetricEmitterPort`. The spike showed that no native metric reports detect-only guardrail outcomes, so the observation alarm needs a custom metric.
+Decided: 2026-12-20
+Code: `packages/core/src/domain/telemetry/project-metrics.ts`, `packages/cdk/lib/constructs/fleet-dashboard.construct.ts`
+
+### O4: OpenClaw harness code belongs to a separate spec
+
+Question: Does the Phase 2 spec build the OpenClaw harness stack and seed?
+Decision: No. This spec holds a pointer only. The OpenClaw keystone remains an external hand-off, as set out in the per-phase keystone decision above. No OpenClaw stack or seed is added by Phase 2.
+Decided: 2026-12-20
+Code: `packages/cdk/bin/app.ts` (still skips any seed whose `agentType` is not `agentcore-managed`)
+
+### O5: The dev stage owns Bedrock invocation logging
+
+Question: Which stage owns the account-and-region Bedrock invocation logging configuration?
+Decision: `dev`. The configuration is one per account and region, so a second owner would overwrite it. The live tier deploys its `itest` stage with `-c manageBedrockLogging=false` and validates the pipeline by invoking the Enrichment_Lambda directly with fixture-built subscription payloads. No task calls `PutModelInvocationLoggingConfiguration` or `DeleteModelInvocationLoggingConfiguration`.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (`manageBedrockLogging`), `test/live/global-setup.ts`
+
+### O6: Athena and Glue tables are out of scope
+
+Question: Does Phase 2 create Athena or Glue tables over the logs?
+Decision: No. Only the future key layout is written down as a design note. Partitioned storage is added by a later spec that has a query consumer.
+Decided: 2026-12-20
+Code: none (design note in [architecture.md](./architecture.md))
+
+### O7: The Ops_Bus rule is the only notification path
+
+Question: Do `BreakerTripped` and `drift.detected` notifications keep their direct SNS publishes, or move to Ops_Bus rules?
+Decision: The user accepted the Ops_Bus rule as the only path. The direct SNS publishes and the `@aws-sdk/client-sns` dependency are removed from `@hecaton/api`. The cost is a changed failure mode: the breaker alert now depends on the event reaching the bus, and the drift handler no longer retries on an SNS failure. Rule targets carry the Routing_DLQ and a retry policy. The path was verified end to end at the Task 9.4 hand-off (one real breaker trip, one delivered email).
+Decided: 2026-12-20
+Code: `packages/cdk/lib/constructs/notification-routing.construct.ts`, `packages/api/src/use-cases/trip-breaker.ts`
+
+### O8: A repeat grant with a different `expiresAt` is a no-op
+
+Question: What happens when a grant arrives with the same Grant_Identity as an existing row but a different `expiresAt` or `grantedBy`?
+Decision: The existing row is returned unchanged, with no write, no event, and no policy change. Extending a grant belongs to Phase 3 time-boxed grants.
+Decided: 2026-12-20
+Code: `packages/api/src/use-cases/grant-shape.ts`, `packages/core/src/domain/capability/grant-identity.ts`
+
+### O9: The block alarm uses `GuardrailVersion = DRAFT`, confirmed by the dev hand-off
+
+Question: What `GuardrailVersion` dimension value does `AWS/Bedrock/Guardrails` use for a guardrail in `DRAFT`, so that the block alarm reads real data?
+Decision: `DRAFT`, which matches the harness guardrail configuration. Final outcome: closed by the Task 4.11 hand-off on 2026-12-20. The block series `GuardrailArn=…/evqw6zd7hs21` with `GuardrailVersion=DRAFT` exists with Sum 1.0, equal to the alarm dimensions, and the token series `ModelId=yxnzsy9vnm8q` has Sum 17.0. A trial trip reached `ALARM` through CloudWatch evaluation and ran the breaker Lambda. The fallback (alarm on the `GuardrailBlockedCount` projection, Task 8.8) did not apply, and the Task 9.4 hand-off did not need to repeat the check. One part stays unverified: no detect-only guardrail outcome occurred on dev, so `GuardrailObservedCount` has no series and the observation alarm has no datapoints yet.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`, `packages/core/src/constants/telemetry.ts` (`ALARM_METRICS`, `BEDROCK_METRICS`)
+Supersedes: The Phase 1 alarms on `AWS/Bedrock` with dimension `InferenceProfileId` and metrics `GuardrailBlocked` and `GuardrailObserved`. None of those exist, so those alarms never read data.
+
+### O10: The canonical archive is disabled by default
+
+Question: Is the optional canonical archive of Enriched_Invocation values on by default?
+Decision: Disabled. The 7-day Ops_Bus archive is the default replay window. Switching the archive sink on writes gzip NDJSON under `canonical-archive/` in the Overflow_Bucket with a 90-day lifecycle rule.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/config/telemetry-config.default.json` (`sinks.canonicalArchive`), `packages/api/src/adapters/s3/`
+
+### O11: The Telemetry_Config is delivered at deploy time
+
+Question: How does the Telemetry_Config reach the Enrichment_Lambda?
+Decision: Closed by D5. It is the deploy-time `TELEMETRY_CONFIG` environment variable, validated at synth and at cold start. AppConfig hot reload is deferred (see the Phase 2 deferrals table).
+Decided: 2026-12-20
+Code: `packages/cdk/lib/config/telemetry-config.ts`, `packages/core/src/schemas/telemetry-config.schema.ts`
+
+### O12: The harness `DeleteEvent` AccessDenied is a finding, not a requirement
+
+Question: Should Phase 2 fix the `AccessDeniedException` that the managed harness raises on `bedrock-agentcore:DeleteEvent` after a guardrail block?
+Decision: No. It is out of scope and is recorded for the owner of the identity policy. The block itself works and is metered; only the response to the caller is an error. The least-privilege question (whether the boundary and the base policy both gain the action) is tracked as DEF-P2-02 in [architecture.md](./architecture.md).
+Decided: 2026-12-20
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts` (unchanged)
+
+### O13: The `maxTokens` override in `InvokeHarness` is ignored
+
+Question: Can the live tier bound spend with a `maxTokens` override on `InvokeHarness`?
+Decision: No. The spike found the override does not reach the model call (every record shows the configured 4096). The live tier relies on the harness-configured `maxTokens` and on `maxIterations`. This is a finding with no requirement of its own.
+Decided: 2026-12-20
+Code: `packages/api/scripts/invoke-harness.mjs`, `test/live/`
+
+### D1: The breaker widget graphs `BreakerTripCount`
+
+Question: Does the Fleet_Dashboard show the current armed or tripped state of each breaker?
+Decision: No. The widget graphs the `BreakerTripCount` trip counter. A state widget needs the alarm ARNs of every agent stack inside `SharedInfraStack`, which is circular because agent stacks depend on the shared stack, and it needs a re-arm event that no component emits. The state widget is deferred.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/constructs/fleet-dashboard.construct.ts`
+
+### D2: Two notification rules, one per routed detail type
+
+Question: Does one Ops_Bus rule route both `BreakerTripped` and `drift.detected` to the Notification_Topic?
+Decision: Two rules, `notify-breaker` and `notify-drift`. The input transformers differ per detail type and one rule has one target input. A synth assertion pins exactly those two rules on the topic.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/constructs/notification-routing.construct.ts`, `test/synth/notification-routing.test.ts`
+
+### D3: `SubscriptionLagMs` is emitted once per batch with the maximum lag
+
+Question: How does the pipeline measure subscription delay continuously without a metric per record?
+Decision: One `SubscriptionLagMs` datum per batch, with only the `Stage` dimension, valued at the batch maximum (handler start minus the earliest log event timestamp). This keeps the cost at one metric per stage. Measured at the Task 9.4 hand-off over 22 single-record batches: subscription delay p50 213 ms, p95 1,031 ms, max 1,054 ms (the three highest are cold starts), and handler duration p50 94 ms, p95 682 ms, max 719 ms.
+Decided: 2026-12-20
+Code: `packages/core/src/domain/telemetry/pipeline-metrics.ts`
+
+### D4: No cleanup script for legacy duplicate grant rows
+
+Question: Are legacy duplicate Grant_Rows (random `grantId`, equal Grant_Identity) deleted by a migration?
+Decision: No. Assemble_Policy deduplicates and revoke deletes every equal-identity row, which is correct for legacy and new rows. A bulk delete would be an unrequested destructive data operation. A test with legacy random-ID rows covers both behaviors. Confirmed on dev at Task 9.4 with 12 legacy rows: a grant and a revoke each rewrote the policy with no Duplicate_Statement, and the 12 rows were left in place.
+Decided: 2026-12-20
+Code: `packages/core/src/shared/algorithms/assemble-policy.ts`, `packages/api/src/use-cases/revoke-shape.ts`
+
+### D5: Telemetry_Config stays a deploy-time environment variable
+
+Question: Is the Telemetry_Config read from AppConfig so that projections can change without a deploy?
+Decision: No. It stays the `TELEMETRY_CONFIG` environment variable. The runtime tunables consumer is out of scope (YAGNI), and experiments run through the Replay_Runner and through edits to the configuration document. Hot reload is deferred; the trigger is that changing projections without a deploy becomes a recurring need.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/config/telemetry-config.default.json`, `packages/api/scripts/replay-telemetry.mjs`
+
+### D6: The block alarm keeps `GuardrailVersion = DRAFT` until verified
+
+Question: Does the block alarm ship with an unverified dimension value?
+Decision: It ships with `DRAFT`, and the value had to become a verified fact before the alarm counted as done, with a fallback to the `GuardrailBlockedCount` projection if it did not match. The Task 4.11 hand-off confirmed `DRAFT`, so the fallback was not used. See O9 for the outcome.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`
+
+### D7: Only consumed metrics are published by default
+
+Question: Which projected custom metrics does the default configuration enable?
+Decision: Only metrics that something consumes. `GuardrailObservedCount` is enabled for the observation alarm. The other six projections are defined and disabled. `BreakerTripCount`, `ActiveGrantCount`, the Pipeline_Health_Metrics, `HandlerDurationMs`, and `SubscriptionLagMs` are emitted by code for the dashboard. Custom metrics are billed per metric name and unique dimension set, so the per-profile dimension is used only where an alarm needs it. The count is `P + 2C + 11` series per stage, where P is profiles and C is configs.
+Decided: 2026-12-20
+Code: `packages/cdk/lib/config/telemetry-config.default.json`, `packages/core/src/domain/telemetry/project-metrics.ts`

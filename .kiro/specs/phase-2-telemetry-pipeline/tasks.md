@@ -509,19 +509,19 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - **DEFECT (found 2026-12-20, not fixed): no re-arm path for the registry.** `AgentRegistryPort.updateBreakerState` is called only by `trip-breaker.ts` (with `'tripped'`, `'breaker-tripped'`). No use-case, handler, API route, or script writes `breakerState='armed'`. `registry-seed.handler.ts` preserves the existing `breakerState`, so a redeploy does not reset it, and grant/revoke do not touch it. Design step 4 of the real-metric verification ("re-arm the breaker through the registry state") has no implementation, so the registry stays `tripped` after the alarm returns to `OK` and the policy is restored. Needs a decision: add a re-arm use-case (and route or script) in a follow-up task, or document a manual conditional update
     - _Requirements: 23.5, 23.8, 16.6_
 
-- [ ] 10. Wave 9: Documentation sync and final verification
-  - [ ] 10.1 Update the planning documents for the delivered pipeline
+- [x] 10. Wave 9: Documentation sync and final verification
+  - [x] 10.1 Update the planning documents for the delivered pipeline
     - `.initial-planning/diagrams.md` section 5: status callout of built and specified edges, the registry table in place of "SSM/Env", and the Bedrock large-payload delivery in place of the "Export" edge
     - `.initial-planning/Hecatoncheires.md`: Phase 2 checklist with delivered and deferred items, the OpenClaw keystone as an external hand-off, and the OpenClaw harness as a separate spec
     - `.initial-planning/architecture.md`: the Subscription_Filter, Enrichment_Lambda, Ops_Event_Envelope, logging ownership rule, both replay paths and their limits, the Enriched_Event idempotency and unknown-field rules, the 90-day archive retention, the default custom metric count and cost basis, the future key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` as a design note, and the updated "Known gap" and "Features with a port but no consumer" text
     - _Requirements: 7.1, 12.5, 20.4, 22.1, 22.2, 26.1, 26.2, 26.3, 26.5, 31.2, 31.7, 31.9, 32.3, 34.13_
 
-  - [ ] 10.2 Record the decisions and deferred items
+  - [x] 10.2 Record the decisions and deferred items
     - Append one section per resolved Open Decision (O1 to O13) and per closed design decision (D1 to D7) to `.initial-planning/decisions.md` without editing existing sections; state the final O9 outcome from the hand-off records
     - Add to the Deferred_Items_Record in `.initial-planning/architecture.md`, each with its reason: sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the multi-profile condition fix, Athena and Glue, S3 full-log delivery, SQS consumer queues, the signals bus, the breaker armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config with its trigger condition
     - _Requirements: 26.4, 26.6_
 
-  - [ ] 10.3 Final verification
+  - [x] 10.3 Final verification
     - Ensure all tests pass, ask the user if questions arise.
     - **TEMPORARY OVERRIDE - REVERT BEFORE SPEC CLOSE**: confirm the Task 9.5 override is reverted: `outputTokensPerHour` is 500 in `packages/cdk/lib/config/seeds/example-agentcore-managed.json`, dev was redeployed (with `-c notificationSubscribers`), and `aws cloudwatch describe-alarms --alarm-names hecaton-dev-test-managed-default-token-alarm` shows Threshold 500.0
     - Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
