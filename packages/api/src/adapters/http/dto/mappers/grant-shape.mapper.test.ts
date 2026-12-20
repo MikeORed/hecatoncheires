@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { GrantRecordSchema } from '@hecaton/core';
+import { GrantRecordSchema, grantIdentityKey } from '@hecaton/core';
 
+import { deriveGrantId } from './grant-id.js';
 import { toDomain, toResponse } from './grant-shape.mapper.js';
 import type { GrantShapeRequest } from '../requests/grant-shape.request.js';
 
@@ -51,8 +52,9 @@ describe('Feature: phase-1-api-package-setup', () => {
         fc.property(arbGrantShapeRequest, arbConfigName, (dto, configName) => {
           const result = toDomain(dto, configName);
 
-          // Valid UUIDv7 grantId
+          // UUIDv7-shaped grantId derived from the record's own Grant_Identity
           expect(result.grantId).toMatch(UuidV7Pattern);
+          expect(result.grantId).toBe(deriveGrantId(grantIdentityKey(result)));
 
           // Valid ISO 8601 grantedAt
           expect(result.grantedAt).toMatch(IsoDatetimePattern);
@@ -115,6 +117,51 @@ describe('Feature: phase-1-api-package-setup', () => {
 
       const response = toResponse(grant, 'agent-id');
       expect(response.expiresAt).toBe('2027-01-01T00:00:00.000Z');
+    });
+  });
+});
+
+describe('Feature: phase-2-telemetry-pipeline', () => {
+  /**
+   * **Validates: Requirements 2.2, 2.9**
+   */
+  describe('toDomain derives grantId from the Grant_Identity', () => {
+    const request: GrantShapeRequest = {
+      agentId: 'aaaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee',
+      shapeName: 's3-prefix-read',
+      parameters: { bucketArn: 'arn:aws:s3:::my-bucket', prefix: 'data/' },
+      grantedBy: 'admin@company.com',
+    };
+    const grantIdOf = (dto: GrantShapeRequest, configName = 'test-agent') =>
+      toDomain(dto, configName).grantId;
+
+    it('gives the same grantId for any parameter key order, grantedBy, and expiresAt', () => {
+      const repeat: GrantShapeRequest = {
+        ...request,
+        parameters: { prefix: 'data/', bucketArn: 'arn:aws:s3:::my-bucket' },
+        grantedBy: 'other-admin@company.com',
+        expiresAt: '2027-01-01T00:00:00.000Z',
+      };
+      expect(Object.keys(repeat.parameters)).not.toEqual(Object.keys(request.parameters));
+
+      expect(grantIdOf(repeat)).toBe(grantIdOf(request));
+    });
+
+    it('gives different grantIds when configName, shapeName, or the parameters differ', () => {
+      const ids = [
+        grantIdOf(request),
+        grantIdOf(request, 'other-agent'),
+        grantIdOf({ ...request, shapeName: 's3-prefix-write' }),
+        grantIdOf({ ...request, parameters: { ...request.parameters, prefix: 'logs/' } }),
+        grantIdOf({
+          ...request,
+          parameters: { bucketArn: 'data/', prefix: 'arn:aws:s3:::my-bucket' },
+        }),
+        grantIdOf({ ...request, parameters: { bucketArn: 'arn:aws:s3:::my-bucket' } }),
+        grantIdOf({ ...request, parameters: { ...request.parameters, note: 'x' } }),
+        grantIdOf({ ...request, parameters: {} }),
+      ];
+      expect(new Set(ids).size).toBe(ids.length);
     });
   });
 });

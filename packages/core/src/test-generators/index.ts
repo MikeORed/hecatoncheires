@@ -15,6 +15,7 @@ export {
   arbIsoDatetime,
   arbGrantRecord,
   arbInvalidGrantRecord,
+  arbGrantRows,
 } from './grant-record.arb.js';
 
 export {
@@ -23,3 +24,8 @@ export {
   arbInvalidShapeTemplate,
 } from './shape-template.arb.js';
 export { arbMetricDatum, arbInvalidMetricDatum } from './metric-datum.arb.js';
+export { arbTelemetryConfig, arbInvalidTelemetryConfig } from './telemetry-config.arb.js';
+export type { InvalidTelemetryConfigSample } from './telemetry-config.arb.js';
+export { arbEnrichedInvocation } from './enriched-invocation.arb.js';
+export { arbRawInvocationRecord } from './raw-invocation-record.arb.js';
+export type { RawRecordJson, RawRecordSample } from './raw-invocation-record.arb.js';

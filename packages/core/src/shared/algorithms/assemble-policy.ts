@@ -5,6 +5,7 @@ import type {
   IamStatement,
 } from '../../types/index.js';
 import { ShapeNotFoundError } from '../../errors/index.js';
+import { dedupeGrants } from '../../domain/capability/index.js';
 import { resolveShape } from './resolve-shape.js';
 
 /**
@@ -20,10 +21,16 @@ export interface PolicyAssemblyContext {
  * Assembles an IAM policy document from a set of grant records.
  *
  * - Empty grants → deny-by-default (single Deny * statement)
- * - Non-empty → resolves each grant's shape template with its parameters
- *   and unions all resulting statements without deduplication
+ * - Non-empty → keeps one row per Grant_Identity (`dedupeGrants`), resolves each kept row's shape
+ *   template with its parameters, and removes Duplicate_Statement entries from the result
+ *   (see `removeDuplicateStatements`)
  * - `core-invocation` grants are resolved using the profile ARNs from the context
  *   rather than generic parameter substitution
+ *
+ * Rows with equal Grant_Identity resolve to equal statements, so legacy duplicate rows with random
+ * `grantId` values add nothing. Rows with different Grant_Identity can still resolve to equal
+ * statements, for example when one carries a parameter its shape does not read; the statement
+ * pass removes those. The result for `[...grants, ...grants]` equals the result for `grants`.
  *
  * @throws ShapeNotFoundError if a grant references a shapeName not in the catalog
  */
@@ -41,7 +48,7 @@ export function assemblePolicy(
 
   const statements: IamStatement[] = [];
 
-  for (const grant of grants) {
+  for (const grant of dedupeGrants(grants)) {
     const template = catalog.find((t) => t.shapeName === grant.shapeName);
 
     if (!template) {
@@ -60,7 +67,7 @@ export function assemblePolicy(
 
   return {
     Version: '2012-10-17',
-    Statement: statements,
+    Statement: removeDuplicateStatements(statements),
   };
 }
 
@@ -118,4 +125,62 @@ function resolveCoreInvocation(
     });
   }
   return statements;
+}
+
+/**
+ * Removes Duplicate_Statement entries. The first statement of each normalized form is kept
+ * unchanged, and kept statements stay in their input order.
+ *
+ * Two statements are duplicates when their normalized forms are equal:
+ * - `Effect` is compared as is, so an Allow never merges with a Deny.
+ * - `Action` and `Resource` are compared as sets: a string equals a one-element array, and entry
+ *   order and repeated entries are ignored.
+ * - `Condition` is compared by deep equality with operator keys and condition keys sorted. Values
+ *   are compared as given; the statement schema allows only scalar string values. An absent
+ *   `Condition` equals only an absent `Condition`, not an empty object.
+ *
+ * These four fields are the whole statement: the schema has no `Sid`, `Principal`, `NotAction`,
+ * or `NotResource`. Keys and set entries are sorted by UTF-16 code unit, as in `grantIdentityKey`,
+ * so the result does not depend on the runtime locale.
+ */
+function removeDuplicateStatements(statements: readonly IamStatement[]): IamStatement[] {
+  const seen = new Set<string>();
+  return statements.filter((statement) => {
+    const key = normalizedStatementKey(statement);
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Canonical string for the normalized form of a statement. */
+function normalizedStatementKey(statement: IamStatement): string {
+  return JSON.stringify([
+    statement.Effect,
+    toSortedSet(statement.Action),
+    toSortedSet(statement.Resource),
+    statement.Condition === undefined ? null : sortedConditionEntries(statement.Condition),
+  ]);
+}
+
+function toSortedSet(value: string | string[]): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return [...new Set(values)].sort(compareCodeUnits);
+}
+
+function sortedConditionEntries(
+  condition: NonNullable<IamStatement['Condition']>,
+): [string, [string, string][]][] {
+  return sortedEntries(condition).map(([operator, keys]) => [operator, sortedEntries(keys)]);
+}
+
+function sortedEntries<V>(record: Record<string, V>): [string, V][] {
+  return Object.entries(record).sort(([a], [b]) => compareCodeUnits(a, b));
+}
+
+function compareCodeUnits(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
 }

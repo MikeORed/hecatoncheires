@@ -118,16 +118,87 @@ Trust policy shape varies by harness type:
 
 One IAM-mutation engine. The breaker is the coarsest operation; a capability gate is a narrower operation. Both are the same operation against the same inline policy, which is why there is no separate breaker subsystem.
 
-Two trigger sources reach that policy. A grant or revoke request queries the grant ledger for the config's current grants, resolves each against the shape templates, and rewrites the operating policy. A breaker alarm state change writes directly, with no ledger query, because the emergency path cannot depend on a read succeeding. Both paths then emit an event to the ops bus and publish a notification to SNS.
+Two trigger sources reach that policy. A grant or revoke request queries the grant ledger for the config's current grants, resolves each against the shape templates, and rewrites the operating policy. A breaker alarm state change writes directly, with no ledger query, because the emergency path cannot depend on a read succeeding. Both paths then emit an event to the ops bus. Neither publishes to SNS. Notifications leave the bus through two rules, `notify-breaker` for `BreakerTripped` and `notify-drift` for `drift.detected`. Each rule targets the notification topic through its own input transformer and carries a dead-letter queue (the Routing_DLQ) and a retry policy of 1 hour and 8 attempts. One notification path exists, so one trip gives one message.
 
 > [!warning] Known gap
-> The emergency path does not revoke the invocation shape. It writes a deny-all policy to the operating policy, so a trip removes every granted shape rather than only invocation. The published notification reaches the SNS topic, which currently has no subscription.
+> The emergency path does not revoke the invocation shape. It writes a deny-all policy to the operating policy, so a trip removes every granted shape rather than only invocation. The notification topic has a subscription only when the deploy passes the `notificationSubscribers` context value (`email` and `https` protocols); `cdk.json` sets none, so a default deploy publishes to a topic with no subscriber. Nothing re-arms a tripped breaker in the agent registry. `AgentRegistryPort.updateBreakerState` is called only with `tripped`, so the registry keeps `breakerState=tripped` after the alarm returns to `OK` and the policy is restored. Dev was re-armed once with a manual conditional update on 2026-12-20.
 
 The grant ledger is the source of truth for what a config is allowed to do. AppConfig is not involved in grant state.
 
 ### Signal delivery
 
 The signals queue is SQS FIFO and the rule sets `MessageGroupId` from the event's `correlationId`, which gives causal ordering per chain rather than per queue.
+
+---
+
+## Telemetry pipeline (Phase 2)
+
+Bedrock invocation logs become metadata-only ops events, projected custom metrics, an optional replayable archive, and a fleet dashboard. The code is the specification: `packages/core/src/domain/telemetry/` (pure derivation), `packages/api/src/use-cases/enrich-invocation-batch.ts` (sink fan-out), and `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts` (infrastructure). The pipeline diagram is section 5 of [diagrams.md](./diagrams.md).
+
+### Subscription_Filter and Enrichment_Lambda
+
+One subscription filter, `hecaton-{stage}-enrich-invocation-log`, sits on the Bedrock invocation log group with a pattern that matches all events and targets the Enrichment_Lambda of the same name. CloudWatch Logs invokes the Lambda asynchronously with a gzip and base64 payload, which the `.logs` handler decodes at the adapter boundary. The handler holds no business logic.
+
+For each record the Enrichment_Lambda reads the raw record tolerantly (unknown fields are stripped), resolves the inference profile to a config through the agent registry by profile entity ID (the last path segment of the profile ARN), derives an Enriched_Invocation, and fans it out to three sinks behind one port:
+
+| Sink | Default | On failure |
+|---|---|---|
+| Ops events (`PutEvents`) | enabled, required | The handler throws after every sink has run |
+| Canonical archive (S3) | disabled | Best effort unless the Telemetry_Config marks it required |
+| Metric projection (`PutMetricData`) | enabled | Best effort |
+
+A malformed record, an unknown profile, or an overflow record without metadata is skipped and counted under `RecordsSkipped` with a reason. It does not fail the batch. Asynchronous invocation uses a maximum event age of 3,600 seconds, two retries, and an SQS failure destination with 14-day retention. A retry replays the whole batch. Events and archive objects are idempotent under a retry. The metric sink is not, so a retried batch adds duplicate data points and custom metrics are approximate under retry.
+
+The Lambda role holds `events:PutEvents` on the ops bus, `dynamodb:Query` and `GetItem` on the registry table, `sqs:SendMessage` on the failure queue, `cloudwatch:PutMetricData` conditioned on the `Hecatoncheires` namespace, and `s3:PutObject` on `canonical-archive/*` only when the archive sink is enabled at synth.
+
+The Enrichment_Lambda never logs content fields at any log level, and no content field reaches an event, a metric, or an archive object. Content means prompt and completion text, tool inputs, and the overflow object.
+
+### Ops_Event_Envelope
+
+Every event on the ops bus carries `envelopeVersion: 1` and an optional `correlationId`. The five event types are `GrantChanged`, `CapabilityChanged`, `BreakerTripped`, `drift.detected`, and `InvocationEnriched`, each built through one core factory that validates the detail. `InvocationEnriched` has source `hecatoncheires.enrichment` and a detail of `{envelopeVersion, eventId, invocation}`, where `invocation` is the whole Enriched_Invocation. The envelope version changes only when the envelope structure changes. The canonical version of the invocation changes independently.
+
+The bus rules (`BUS_RULE_CONTRACT` in core) match on source and detail type, plus only those fields that stay stable within `envelopeVersion` 1.
+
+### Enriched_Event rules for consumers
+
+- **Idempotency.** `detail.eventId` equals `bedrock:{requestId}` and depends only on the request ID, so redelivery, a Lambda retry, and a replay yield the same value. EventBridge assigns its own event `id` and does not deduplicate on `eventId`. A consumer must treat `eventId` as the idempotency key and tolerate duplicates and out-of-order delivery. One harness call can produce several raw records, each with its own request ID, so a consumer must not assume one event per harness call.
+- **Unknown fields.** A consumer must ignore unknown fields. Within one canonical version the schema changes only by adding optional fields. Removing, renaming, retyping, or changing the meaning of a field requires a new `canonicalVersion`, which increases by one. The core reader dispatches on `canonicalVersion` and returns a typed unsupported-version result for any other value. It does not throw for extra fields. Golden files derived from the spike fixtures fail the core tests on an unplanned change.
+- **Size.** An entry must fit the 256 KiB `PutEvents` limit. The tool-name list is truncated from the end and `toolNamesTruncated` is set to true until it fits.
+
+### Logging ownership rule
+
+Bedrock model invocation logging is one configuration per account and Region. Only the stage that owns it, the Logging_Owner_Stage, receives real invocation log records. The dev stage owns it by default (`manageBedrockLogging` is true in `SharedInfraStack` and `bin/app.ts`). Any other stage deploys with `-c manageBedrockLogging=false`, so its log group stays empty and it never overwrites the owner's configuration. The live tier passes that flag and does not call the logging configuration APIs. It invokes the deployed Enrichment_Lambda directly with a payload built from fixtures in the same encoding that CloudWatch Logs uses, and does not rely on a real subscription delivery. The synth tier asserts the subscription filter exists in both the `default` and the `nologging` scenario.
+
+### Replay paths
+
+Two paths re-project past invocations. Neither publishes metrics from the runner.
+
+1. **Bus archive, 7 days.** Start an EventBridge replay from the ops bus archive for a time range into the same bus. The archive has no event pattern, so it holds every `InvocationEnriched` event for 7 days with no new store. Replayed events keep `detail.eventId`, so idempotent consumers deduplicate. A replay-scoped rule or consumer, created for the replay window, does the re-projection. The notification rules match `BreakerTripped` and `drift.detected` only. Replaying a range that includes those two types notifies again. Limits: the 7-day window, and no filtering of what a notification rule receives during the replay.
+2. **Canonical archive, 90 days, only when enabled.** `node packages/api/scripts/replay-telemetry.mjs --from-archive <file|dir> --config <telemetry-config.json> --format metrics` reads archive objects (plain or gzip NDJSON) and prints the projected datums under a given Telemetry_Config. Limits: it works only for batches written while the archive sink was enabled (it defaults to disabled), it needs the built `@hecaton/core`, it makes no AWS call, and publishing the result is out of scope. Datums older than the metric age limit of 14 days are dropped and reported, because CloudWatch rejects them.
+
+The same script also runs fixtures, exported logs, and raw records through the pure core with `--assume-config` or a `--registry` file, to judge coverage offline.
+
+### Retention
+
+The overflow bucket has one whole-bucket lifecycle rule. It expires current objects after 90 days and aborts incomplete multipart uploads after 7 days. The 90 days covers Bedrock overflow bodies under `bedrock-invocation-logs/` and the canonical archive under `canonical-archive/`. The ops bus archive keeps 7 days. The canonical archive key is `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}.ndjson.gz`, where `batchKey` comes from the sorted invocation IDs of the batch, so a redelivered batch overwrites the same object.
+
+> [!note] Design note, not implemented
+> A later spec that adds partitioned storage for Athena would use the key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/`. Nothing in this repository writes that layout. Athena, Glue, and Bedrock native S3 full-log delivery are deferred.
+
+### Custom metrics and cost basis
+
+CloudWatch bills a custom metric per metric name and unique dimension set, so cost follows the number of series. Requests to `PutMetricData` are billed separately. This document states no prices. With the default Telemetry_Config, one stage with `P` agent profiles and `C` configs publishes at most `P + 2C + 11` series:
+
+| Source | Metric | Series |
+|---|---|---|
+| Projection (the only one enabled) | `GuardrailObservedCount` by config, stage, profile | `P` |
+| Breaker Lambda | `BreakerTripCount` by config, stage | `C` |
+| Grant and revoke Lambdas | `ActiveGrantCount` by config, stage | `C` |
+| Enrichment_Lambda | `RecordsProcessed`, `HandlerDurationMs`, `SubscriptionLagMs` by stage | 3 |
+| Enrichment_Lambda | `RecordsSkipped` by stage and reason | 3 |
+| Enrichment_Lambda | `RecordsFailed` by stage and sink | 5 |
+
+The dev stage with one agent and one profile is 14 series at most. Series for skip reasons, failure values, trips, and observed outcomes exist only in hours when that event happens. Seven projections are defined and six are disabled. Enabling one adds a series per distinct dimension-value combination, and adding `profileEntityId` multiplies that by the number of profiles. A projection can change only through a deploy, because the Telemetry_Config reaches the Lambda as the `TELEMETRY_CONFIG` environment variable. Hot reload through AppConfig is deferred.
 
 ---
 
@@ -200,7 +271,7 @@ Each adapter boundary owns its own DTO folder with request shapes, response shap
 ```
 
 > [!warning] Known gap
-> No handler or use-case reads these tunables yet. `AgentConfigStack` writes them as an AppConfig hosted configuration version at deploy time, and alarm thresholds are set from the seed JSON at synth time, so changing a threshold requires a deployment. The reader port (`RuntimeTunablesPort`) and adapter (`AppConfigRuntimeTunablesAdapter`) exist in `packages/api/src/adapters/appconfig/`, and the metric emitter port (`MetricEmitterPort`) and adapter (`CloudWatchMetricEmitterAdapter`) exist in `packages/api/src/adapters/cloudwatch/`. Both are available from the dependency container (`getRuntimeTunablesReader`, `getMetricEmitter`). Nothing consumes them, and no Lambda role has `appconfig:StartConfigurationSession`, `appconfig:GetLatestConfiguration`, or `cloudwatch:PutMetricData` permission.
+> No handler or use-case reads these tunables yet. `AgentConfigStack` writes them as an AppConfig hosted configuration version at deploy time, and alarm thresholds are set from the seed JSON at synth time, so changing a threshold requires a deployment. The reader port (`RuntimeTunablesPort`) and adapter (`AppConfigRuntimeTunablesAdapter`) exist in `packages/api/src/adapters/appconfig/`, and the metric emitter port (`MetricEmitterPort`) and adapter (`CloudWatchMetricEmitterAdapter`) exist in `packages/api/src/adapters/cloudwatch/`. Both are available from the dependency container (`getRuntimeTunablesReader`, `getMetricEmitter`). The tunables reader has no consumer, and no Lambda role has `appconfig:StartConfigurationSession` or `appconfig:GetLatestConfiguration` permission. The metric emitter is now consumed by the Enrichment_Lambda and by the breaker, grant, and revoke paths. Those roles hold `cloudwatch:PutMetricData` only, restricted by the condition `cloudwatch:namespace = Hecatoncheires`. A synth test fails on any other `PutMetricData` statement.
 
 Grant state does not live in AppConfig. It lives in the grant ledger, whose schema is recorded in [decisions.md](./decisions.md). The modulator reads the ledger directly.
 
@@ -450,11 +521,32 @@ The `uuid` bump to 14.x in `packages/core` and `packages/cdk` is the only major-
 | Item | Reason deferred |
 |---|---|
 | Runtime tunables consumer | `RuntimeTunablesPort` and `AppConfigRuntimeTunablesAdapter` exist and are exposed by `getRuntimeTunablesReader`. Nothing calls them. Alarm threshold sync and feature-flag behavior need their own design. No Lambda role has AppConfig read permission yet, and this spec adds none. |
-| Metric consumers and dashboard | `MetricEmitterPort` and `CloudWatchMetricEmitterAdapter` exist and are exposed by `getMetricEmitter`. No handler emits a metric, no Lambda role has `cloudwatch:PutMetricData`, and the fleet dashboard does not read the custom namespace. The metric set and dashboard widgets belong to Phase 2. |
+| Metric consumers and dashboard | Closed in Phase 2. `getMetricEmitter` is consumed by the Enrichment_Lambda (pipeline health and projected metrics) and by the breaker, grant, and revoke paths (`BreakerTripCount`, `ActiveGrantCount`). Those four Lambda roles hold `cloudwatch:PutMetricData` conditioned on the `Hecatoncheires` namespace, and `hecaton-{stage}-fleet` reads the custom namespace. The row stays here so the earlier gap text is traceable. |
 
 ### Hard spend enforcement for the live tier
 
 The live tier (`pnpm test:live`) is designed to stay under 3 US dollars per day. That is a design bound from a fixed, small number of governed invocations with a maximum output token limit. It is not enforced. Hard enforcement needs the full circuit breaker set, which does not exist yet. Until it does, the guards are the `itest` stage-name check, the explicit `HECATON_LIVE=1` opt-in, the fixed budget constants, and teardown.
+
+### Phase 2 deferrals (tracked)
+
+One row per deferral. `Status` is `open` until the revisit trigger fires and the verification is done, then `closed` with the date and evidence. Phase 2 Task 10.2 appends the remaining Phase 2 items to this table.
+
+| ID | Item | Reason deferred | Revisit trigger | Raised in | Status |
+|---|---|---|---|---|---|
+| DEF-P2-01 | End-to-end receipt of the breaker notification (Requirement 28.6, Task 4.11 step c, last clause) | The dev Notification_Topic had no subscriber during the 4.11 trial, because `notificationSubscribers` is opt-in context and `cdk.json` sets none. The trial verified the CloudWatch evaluation to `ALARM` (token alarm, then composite, 2026-12-20 15:43:16 UTC), the breaker Lambda run, and the registry change to `tripped`. It did not verify the `notify-breaker` rule delivery to the topic or the arrival of a message. Rule-to-SNS delivery is AWS service behavior. The rule pattern, target, and DLQ wiring are covered by the CDK assertion tests, so the open risk is the deployed wiring, not the AWS service. | The first deploy that passes `-c notificationSubscribers=[...]` for dev (Task 9.4 deploy is the planned point), or any real breaker trip with a subscriber. Then confirm one message and close this row. | Phase 2, Task 4.11 | closed 2026-12-20 (Task 9.4): redeployed dev with one confirmed email subscriber. A real token-alarm trip (`OK` to `ALARM` at 20:20:09 UTC by CloudWatch evaluation, seed threshold 500) gave `notify-breaker` Invocations 1, FailedInvocations 0, SNS NumberOfMessagesPublished 1, NumberOfNotificationsDelivered 1, NumberOfNotificationsFailed 0, and the user confirmed the email arrived |
+| DEF-P2-02 | `bedrock-agentcore:DeleteEvent` missing from the agent identity floor policy | Found in the Phase 2 spike and again in the 4.11 hand-off (2026-12-20). When a guardrail blocks a request, the managed harness tries to rewrite the message and calls `DeleteEvent` on its memory. The call is denied, so the blocked invocation returns `RuntimeClientError` after `guardrail_intervened`. The block itself works and is metered. The fix is one action in the two memory statements of `packages/cdk/lib/constructs/agent-identity.construct.ts` (the permission boundary and the base policy, both scoped to `memory/{prefix}_{stage}_*`). It is a least-privilege decision: it lets the agent delete events in its own memory. Decide whether that is acceptable and whether the boundary and floor should both carry it. | The next change to `agent-identity.construct.ts`, or when a client needs a clean error on blocked requests. Update the construct and its assertion tests, deploy, and re-run a blocked invocation. | Phase 2 spike, Task 4.11 | open |
+| DEF-P2-03 | Dev Operating_Policy still holds duplicate statements | The dev Grant_Ledger holds 12 legacy `core-invocation` rows for `test-managed` (2026-09-21 to 2026-12-19), so the Operating_Policy has 24 statements. Requirement 2.11 forbids a migration or script that deletes these rows. The Assemble_Policy deduplication (Requirement 2.4) removes duplicates when it next writes the policy. The 4.11 re-arm restored the saved 24-statement policy, so the duplicates are back until a grant or revoke rewrites it. No action is needed unless the next write still produces duplicates. | The first grant or revoke on dev after the Task 2 code was deployed (Task 9.4 deploy). Read the policy and confirm no Duplicate_Statement. Closes the row, or raises a defect against Task 2. | Phase 2, Task 4.11 | closed 2026-12-20 (Task 9.4): with the 12 legacy rows in the ledger, `POST /grants` (`cloudwatch-logs-read`) rewrote the policy to 3 statements and `DELETE /grants` of that grant rewrote it to 2 (the two `core-invocation` statements). No Duplicate_Statement; the 12 rows are unchanged. No defect against Task 2 |
+| DEF-P2-04 | Sensitive-tool flagging | The pipeline carries `toolNames` and `toolUseCount` only. Deciding which tools are sensitive needs a classification catalog and a policy for what a flag does, and the consumer is the Phase 3 breaker trigger. Flagging with no consumer would add a field to the canonical record that no one reads. | Phase 3 design of the breaker trigger from telemetry. A flag would be a new canonical field (a `canonicalVersion` change or an additive field under the schema evolution rules). | Phase 2 spec, out of scope | open |
+| DEF-P2-05 | The breaker trigger from telemetry | The breaker trips from CloudWatch alarms on native metrics and on `GuardrailObservedCount`. Tripping from the event stream (for example on tool use or on a pattern of invocations) needs rules over Enriched_Events and a decision on false-positive cost. It is Phase 3 work. | Phase 3, after sensitive-tool flagging (DEF-P2-04) exists and there is a rule that an alarm cannot express. | Phase 2 spec, out of scope | open |
+| DEF-P2-06 | The pipeline-speed breaker | A breaker on how fast an agent invokes (calls per minute) is a different signal from the hourly output-token alarm. The pipeline measures subscription delay (p95 about 1 s) but adds up to about 13 s of Bedrock log delivery delay (p95 12.8 s), so it cannot halt an agent faster than that. A speed breaker needs its own threshold design and a faster source than invocation logs. | Phase 3, or the first incident where an agent exhausts budget inside the log delivery delay. | Phase 2 spec, out of scope | open |
+| DEF-P2-07 | Per-config drill-down dashboards | The Fleet_Dashboard has five fleet-level widgets. Per-config views need a dashboard per agent stack or a dashboard-variable design, and the dev fleet has one config. The projections carry `configName` so the data exists when it is needed. | A second agent config in a stage, or the Phase 3 operator dashboard (`packages/web`). | Phase 2 spec, out of scope | open |
+| DEF-P2-08 | The multi-profile `bedrock:InferenceProfileArn` condition fix | The operating policy conditions on a single inference profile ARN per agent. Fixing it for agents with several profiles changes the capability model and its tests. The pipeline does not assume one profile per agent (the registry lookup is by profile entity ID), so it is unaffected. | The first agent config with more than one inference profile. | Phase 2 spec, out of scope | open |
+| DEF-P2-09 | Athena and Glue tables over the logs | Nothing queries the logs at scale yet, and Bedrock native S3 full-log delivery (DEF-P2-10) is off, so there is no partitioned data to catalog. The future layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` is a design note only. | A query need that the bus archive, CloudWatch Logs Insights, and the canonical archive cannot meet. Scheduled: the Phase 3 item "Persistence and queryability of the Phase 2 output" in [Hecatoncheires.md](./Hecatoncheires.md) makes this a required deliverable. Athena and Glue is the leading candidate, and the store technology is not final. | Phase 2 spec, O6 | open, scheduled for Phase 3 |
+| DEF-P2-10 | Bedrock native S3 full-log delivery | Full-log delivery stores prompts and completions (Content_Fields), which the pipeline keeps out of events, metrics, and the archive. Only overflow delivery is on. Turning it on needs a retention, access, and redaction decision. | A requirement for full-content audit, taken with a data-handling decision. | Phase 2 spec, O1 | open |
+| DEF-P2-11 | SQS consumer queues | No consumer of the Ops_Bus exists besides the two notification rules. The Bus_Rule_Contract and the Routing_DLQ are in place so a consumer can attach a rule and a queue without changing producers. | The first consumer that needs buffered, replayable delivery (the Phase 3 dashboard backend or the event-augmentation workstream). | Phase 2 spec, O2 | open |
+| DEF-P2-12 | The signals bus (`hecatoncheires.signals`) | The signals bus belongs to the event-augmentation workstream. The Ops_Event_Envelope has no `hecatoncheires.signals` member, so Phase 2 cannot emit or route those events. | Start of the event-augmentation workstream. | Phase 2 spec, out of scope | open |
+| DEF-P2-13 | The breaker armed or tripped state widget | A widget showing the current state needs the alarm ARNs of every agent stack inside `SharedInfraStack`, which is circular, and it needs a re-arm event that no component emits (see the re-arm defect noted at Task 9.5: no code path writes `breakerState=armed`). The dashboard graphs the `BreakerTripCount` counter instead (design decision D1). | A re-arm use-case that emits an event, plus a way to read alarm state without the cross-stack dependency (for example registry state published as a metric). | Phase 2 spec, D1 | open |
+| DEF-P2-14 | AppConfig hot reload of the Telemetry_Config | The Telemetry_Config is the deploy-time `TELEMETRY_CONFIG` environment variable (design decision D5). Hot reload needs an AppConfig profile, a polling adapter in the Enrichment_Lambda, and the AppConfig read actions that the IAM_Scope_Test forbids today. The Replay_Runner covers experiments without a deploy. | Changing projections without a deploy becomes a recurring need. | Phase 2 spec, D5 and O11 | open |
 
 ---
 

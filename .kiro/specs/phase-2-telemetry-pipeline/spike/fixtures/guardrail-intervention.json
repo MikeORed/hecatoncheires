@@ -1,0 +1,420 @@
+{
+  "timestamp": "2026-12-19T21:34:55Z",
+  "accountId": "111111111111",
+  "region": "us-east-1",
+  "requestId": "22222222-2222-4222-8222-222222222222",
+  "operation": "ConverseStream",
+  "modelId": "arn:aws:bedrock:us-east-1:111111111111:application-inference-profile/a1b2c3d4e5f6",
+  "input": {
+    "inputContentType": "application/json",
+    "inputBodyJson": {
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "text": "synthetic user prompt"
+            }
+          ]
+        }
+      ],
+      "system": [
+        {
+          "text": "synthetic system prompt"
+        }
+      ],
+      "inferenceConfig": {
+        "maxTokens": 4096
+      },
+      "toolConfig": {
+        "tools": [
+          {
+            "toolSpec": {
+              "name": "shell",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "type": "object",
+                  "properties": {
+                    "command": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    },
+                    "timeout": {
+                      "type": "integer",
+                      "description": "synthetic description",
+                      "default": 300
+                    }
+                  },
+                  "required": [
+                    "command"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "toolSpec": {
+              "name": "read",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "type": "object",
+                  "properties": {
+                    "offset": {
+                      "type": "integer",
+                      "description": "synthetic description",
+                      "default": null
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "description": "synthetic description",
+                      "default": null
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "toolSpec": {
+              "name": "write",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    },
+                    "content": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "content"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "toolSpec": {
+              "name": "edit",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "type": "object",
+                  "properties": {
+                    "old_str": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    },
+                    "new_str": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "old_str",
+                    "new_str"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "toolSpec": {
+              "name": "web_fetch",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "toolSpec": {
+              "name": "subagent",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "type": "object",
+                  "properties": {
+                    "agent_type": {
+                      "type": "string",
+                      "description": "synthetic description",
+                      "enum": [
+                        "generalist"
+                      ]
+                    },
+                    "context": {
+                      "type": "string",
+                      "description": "synthetic description",
+                      "enum": [
+                        "none",
+                        "all",
+                        "no_tools"
+                      ]
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    },
+                    "last_messages": {
+                      "type": "integer",
+                      "description": "synthetic description"
+                    },
+                    "task": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "shell",
+                          "read",
+                          "write",
+                          "edit",
+                          "web_fetch",
+                          "retrieve_context",
+                          "todo_write"
+                        ]
+                      },
+                      "description": "synthetic description"
+                    }
+                  },
+                  "required": [
+                    "task"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "toolSpec": {
+              "name": "retrieve_context",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "$defs": {
+                    "LineRange": {
+                      "description": "synthetic description",
+                      "title": "LineRange",
+                      "type": "object",
+                      "properties": {
+                        "start": {
+                          "title": "Start",
+                          "type": "integer"
+                        },
+                        "end": {
+                          "title": "End",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ]
+                    }
+                  },
+                  "type": "object",
+                  "properties": {
+                    "reference": {
+                      "type": "string",
+                      "description": "synthetic description"
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "description": "synthetic description",
+                      "default": null
+                    },
+                    "context_lines": {
+                      "type": "integer",
+                      "description": "synthetic description",
+                      "default": null
+                    },
+                    "line_range": {
+                      "description": "synthetic description",
+                      "$ref": "#/$defs/LineRange",
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "reference"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "toolSpec": {
+              "name": "todo_write",
+              "description": "synthetic description",
+              "inputSchema": {
+                "json": {
+                  "$defs": {
+                    "TodoItem": {
+                      "description": "synthetic description",
+                      "title": "TodoItem",
+                      "type": "object",
+                      "properties": {
+                        "activeForm": {
+                          "title": "Activeform",
+                          "type": "string"
+                        },
+                        "content": {
+                          "title": "Content",
+                          "type": "string"
+                        },
+                        "status": {
+                          "title": "Status",
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "in_progress",
+                            "completed"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "content",
+                        "activeForm",
+                        "status"
+                      ]
+                    }
+                  },
+                  "type": "object",
+                  "properties": {
+                    "todos": {
+                      "type": "array",
+                      "description": "synthetic description",
+                      "items": {
+                        "$ref": "#/$defs/TodoItem"
+                      }
+                    }
+                  },
+                  "required": [
+                    "todos"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "toolChoice": {
+          "auto": {}
+        }
+      }
+    },
+    "inputTokenCount": 0,
+    "cacheReadInputTokenCount": 0,
+    "cacheWriteInputTokenCount": 0
+  },
+  "output": {
+    "outputContentType": "application/json",
+    "outputBodyJson": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "text": "synthetic blocked-message text"
+            }
+          ]
+        }
+      },
+      "stopReason": "guardrail_intervened",
+      "metrics": {
+        "latencyMs": 330
+      },
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0
+      },
+      "trace": {
+        "guardrail": {
+          "inputAssessment": {
+            "g1h2i3j4k5l6": {
+              "contentPolicy": {
+                "filters": [
+                  {
+                    "type": "PROMPT_ATTACK",
+                    "confidence": "HIGH",
+                    "filterStrength": "HIGH",
+                    "action": "BLOCKED",
+                    "detected": true
+                  }
+                ]
+              },
+              "invocationMetrics": {
+                "guardrailProcessingLatency": 196,
+                "usage": {
+                  "topicPolicyUnits": 0,
+                  "contentPolicyUnits": 1,
+                  "wordPolicyUnits": 0,
+                  "automatedReasoningPolicyUnits": 0,
+                  "automatedReasoningPolicies": 0,
+                  "sensitiveInformationPolicyUnits": 0,
+                  "sensitiveInformationPolicyFreeUnits": 0,
+                  "contextualGroundingPolicyUnits": 0,
+                  "contentPolicyImageUnits": 0
+                },
+                "guardrailCoverage": {
+                  "textCharacters": {
+                    "guarded": 128,
+                    "total": 257
+                  }
+                }
+              },
+              "appliedGuardrailDetails": {
+                "guardrailId": "g1h2i3j4k5l6",
+                "guardrailVersion": "DRAFT",
+                "guardrailArn": "arn:aws:bedrock:us-east-1:111111111111:guardrail/g1h2i3j4k5l6",
+                "guardrailOrigin": [
+                  "REQUEST"
+                ],
+                "guardrailOwnership": "SELF"
+              }
+            }
+          }
+        }
+      }
+    },
+    "outputTokenCount": 0
+  },
+  "identity": {
+    "arn": "arn:aws:sts::111111111111:assumed-role/hecaton-dev-test-managed-agent-role/BedrockAgentCore-00000000-0000-0000-0000-000000000000"
+  },
+  "projectArn": "arn:aws:bedrock:us-east-1:111111111111:project/default",
+  "schemaType": "ModelInvocationLog",
+  "schemaVersion": "1.0"
+}

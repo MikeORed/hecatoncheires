@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { APIGatewayProxyEvent } from 'aws-lambda';
 import { InternalError } from '@hecaton/core';
+import type { GrantRecord } from '@hecaton/core';
 
 import { handler } from './revoke-shape.http.js';
 
@@ -12,6 +13,16 @@ vi.mock('../shared/dependencies.js', () => ({
 import { getDependencies } from '../shared/dependencies.js';
 
 const VALID_AGENT_ID = '01912345-6789-7abc-8def-0123456789ab';
+
+/** The ledger row that the revoke requests name. */
+const STORED_GRANT: GrantRecord = {
+  grantId: 'grant-001',
+  configName: 'test-agent',
+  shapeName: 'core-invocation',
+  parameters: {},
+  grantedAt: '2026-07-20T12:00:00.000Z',
+  grantedBy: 'admin@example.com',
+};
 
 function makeEvent(body: unknown): APIGatewayProxyEvent {
   return {
@@ -34,8 +45,9 @@ function createMockDeps() {
   return {
     grantLedger: {
       putGrant: vi.fn().mockResolvedValue(undefined),
+      putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
       deleteGrant: vi.fn().mockResolvedValue(undefined),
-      queryGrantsByConfig: vi.fn().mockResolvedValue([]),
+      queryGrantsByConfig: vi.fn().mockResolvedValue([STORED_GRANT]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
     },
     operatingPolicy: {
@@ -43,8 +55,11 @@ function createMockDeps() {
       deletePolicy: vi.fn().mockResolvedValue(undefined),
       getDefaultPolicyName: vi.fn().mockReturnValue('hecaton-operating-policy'),
     },
+    metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
+    stage: 'test',
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
+      emitBatch: vi.fn().mockResolvedValue([]),
     },
     agentRegistry: {
       getByAgentId: vi.fn().mockResolvedValue({

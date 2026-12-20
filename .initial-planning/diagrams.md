@@ -220,10 +220,20 @@ sequenceDiagram
 
 How invocation logs become structured ops events.
 
-> [!note] Status: specification
-> Built: two edges. Bedrock to CloudWatch Logs, which the shared stack enables through the Bedrock model invocation logging configuration, and the ops bus to its archive, a seven-day EventBridge archive. The ops bus itself exists and receives events from the breaker, grant, revoke, and drift Lambdas.
-> Specification: every other edge. There is no subscription filter, no enrichment Lambda, no S3 export, no profile-ID mapping lookup, and no dashboard. The rule feeding a policy modulator consumer does not exist either; the Lambdas publish to the ops bus rather than consuming from it.
-> Gap: the AppConfig node implies a runtime read of sensitive-tool patterns. The `RuntimeTunablesPort` and `AppConfigRuntimeTunablesAdapter` exist in `packages/api/src/adapters/appconfig/`, and the `MetricEmitterPort` and `CloudWatchMetricEmitterAdapter` exist in `packages/api/src/adapters/cloudwatch/`. Nothing consumes either, and the enrichment Lambda that would read the patterns does not exist.
+> [!note] Status: delivered, with specified edges remaining
+> Built, as verified against the repository and the dev deploy of 2026-12-20:
+> - Bedrock to CloudWatch Logs, through the model invocation logging configuration that `SharedInfraStack` owns (Logging_Owner_Stage).
+> - Bedrock large-payload delivery to the overflow bucket, which `SharedInfraStack` configures (`largeDataDeliveryS3Config`, key prefix `bedrock-invocation-logs/`). An oversize input body is replaced in the log record by an S3 pointer. The bucket expires objects after 90 days.
+> - CloudWatch Logs to the Enrichment_Lambda through one subscription filter.
+> - Enrichment_Lambda to the agent registry table, which resolves the profile entity ID to a config. The registry replaces the earlier "SSM/Env" mapping node, as recorded in decisions.md ("The AgentTelemetry construct was dropped").
+> - Enrichment_Lambda to the ops bus (one `InvocationEnriched` event per resolved record), and the ops bus to its 7-day archive.
+> - Enrichment_Lambda to CloudWatch custom metrics (`PutMetricData`, namespace `Hecatoncheires`) and the fleet dashboard that reads them. This replaces the drawn "Rule: metrics" edge. No bus rule feeds the dashboard.
+> - Ops bus to the notification topic through the `notify-breaker` and `notify-drift` rules. They are not drawn in this diagram.
+>
+> Specification only (not built, each tracked in the Deferred_Items_Record in architecture.md):
+> - The AppConfig edge for sensitive-tool patterns. The enrichment path does not flag tools. `RuntimeTunablesPort` still has no consumer.
+> - The "Rule: breaker/capability events" edge to a policy modulator consumer. The Lambdas publish to the ops bus and nothing consumes from it for modulation.
+> - Any SQS consumer queue downstream of the ops bus.
 
 ```mermaid
 flowchart TB
@@ -236,19 +246,19 @@ flowchart TB
     subgraph "Log Delivery (automatic)"
         Bedrock -->|"Invocation logs"| CWLogs["CloudWatch Logs"]
         CWLogs -->|"Subscription filter"| Enrichment["Enrichment Lambda"]
-        CWLogs -->|"Export"| S3["S3 (90-day retention)"]
+        Bedrock -->|"Large-payload delivery<br/>(oversize bodies)"| S3["S3 overflow bucket<br/>(90-day retention)"]
     end
 
     subgraph "Enrichment"
-        Enrichment -->|"Resolve profile ID"| SSM["SSM/Env<br/>(ID -> name mapping)"]
-        Enrichment -->|"Flag sensitive tool use<br/>(audit / breaker trigger)"| AppConfig["AppConfig<br/>(sensitive-tool patterns)"]
+        Enrichment -->|"Resolve profile ID"| Registry["Agent registry table<br/>(profile entity ID -> config)"]
+        Enrichment -.->|"Flag sensitive tool use<br/>(specification only)"| AppConfig["AppConfig<br/>(sensitive-tool patterns)"]
     end
 
     subgraph "Ops Bus"
         Enrichment -->|"Enriched events"| OpsBus["EventBridge<br/>(Ops Bus)"]
         OpsBus -->|"Archive"| Archive["EB Archive"]
-        OpsBus -->|"Rule: breaker/capability events"| ModulatorSQS["Policy Modulator<br/>Consumer"]
-        OpsBus -->|"Rule: metrics"| Dashboard["CloudWatch<br/>Dashboard"]
+        OpsBus -.->|"Rule: breaker/capability events<br/>(specification only)"| ModulatorSQS["Policy Modulator<br/>Consumer"]
+        Enrichment -->|"PutMetricData"| Dashboard["CloudWatch<br/>Dashboard"]
     end
 
     style Enrichment fill:#4ecdc4,stroke:#333
@@ -388,6 +398,7 @@ gantt
     Time-Boxed Grants           :p3a, 2026-08-03, 7d
     Pipeline-Speed Breaker      :p3b, after p3a, 5d
     Per-Config Dashboards       :p3c, after p3a, 5d
+    Enriched-Record Store + Query :p3e, after p3a, 7d
     Hardening + Runbooks        :p3d, after p3b, 5d
 
     section Phase 4 (post-v1)

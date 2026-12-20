@@ -6,6 +6,7 @@ export const EVENT_SOURCE = {
   API: 'hecatoncheires.api',
   SIGNALS: 'hecatoncheires.signals',
   DRIFT: 'hecatoncheires.drift',
+  ENRICHMENT: 'hecatoncheires.enrichment',
 } as const;
 
 export type EventSource = (typeof EVENT_SOURCE)[keyof typeof EVENT_SOURCE];
@@ -19,6 +20,7 @@ export const EVENT_DETAIL_TYPE = {
   CAPABILITY_CHANGED: 'CapabilityChanged',
   BREAKER_TRIPPED: 'BreakerTripped',
   DRIFT_DETECTED: 'drift.detected',
+  INVOCATION_ENRICHED: 'InvocationEnriched',
 } as const;
 
 export type EventDetailType = (typeof EVENT_DETAIL_TYPE)[keyof typeof EVENT_DETAIL_TYPE];

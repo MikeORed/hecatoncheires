@@ -5,6 +5,7 @@ import {
   getBreakerDependencies,
   getDependencies,
   getDriftDependencies,
+  getEnrichmentDependencies,
   getMetricEmitter,
   getRuntimeTunablesReader,
   resetDependencies,
@@ -79,19 +80,17 @@ describe('dependencies container', () => {
       expect(getMetricEmitter()).not.toBe(first);
     });
 
-    it('is not constructed by the existing factories', () => {
+    it('is shared by the breaker dependencies and absent from the drift dependencies', () => {
       process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
-      process.env[EnvVar.SNS_TOPIC_ARN] = 'arn:aws:sns:us-east-1:123456789012:topic';
+      process.env[EnvVar.STAGE] = 'dev';
 
       const deps = getBreakerDependencies();
-      getDriftDependencies();
 
-      expect(Object.keys(deps)).not.toContain('metricEmitter');
-      // A fresh emitter is built on first request, so none was cached by the factories above.
-      const emitter = getMetricEmitter();
-      expect(getMetricEmitter()).toBe(emitter);
+      expect(Object.keys(getDriftDependencies())).not.toContain('metricEmitter');
+      // The breaker and grant/revoke dependencies share the one cached emitter.
+      expect(deps.metricEmitter).toBe(getMetricEmitter());
     });
   });
 
@@ -100,11 +99,136 @@ describe('dependencies container', () => {
       process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
-      process.env[EnvVar.SNS_TOPIC_ARN] = 'arn:aws:sns:us-east-1:123456789012:topic';
+      process.env[EnvVar.STAGE] = 'dev';
 
       expect(() => getDependencies()).not.toThrow();
       expect(() => getBreakerDependencies()).not.toThrow();
       expect(() => getDriftDependencies()).not.toThrow();
+    });
+
+    it('getDependencies fails fast when STAGE is missing', () => {
+      process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      delete process.env[EnvVar.STAGE];
+      try {
+        expect(() => getDependencies()).toThrow(EnvVar.STAGE);
+      } finally {
+        process.env[EnvVar.STAGE] = 'dev';
+      }
+    });
+    it('build the breaker and drift dependencies without SNS_TOPIC_ARN and with no SNS notifier', () => {
+      delete process.env[EnvVar.SNS_TOPIC_ARN];
+      process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
+
+      expect(Object.keys(getBreakerDependencies()).sort()).toEqual([
+        'agentRegistry',
+        'busEmitter',
+        'grantLedger',
+        'metricEmitter',
+        'operatingPolicy',
+        'stage',
+      ]);
+      expect(Object.keys(getDriftDependencies())).toEqual(['busEmitter']);
+    });
+  });
+
+  describe('getEnrichmentDependencies', () => {
+    const ENRICH_VARS = [
+      EnvVar.AGENT_REGISTRY_TABLE_NAME,
+      EnvVar.OPS_BUS_ARN,
+      EnvVar.STAGE,
+      EnvVar.TELEMETRY_CONFIG,
+    ] as const;
+
+    function config(sinks: {
+      opsEvents?: boolean;
+      canonicalArchive?: boolean;
+      metrics?: boolean;
+    }): string {
+      return JSON.stringify({
+        configVersion: 1,
+        sinks: {
+          opsEvents: { enabled: sinks.opsEvents ?? false },
+          canonicalArchive: { enabled: sinks.canonicalArchive ?? false },
+          metrics: { enabled: sinks.metrics ?? false, required: true },
+        },
+        metricProjections: [],
+      });
+    }
+
+    function setEnrichEnv(telemetryConfig = config({ opsEvents: true })): void {
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
+      process.env[EnvVar.STAGE] = 'dev';
+      process.env[EnvVar.TELEMETRY_CONFIG] = telemetryConfig;
+      delete process.env[EnvVar.ARCHIVE_BUCKET_NAME];
+    }
+
+    function catchError(fn: () => unknown): unknown {
+      try {
+        fn();
+      } catch (e) {
+        return e;
+      }
+      return undefined;
+    }
+
+    it.each(ENRICH_VARS)('throws InternalError naming %s when it is missing', (missing) => {
+      setEnrichEnv();
+      delete process.env[missing];
+      const caught = catchError(getEnrichmentDependencies);
+      expect(caught).toBeInstanceOf(InternalError);
+      expect((caught as InternalError).message).toContain(missing);
+    });
+
+    it('throws InternalError when ARCHIVE_BUCKET_NAME is missing and the archive is enabled', () => {
+      setEnrichEnv(config({ canonicalArchive: true }));
+      const caught = catchError(getEnrichmentDependencies);
+      expect(caught).toBeInstanceOf(InternalError);
+      expect((caught as InternalError).message).toContain(EnvVar.ARCHIVE_BUCKET_NAME);
+    });
+
+    it('throws InternalError for a config that is not JSON', () => {
+      setEnrichEnv('{nope');
+      expect(catchError(getEnrichmentDependencies)).toBeInstanceOf(InternalError);
+    });
+
+    it('throws InternalError for a config that fails validation (no sink enabled)', () => {
+      setEnrichEnv(config({}));
+      const caught = catchError(getEnrichmentDependencies);
+      expect(caught).toBeInstanceOf(InternalError);
+      expect((caught as InternalError).message).toContain(EnvVar.TELEMETRY_CONFIG);
+    });
+
+    it('constructs only enabled sinks and does not need the bucket when the archive is off', () => {
+      setEnrichEnv(config({ opsEvents: true, metrics: true }));
+      const deps = getEnrichmentDependencies();
+      expect(deps.sinks.map((s) => s.name)).toEqual(['ops-events', 'metrics']);
+      expect(deps.stage).toBe('dev');
+    });
+
+    it('omits the ops-events sink when it is disabled and applies sink `required`', () => {
+      setEnrichEnv(config({ canonicalArchive: true, metrics: true }));
+      process.env[EnvVar.ARCHIVE_BUCKET_NAME] = 'archive';
+      const deps = getEnrichmentDependencies();
+      expect(deps.sinks.map((s) => [s.name, s.required])).toEqual([
+        ['canonical-archive', false],
+        ['metrics', true],
+      ]);
+    });
+
+    it('shares the metric emitter and caches until reset', () => {
+      setEnrichEnv();
+      const deps = getEnrichmentDependencies();
+      expect(deps.metricEmitter).toBe(getMetricEmitter());
+      expect(getEnrichmentDependencies()).toBe(deps);
+      resetDependencies();
+      expect(getEnrichmentDependencies()).not.toBe(deps);
     });
   });
 });

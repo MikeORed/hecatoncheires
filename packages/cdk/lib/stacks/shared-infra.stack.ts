@@ -15,7 +15,19 @@ import * as cr from 'aws-cdk-lib/custom-resources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
 import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
-import { NamingGenerator, EnvVar } from '@hecaton/core';
+import type { SubscriberEntry } from '../config/subscriber-config.js';
+import { loadTelemetryConfig } from '../config/telemetry-config.js';
+import type { LoadedTelemetryConfig } from '../config/telemetry-config.js';
+import { FleetDashboard } from '../constructs/fleet-dashboard.construct.js';
+import { NotificationRouting } from '../constructs/notification-routing.construct.js';
+import { TelemetryPipeline } from '../constructs/telemetry-pipeline.construct.js';
+import {
+  NamingGenerator,
+  EnvVar,
+  METRIC_NAMESPACE,
+  TELEMETRY_LIMITS,
+  resolveSinkPolicy,
+} from '@hecaton/core';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -58,6 +70,18 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    * The log group, overflow bucket, and delivery role are created either way.
    */
   manageBedrockLogging?: boolean;
+  /**
+   * Subscriber_Config: one Notification_Topic subscription per entry. `bin/app.ts` reads it from
+   * the `notificationSubscribers` context value. An invalid entry fails synthesis.
+   * @default - no subscription
+   */
+  notificationSubscribers?: readonly SubscriberEntry[];
+  /**
+   * Validated Telemetry_Config. in/app.ts loads it from the 	elemetryConfig context value or
+   * the default file.
+   * @default - the default Telemetry_Config file
+   */
+  telemetryConfig?: LoadedTelemetryConfig;
 }
 
 /**
@@ -78,11 +102,12 @@ export class SharedInfraStack extends cdk.Stack {
   readonly grantLambdaRoleArn: string;
   readonly revokeLambdaRoleArn: string;
   readonly bedrockLogGroup: logs.ILogGroup;
+  readonly telemetryPipeline: TelemetryPipeline;
 
   constructor(scope: Construct, id: string, props: SharedInfraStackProps) {
     super(scope, id, props);
 
-    const { stage, manageBedrockLogging = true } = props;
+    const { stage, manageBedrockLogging = true, notificationSubscribers = [] } = props;
     const naming = new NamingGenerator(stage);
 
     // --- EventBridge custom bus ---
@@ -105,6 +130,16 @@ export class SharedInfraStack extends cdk.Stack {
     });
 
     this.snsTopic = topic;
+
+    // --- Notification routing: Routing_DLQ and the notify-breaker and notify-drift Ops_Bus
+    // rules, the only path from BreakerTripped and drift.detected events to the topic, and one
+    // topic subscription per Subscriber_Config entry ---
+    const notificationRouting = new NotificationRouting(this, 'NotificationRouting', {
+      stage,
+      opsBus: bus,
+      notificationTopic: topic,
+      subscribers: notificationSubscribers,
+    });
 
     // --- DynamoDB grant ledger table ---
     const table = new dynamodb.Table(this, 'GrantLedgerTable', {
@@ -157,7 +192,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
-        [EnvVar.SNS_TOPIC_ARN]: topic.topicArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
@@ -171,11 +206,9 @@ export class SharedInfraStack extends cdk.Stack {
       }),
     );
 
-    // IAM — EventBridge PutEvents
+    // IAM — EventBridge PutEvents. No sns:Publish: the notify-breaker rule delivers the
+    // BreakerTripped event to the Notification_Topic (Requirement 28.2).
     bus.grantPutEventsTo(breakerLambda);
-
-    // IAM — SNS Publish
-    topic.grantPublish(breakerLambda);
 
     // IAM — PutRolePolicy scoped to agent role pattern
     breakerLambda.addToRolePolicy(
@@ -222,6 +255,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
@@ -241,6 +275,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
@@ -269,6 +304,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
@@ -308,6 +344,18 @@ export class SharedInfraStack extends cdk.Stack {
       }),
     );
     bus.grantPutEventsTo(revokeLambda);
+
+    // Metric publication (Requirements 19.3, 19.4): PutMetricData only, restricted to the
+    // Hecatoncheires namespace. No other cloudwatch action is granted.
+    for (const fn of [breakerLambda, grantLambda, revokeLambda]) {
+      fn.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['cloudwatch:PutMetricData'],
+          resources: ['*'],
+          conditions: { StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE } },
+        }),
+      );
+    }
 
     // Fleet Lambda: Scan on grant ledger; Query, GetItem on registry (+ GSI)
     table.grant(fleetLambda, 'dynamodb:Scan');
@@ -369,7 +417,6 @@ export class SharedInfraStack extends cdk.Stack {
       },
       environment: {
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
-        [EnvVar.SNS_TOPIC_ARN]: topic.topicArn,
         [EnvVar.KNOWN_PRINCIPALS]: JSON.stringify([
           breakerLambda.role!.roleArn,
           grantLambda.role!.roleArn,
@@ -378,11 +425,9 @@ export class SharedInfraStack extends cdk.Stack {
       },
     });
 
-    // IAM — EventBridge PutEvents on ops bus
+    // IAM — EventBridge PutEvents on ops bus. No sns:Publish: the notify-drift rule delivers the
+    // drift.detected event to the Notification_Topic (Requirement 28.2).
     bus.grantPutEventsTo(driftLambda);
-
-    // IAM — SNS Publish on notification topic
-    topic.grantPublish(driftLambda);
 
     // --- EventBridge rule on default bus for CloudTrail IAM mutations ---
     const driftRule = new events.Rule(this, 'DriftDetectionRule', {
@@ -437,10 +482,40 @@ export class SharedInfraStack extends cdk.Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
+      // Whole-bucket rule (no prefix filter) so future prefixes are covered (Requirement 20.3).
+      lifecycleRules: [
+        {
+          id: 'ExpireOverflowObjects',
+          enabled: true,
+          expiration: cdk.Duration.days(TELEMETRY_LIMITS.overflowRetentionDays),
+          abortIncompleteMultipartUploadAfter: cdk.Duration.days(
+            TELEMETRY_LIMITS.multipartAbortDays,
+          ),
+        },
+      ],
     });
 
     const bedrockOverflowKeyPrefix = 'bedrock-invocation-logs';
 
+    // --- Telemetry pipeline: Enrichment_Lambda and its Failure_Destination. ---
+    const telemetryConfig = props.telemetryConfig ?? loadTelemetryConfig();
+    this.telemetryPipeline = new TelemetryPipeline(this, 'TelemetryPipeline', {
+      stage,
+      opsBus: bus,
+      registryTable,
+      invocationLogGroup: bedrockLogGroup,
+      telemetryConfigJson: telemetryConfig.json,
+      archiveBucket: resolveSinkPolicy(telemetryConfig.value).canonicalArchive.enabled
+        ? bedrockOverflowBucket
+        : undefined,
+    });
+
+    // --- Fleet dashboard: five widgets, no agent stack reference ---
+    new FleetDashboard(this, 'FleetDashboard', {
+      stage,
+      failureQueue: this.telemetryPipeline.failureQueue,
+      routingDlq: notificationRouting.outputs.routingDlq,
+    });
     // Grant the Bedrock service principal write access to the overflow bucket,
     // scoped to this account as the source to prevent the confused-deputy problem.
     bedrockOverflowBucket.addToResourcePolicy(

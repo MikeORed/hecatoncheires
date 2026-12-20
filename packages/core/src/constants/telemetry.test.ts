@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { METRIC_NAMESPACE } from './metrics.js';
+import {
+  ALARM_METRICS,
+  BEDROCK_METRICS,
+  FAILED_SINK_VALUES,
+  METRIC_DIMENSIONS,
+  PIPELINE_METRICS,
+  REGISTRY_INDEXES,
+  SKIP_REASONS,
+  STATE_METRICS,
+  TELEMETRY_LIMITS,
+} from './telemetry.js';
+
+describe('BEDROCK_METRICS', () => {
+  it('names the native runtime and guardrail metrics and dimensions', () => {
+    expect(BEDROCK_METRICS).toEqual({
+      runtime: {
+        namespace: 'AWS/Bedrock',
+        modelDimension: 'ModelId',
+        outputTokens: 'OutputTokenCount',
+        inputTokens: 'InputTokenCount',
+      },
+      guardrails: {
+        namespace: 'AWS/Bedrock/Guardrails',
+        arnDimension: 'GuardrailArn',
+        versionDimension: 'GuardrailVersion',
+        intervened: 'InvocationsIntervened',
+        defaultVersion: 'DRAFT',
+      },
+    });
+  });
+});
+
+describe('METRIC_DIMENSIONS', () => {
+  it('defines the CloudWatch dimension names of the Metric_Namespace', () => {
+    expect(METRIC_DIMENSIONS).toEqual({
+      configName: 'ConfigName',
+      stage: 'Stage',
+      profileEntityId: 'ProfileEntityId',
+      foundationModelId: 'FoundationModelId',
+      stopReason: 'StopReason',
+      guardrailOutcome: 'GuardrailOutcome',
+      reason: 'Reason',
+      sink: 'Sink',
+    });
+  });
+
+  it('maps every key to its PascalCase form', () => {
+    for (const [key, name] of Object.entries(METRIC_DIMENSIONS)) {
+      expect(name).toBe(key.charAt(0).toUpperCase() + key.slice(1));
+    }
+  });
+});
+
+describe('ALARM_METRICS', () => {
+  it('pins the namespace, metric name, and dimension names of the three alarms', () => {
+    expect(ALARM_METRICS).toEqual({
+      token: { namespace: 'AWS/Bedrock', metricName: 'OutputTokenCount', dimensions: ['ModelId'] },
+      block: {
+        namespace: 'AWS/Bedrock/Guardrails',
+        metricName: 'InvocationsIntervened',
+        dimensions: ['GuardrailArn', 'GuardrailVersion'],
+      },
+      observation: {
+        namespace: 'Hecatoncheires',
+        metricName: 'GuardrailObservedCount',
+        dimensions: ['ConfigName', 'Stage', 'ProfileEntityId'],
+      },
+    });
+  });
+
+  it('uses none of the nonexistent Phase 1 metric and dimension names', () => {
+    for (const alarm of Object.values(ALARM_METRICS)) {
+      expect(['GuardrailBlocked', 'GuardrailObserved']).not.toContain(alarm.metricName);
+      expect(alarm.dimensions).not.toContain('InferenceProfileId');
+    }
+  });
+});
+
+describe('pipeline and state metrics', () => {
+  it('names the pipeline health metrics', () => {
+    expect(PIPELINE_METRICS).toEqual({
+      processed: 'RecordsProcessed',
+      skipped: 'RecordsSkipped',
+      failed: 'RecordsFailed',
+      handlerDurationMs: 'HandlerDurationMs',
+      subscriptionLagMs: 'SubscriptionLagMs',
+    });
+  });
+
+  it('names the state metrics', () => {
+    expect(STATE_METRICS).toEqual({
+      breakerTripCount: 'BreakerTripCount',
+      activeGrantCount: 'ActiveGrantCount',
+    });
+  });
+
+  it('lists the skip reasons and the failed sink values', () => {
+    expect(SKIP_REASONS).toEqual(['malformed', 'unknown-profile', 'overflow-missing-metadata']);
+    expect(FAILED_SINK_VALUES).toEqual([
+      'ops-events',
+      'canonical-archive',
+      'metrics',
+      'decode',
+      'registry',
+    ]);
+  });
+
+  it('gives every metric in the Metric_Namespace a distinct name', () => {
+    const names = [
+      ...Object.values(PIPELINE_METRICS),
+      ...Object.values(STATE_METRICS),
+      ...Object.values(ALARM_METRICS)
+        .filter((alarm) => alarm.namespace === METRIC_NAMESPACE)
+        .map((alarm) => alarm.metricName),
+    ];
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe('TELEMETRY_LIMITS', () => {
+  it('holds the design values', () => {
+    expect(TELEMETRY_LIMITS).toEqual({
+      putEventsMaxEntries: 10,
+      putEventsMaxRequestBytes: 1_048_576,
+      putEventsMaxEntryBytes: 262_144,
+      profileCacheTtlMs: 300_000,
+      metricMaxAgeMs: 1_209_600_000,
+      enrichmentMaxRetryAttempts: 2,
+      enrichmentMaxEventAgeSeconds: 3600,
+      enrichmentTimeoutSeconds: 60,
+      failureQueueRetentionDays: 14,
+      canonicalArchivePrefix: 'canonical-archive/',
+      overflowRetentionDays: 90,
+      multipartAbortDays: 7,
+    });
+  });
+
+  it('keeps the Enrichment_Lambda timeout at or above the 30-second handler maximum', () => {
+    expect(TELEMETRY_LIMITS.enrichmentTimeoutSeconds).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('REGISTRY_INDEXES', () => {
+  it('names gsi1, the only index that the registry table defines', () => {
+    expect(REGISTRY_INDEXES).toEqual({ gsi1: 'gsi1' });
+  });
+});

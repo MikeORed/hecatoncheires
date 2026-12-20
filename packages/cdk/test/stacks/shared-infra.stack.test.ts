@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { App } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
-import { NamingGenerator, EnvVar } from '@hecaton/core';
+import { NamingGenerator, EnvVar, METRIC_NAMESPACE, TELEMETRY_LIMITS } from '@hecaton/core';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
 import { DEFAULT_GUARDRAIL_CONFIG } from '../../lib/stacks/shared-infra.stack.js';
@@ -12,7 +12,58 @@ const stack = new SharedInfraStack(app, 'TestStack', { stage: 'test' });
 const template = Template.fromStack(stack);
 const naming = new NamingGenerator('test');
 
+interface StatementJson {
+  Effect?: string;
+  Action?: string | string[];
+}
+
+interface PolicyDocumentJson {
+  Statement?: StatementJson | StatementJson[];
+}
+
+/** An IAM `Statement` or `Action` value, which is a single item or a list. */
+function asList<T>(value: T | T[] | undefined): T[] {
+  if (value === undefined) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+/**
+ * Actions allowed to a function's execution role: its inline policies and every
+ * `AWS::IAM::Policy` that lists the role, which is where CDK grants land.
+ */
+function allowedActionsOfFunctionRole(functionName: string): string[] {
+  const functions = Object.values(
+    template.findResources('AWS::Lambda::Function', { Properties: { FunctionName: functionName } }),
+  );
+  expect(functions, functionName).toHaveLength(1);
+  const roleId: string = functions[0].Properties.Role['Fn::GetAtt'][0];
+  const inline: PolicyDocumentJson[] = (
+    template.findResources('AWS::IAM::Role')[roleId].Properties.Policies ?? []
+  ).map((policy: { PolicyDocument: PolicyDocumentJson }) => policy.PolicyDocument);
+  const attached: PolicyDocumentJson[] = Object.values(
+    template.findResources('AWS::IAM::Policy', {
+      Properties: { Roles: Match.arrayWith([{ Ref: roleId }]) },
+    }),
+  ).map((policy) => policy.Properties.PolicyDocument);
+  return [...inline, ...attached]
+    .flatMap((document) => asList(document.Statement))
+    .filter((statement) => statement.Effect === 'Allow')
+    .flatMap((statement) => asList(statement.Action));
+}
+
 describe('SharedInfraStack', () => {
+  describe('STAGE environment variable', () => {
+    // These Lambdas call getDependencies(), which requires STAGE for the state metrics' Stage dimension.
+    it.each(['breaker-trip', 'grant-shape', 'revoke-shape', 'query-fleet-state'])(
+      'sets STAGE on the %s Lambda',
+      (handler) => {
+        template.hasResourceProperties('AWS::Lambda::Function', {
+          FunctionName: naming.lambdaName(handler),
+          Environment: { Variables: { [EnvVar.STAGE]: 'test' } },
+        });
+      },
+    );
+  });
   describe('Resource counts', () => {
     it('creates exactly 1 EventBridge custom bus', () => {
       template.resourceCountIs('AWS::Events::EventBus', 1);
@@ -48,6 +99,57 @@ describe('SharedInfraStack', () => {
       template.hasResourceProperties('AWS::Events::Archive', {
         RetentionDays: 7,
       });
+    });
+
+    it('has no event pattern, so it archives every Ops_Bus event (Requirement 8.1)', () => {
+      template.hasResourceProperties('AWS::Events::Archive', {
+        EventPattern: Match.absent(),
+      });
+    });
+  });
+
+  describe('Notification routing', () => {
+    const ruleNames = naming.notificationRuleNames();
+    const opsBusId = Object.keys(template.findResources('AWS::Events::EventBus'))[0];
+    const topicId = Object.keys(template.findResources('AWS::SNS::Topic'))[0];
+
+    /** Rules on the Ops_Bus. Rules on the default bus have no EventBusName. */
+    const opsBusRules = () =>
+      Object.values(
+        template.findResources('AWS::Events::Rule', {
+          Properties: { EventBusName: { Ref: opsBusId } },
+        }),
+      );
+
+    it('creates the Routing_DLQ (Requirement 17.2)', () => {
+      template.hasResourceProperties('AWS::SQS::Queue', {
+        QueueName: naming.routingDlqName(),
+      });
+    });
+
+    it('the only Ops_Bus rules are notify-breaker and notify-drift (Requirement 8.3)', () => {
+      const names = opsBusRules()
+        .map((rule) => rule.Properties.Name as string)
+        .sort();
+      expect(names).toEqual([ruleNames.breaker, ruleNames.drift].sort());
+    });
+
+    it('each Ops_Bus rule has one target, the topic, with the Routing_DLQ (Requirements 17.3, 21.1, 21.2)', () => {
+      const dlqId = Object.keys(
+        template.findResources('AWS::SQS::Queue', {
+          Properties: { QueueName: naming.routingDlqName() },
+        }),
+      )[0];
+      const rules = opsBusRules();
+      expect(rules).toHaveLength(2);
+      for (const rule of rules) {
+        expect(rule.Properties.Targets).toEqual([
+          expect.objectContaining({
+            Arn: { Ref: topicId },
+            DeadLetterConfig: { Arn: { 'Fn::GetAtt': [dlqId, 'Arn'] } },
+          }),
+        ]);
+      }
     });
   });
 
@@ -322,15 +424,21 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has environment variable SNS_TOPIC_ARN', () => {
+    it('has no SNS_TOPIC_ARN environment variable (Requirement 28.2)', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'hecaton-test-breaker-trip',
         Environment: {
           Variables: Match.objectLike({
-            [EnvVar.SNS_TOPIC_ARN]: Match.anyValue(),
+            [EnvVar.SNS_TOPIC_ARN]: Match.absent(),
           }),
         },
       });
+    });
+
+    it('role holds no sns:Publish (Requirement 28.2)', () => {
+      const actions = allowedActionsOfFunctionRole('hecaton-test-breaker-trip');
+      expect(actions).toContain('events:PutEvents');
+      expect(actions).not.toContain('sns:Publish');
     });
 
     it('has environment variable OPERATING_POLICY_NAME', () => {
@@ -611,15 +719,21 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has environment variable SNS_TOPIC_ARN', () => {
+    it('has no SNS_TOPIC_ARN environment variable (Requirement 28.2)', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'hecaton-test-drift-detection',
         Environment: {
           Variables: Match.objectLike({
-            [EnvVar.SNS_TOPIC_ARN]: Match.anyValue(),
+            [EnvVar.SNS_TOPIC_ARN]: Match.absent(),
           }),
         },
       });
+    });
+
+    it('role holds no sns:Publish (Requirement 28.2)', () => {
+      const actions = allowedActionsOfFunctionRole('hecaton-test-drift-detection');
+      expect(actions).toContain('events:PutEvents');
+      expect(actions).not.toContain('sns:Publish');
     });
 
     it('has environment variable KNOWN_PRINCIPALS as JSON array', () => {
@@ -707,6 +821,52 @@ describe('SharedInfraStack', () => {
   });
 });
 
+describe('SharedInfraStack notificationSubscribers', () => {
+  it('leaves the Notification_Topic without a subscription by default (Requirement 21.8)', () => {
+    template.resourceCountIs('AWS::SNS::Subscription', 0);
+  });
+
+  it('subscribes each Subscriber_Config entry to the Notification_Topic (Requirement 21.4)', () => {
+    const t = Template.fromStack(
+      new SharedInfraStack(new App(), 'SubscribersStack', {
+        stage: 'test',
+        notificationSubscribers: [
+          { protocol: 'email', endpoint: 'ops@example.com' },
+          { protocol: 'https', endpoint: 'https://hooks.example.com/notify' },
+        ],
+      }),
+    );
+    const topicArn = {
+      Ref: Object.keys(
+        t.findResources('AWS::SNS::Topic', { Properties: { TopicName: naming.snsTopicName() } }),
+      )[0],
+    };
+    t.resourceCountIs('AWS::SNS::Subscription', 2);
+    t.hasResourceProperties('AWS::SNS::Subscription', {
+      Protocol: 'email',
+      Endpoint: 'ops@example.com',
+      TopicArn: topicArn,
+    });
+    t.hasResourceProperties('AWS::SNS::Subscription', {
+      Protocol: 'https',
+      Endpoint: 'https://hooks.example.com/notify',
+      TopicArn: topicArn,
+    });
+  });
+
+  it('fails synthesis naming an invalid entry (Requirement 21.7)', () => {
+    expect(
+      () =>
+        new SharedInfraStack(new App(), 'InvalidSubscribersStack', {
+          stage: 'test',
+          notificationSubscribers: [{ protocol: 'https', endpoint: 'http://hooks.example.com/x' }],
+        }),
+    ).toThrow(
+      'notificationSubscribers[0] (https, http://hooks.example.com): endpoint uses http://',
+    );
+  });
+});
+
 describe('SharedInfraStack manageBedrockLogging', () => {
   const loggingCustomResources = (t: Template) =>
     Object.values(t.findResources('Custom::AWS')).filter((r) =>
@@ -745,6 +905,80 @@ describe('SharedInfraStack manageBedrockLogging', () => {
           Match.objectLike({ Principal: { Service: 'bedrock.amazonaws.com' } }),
         ]),
       },
+    });
+  });
+});
+
+describe('SharedInfraStack overflow bucket lifecycle (Requirements 20.1, 20.2, 20.3)', () => {
+  it('expires objects and aborts multipart uploads with no prefix filter', () => {
+    const bucket = Object.values(template.findResources('AWS::S3::Bucket'))[0];
+    const rules = bucket.Properties.LifecycleConfiguration.Rules as Record<string, unknown>[];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toMatchObject({
+      Status: 'Enabled',
+      ExpirationInDays: TELEMETRY_LIMITS.overflowRetentionDays,
+      AbortIncompleteMultipartUpload: { DaysAfterInitiation: TELEMETRY_LIMITS.multipartAbortDays },
+    });
+    expect(rules[0]).not.toHaveProperty('Prefix');
+    expect(rules[0]).not.toHaveProperty('Filter');
+    expect(rules[0]).not.toHaveProperty('TagFilters');
+  });
+});
+
+describe('SharedInfraStack enrichment Lambda', () => {
+  it('creates the Enrichment_Lambda with the failure queue and async configuration', () => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: naming.enrichmentLambdaName(),
+      Environment: { Variables: Match.objectLike({ [EnvVar.STAGE]: 'test' }) },
+    });
+    template.hasResourceProperties('AWS::SQS::Queue', {
+      QueueName: naming.enrichmentFailureQueueName(),
+    });
+    template.resourceCountIs('AWS::Lambda::EventInvokeConfig', 1);
+  });
+
+  it('grants PutMetricData only with the namespace condition and no S3 write with the default archive-off config', () => {
+    const actions = allowedActionsOfFunctionRole(naming.enrichmentLambdaName());
+    expect(actions).toContain('cloudwatch:PutMetricData');
+    expect(actions.filter((a) => a.startsWith('s3:'))).toEqual([]);
+    expect(actions).not.toContain('sns:Publish');
+  });
+});
+
+describe('SharedInfraStack metric publication (Requirements 19.3, 19.4)', () => {
+  const functionNames = [
+    'hecaton-test-breaker-trip',
+    'hecaton-test-grant-shape',
+    'hecaton-test-revoke-shape',
+  ];
+
+  it.each(functionNames)('%s holds only namespace-conditioned PutMetricData', (functionName) => {
+    const actions = allowedActionsOfFunctionRole(functionName);
+    expect(actions.filter((action) => action.startsWith('cloudwatch:'))).toEqual([
+      'cloudwatch:PutMetricData',
+    ]);
+  });
+
+  it.each(functionNames)('%s PutMetricData is conditioned on the namespace', (functionName) => {
+    const fn = Object.values(
+      template.findResources('AWS::Lambda::Function', {
+        Properties: { FunctionName: functionName },
+      }),
+    )[0];
+    const roleId: string = fn.Properties.Role['Fn::GetAtt'][0];
+    const statements = Object.values(
+      template.findResources('AWS::IAM::Policy', {
+        Properties: { Roles: Match.arrayWith([{ Ref: roleId }]) },
+      }),
+    ).flatMap((policy) =>
+      asList<StatementJson & { Condition?: unknown }>(policy.Properties.PolicyDocument.Statement),
+    );
+    const metric = statements.filter(
+      (statement) => statement.Action === 'cloudwatch:PutMetricData',
+    );
+    expect(metric).toHaveLength(1);
+    expect(metric[0].Condition).toEqual({
+      StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE },
     });
   });
 });

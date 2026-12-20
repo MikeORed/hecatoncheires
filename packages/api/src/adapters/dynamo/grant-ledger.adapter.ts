@@ -1,14 +1,15 @@
 import {
   DynamoDBClient,
   PutItemCommand,
+  GetItemCommand,
   DeleteItemCommand,
   QueryCommand,
   ScanCommand,
 } from '@aws-sdk/client-dynamodb';
 import type { GrantRecord } from '@hecaton/core';
-import { InternalError } from '@hecaton/core';
+import { GrantConflictError, InternalError } from '@hecaton/core';
 
-import type { GrantLedgerPort } from '../../ports/grant-ledger.port.js';
+import type { GrantLedgerPort, PutGrantResult } from '../../ports/grant-ledger.port.js';
 import { toPersistence, fromPersistence } from './dto/grant-record.mapper.js';
 
 export class GrantLedgerAdapter implements GrantLedgerPort {
@@ -30,6 +31,45 @@ export class GrantLedgerAdapter implements GrantLedgerPort {
         originalError: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  async putGrantIfAbsent(grant: GrantRecord): Promise<PutGrantResult> {
+    const { configName, grantId } = grant;
+    if (grantId === undefined) {
+      throw new InternalError('Cannot conditionally put a grant record without a grantId', {
+        configName,
+        shapeName: grant.shapeName,
+      });
+    }
+
+    try {
+      await this.client.send(
+        new PutItemCommand({
+          TableName: this.tableName,
+          Item: toPersistence(grant),
+          ConditionExpression: 'attribute_not_exists(grantId)',
+        }),
+      );
+      return { status: 'created' };
+    } catch (err) {
+      if (!isConditionalCheckFailed(err)) {
+        throw new InternalError('Failed to conditionally put grant record', {
+          originalError: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    // The key is taken. A strongly consistent read sees a row that a concurrent request just wrote.
+    const existing = await this.getGrantConsistent(configName, grantId);
+    if (existing === null) {
+      // The row was deleted between the failed write and the read, by a concurrent revoke or a
+      // size-check rollback. Returning the input would report a row the ledger does not hold.
+      throw new GrantConflictError(
+        `Grant '${grantId}' for configName '${configName}' was deleted by a concurrent request; retry the grant`,
+        { configName, grantId },
+      );
+    }
+    return { status: 'exists', existing };
   }
 
   async deleteGrant(configName: string, grantId: string): Promise<void> {
@@ -83,4 +123,31 @@ export class GrantLedgerAdapter implements GrantLedgerPort {
       });
     }
   }
+
+  private async getGrantConsistent(
+    configName: string,
+    grantId: string,
+  ): Promise<GrantRecord | null> {
+    try {
+      const result = await this.client.send(
+        new GetItemCommand({
+          TableName: this.tableName,
+          Key: {
+            configName: { S: configName },
+            grantId: { S: grantId },
+          },
+          ConsistentRead: true,
+        }),
+      );
+      return result.Item ? fromPersistence(result.Item) : null;
+    } catch (err) {
+      throw new InternalError('Failed to read existing grant record', {
+        originalError: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+}
+
+function isConditionalCheckFailed(err: unknown): boolean {
+  return err instanceof Error && err.name === 'ConditionalCheckFailedException';
 }

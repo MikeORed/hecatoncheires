@@ -1,15 +1,34 @@
 import type { GrantRecord, PolicyAssemblyContext } from '@hecaton/core';
-import { validateGrant, assemblePolicy, validatePolicySize, SHAPE_CATALOG } from '@hecaton/core';
+import {
+  DomainError,
+  validateGrant,
+  assemblePolicy,
+  validatePolicySize,
+  selectGrantsByIdentity,
+  dedupeGrants,
+  createGrantChangedEvent,
+  SHAPE_CATALOG,
+} from '@hecaton/core';
 
 import type { Dependencies } from '../shared/dependencies.js';
-import { toGrantChangedEvent } from '../adapters/eventbridge/dto/event.mapper.js';
+import { emitActiveGrantCount } from '../shared/state-metrics.js';
 
 /**
- * Grant-shape use-case.
+ * Grant-shape use-case. Idempotent on the Grant_Identity (configName, shapeName, parameters).
  *
- * Validates the grant, writes it to the ledger, reassembles the operating policy,
- * validates policy size, writes the policy to IAM, and emits an event (best-effort).
- * If the assembled policy exceeds the size limit, the grant is rolled back.
+ * Validates the grant, then reads the config's rows once. When a row with the same Grant_Identity
+ * exists, returns that row and changes nothing: no ledger write, no policy write, and no event,
+ * even when `grantedBy` or `expiresAt` differ from the stored row. When several rows hold the
+ * identity (legacy duplicates with random IDs), returns the one with the earliest `grantedAt`,
+ * then the lowest `grantId`.
+ *
+ * Otherwise assembles the operating policy from the rows read plus the new grant and checks its
+ * size. A failed registry read, a failed assembly, or an oversize policy throws before anything is
+ * written. Then writes the row with `putGrantIfAbsent`. When a concurrent grant with the same
+ * `grantId` wrote it first, returns the stored row and changes nothing else. When this call
+ * created the row, writes the policy to IAM and emits `GrantChanged` (best-effort). If the IAM
+ * write fails, deletes the row it created, and no other row, then rethrows the IAM error; if that
+ * delete fails too, logs both failures and still rethrows the IAM error.
  */
 export async function grantShape(
   grant: GrantRecord,
@@ -22,36 +41,59 @@ export async function grantShape(
     throw validation.error;
   }
 
-  // 2. Write grant to ledger
-  await deps.grantLedger.putGrant(grant);
+  // Every read and check runs before the first write, and the policy comes from the one query
+  // below, not from a query after the write that DynamoDB may answer without the new row. The
+  // created row is the only write before IAM and is deleted if the IAM write fails, so a retry
+  // repeats the whole grant instead of returning the row as a repeat grant.
 
-  // 3. Query all grants for same configName
-  const allGrants = await deps.grantLedger.queryGrantsByConfig(grant.configName);
+  // 2. Read the config's rows once
+  const existingRows = await deps.grantLedger.queryGrantsByConfig(grant.configName);
 
-  // 4. Assemble the operating policy
+  // 3. A repeat grant returns the stored row and changes nothing
+  const sameIdentity = selectGrantsByIdentity(existingRows, grant);
+  if (sameIdentity.length > 0) {
+    // The rows share one identity, so dedupeGrants keeps exactly one: the canonical row.
+    return dedupeGrants(sameIdentity)[0];
+  }
+
+  // 4. Assemble the operating policy with the new grant and check its size, before any write
   const agentRecord = await deps.agentRegistry.getByConfigName(grant.configName);
   const profileArns = agentRecord?.profiles.map((p) => p.profileArn) ?? [];
   const context: PolicyAssemblyContext = { profileArns };
-  const policyDocument = assemblePolicy(allGrants, SHAPE_CATALOG, context);
-
-  // 5. Validate the policy size
+  const policyDocument = assemblePolicy([...existingRows, grant], SHAPE_CATALOG, context);
   const sizeValidation = validatePolicySize(policyDocument);
   if (!sizeValidation.valid) {
-    // Rollback: delete the newly written grant
-    await deps.grantLedger.deleteGrant(grant.configName, grant.grantId!);
     throw sizeValidation.error;
   }
+  const policyName = deps.operatingPolicy.getDefaultPolicyName();
 
-  // 6. Write the assembled policy to IAM
-  await deps.operatingPolicy.writePolicy(
-    roleName,
-    deps.operatingPolicy.getDefaultPolicyName(),
-    policyDocument,
-  );
+  // 5. Write the grant unless a concurrent grant with the same grantId wrote it first
+  const put = await deps.grantLedger.putGrantIfAbsent(grant);
+  if (put.status === 'exists') {
+    return put.existing;
+  }
 
-  // 7. Emit grant-changed event (best-effort)
+  // 6. Write the assembled policy to IAM. Only the created path gets here, so a failure rolls back
+  //    the row this call wrote and no other.
   try {
-    const event = toGrantChangedEvent({
+    await deps.operatingPolicy.writePolicy(roleName, policyName, policyDocument);
+  } catch (policyWriteError) {
+    await rollBackCreatedRow(grant, roleName, policyWriteError, deps);
+    throw policyWriteError;
+  }
+
+  // Publish the active grant count (best-effort; never throws)
+  await emitActiveGrantCount(
+    deps.metricEmitter,
+    [...existingRows, grant],
+    grant.configName,
+    deps.stage,
+  );
+  // 7. Emit grant-changed event (best-effort). Only a call that wrote a new row gets here. The event
+  //    is built inside the try, so a ValidationError from the factory is swallowed like an emit
+  //    failure and cannot fail a grant whose policy is already written.
+  try {
+    const event = createGrantChangedEvent({
       configName: grant.configName,
       grantId: grant.grantId!,
       shapeName: grant.shapeName,
@@ -64,4 +106,42 @@ export async function grantShape(
   }
 
   return grant;
+}
+
+/**
+ * Deletes the row this call created after the IAM write failed. Never throws: the caller rethrows
+ * the IAM error. When the delete fails too, the row stays while IAM lacks the grant, and a retry
+ * returns the row as a repeat grant, so both failures are logged for an operator.
+ */
+async function rollBackCreatedRow(
+  grant: GrantRecord,
+  roleName: string,
+  policyWriteError: unknown,
+  deps: Dependencies,
+): Promise<void> {
+  try {
+    // putGrantIfAbsent created the row, and it requires a grantId.
+    await deps.grantLedger.deleteGrant(grant.configName, grant.grantId!);
+  } catch (rollbackError) {
+    // Names and IDs only: grant parameters and error messages can carry request content.
+    console.error('grant-rollback-failed', {
+      configName: grant.configName,
+      grantId: grant.grantId,
+      shapeName: grant.shapeName,
+      roleName,
+      policyWriteError: describeError(policyWriteError),
+      rollbackError: describeError(rollbackError),
+    });
+  }
+}
+
+/** The error's class name and, for a DomainError, its code. No message and no details. */
+function describeError(err: unknown): { name: string; code?: string } {
+  if (err instanceof DomainError) {
+    return { name: err.name, code: err.code };
+  }
+  if (err instanceof Error) {
+    return { name: err.name };
+  }
+  return { name: typeof err };
 }

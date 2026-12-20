@@ -1,0 +1,119 @@
+{
+  "timestamp": "2026-12-19T21:40:49Z",
+  "accountId": "111111111111",
+  "region": "us-east-1",
+  "requestId": "55555555-5555-4555-8555-555555555555",
+  "operation": "ConverseStream",
+  "modelId": "arn:aws:bedrock:us-east-1:111111111111:application-inference-profile/a1b2c3d4e5f6",
+  "input": {
+    "inputContentType": "application/json",
+    "inputBodyS3Path": "s3://hecaton-dev-bedrock-logs-overflow-111111111111-us-east-1/bedrock-invocation-logs/AWSLogs/111111111111/BedrockModelInvocationLogs/us-east-1/2026/12/19/21/data/55555555-5555-4555-8555-555555555555_input.json.gz",
+    "inputTokenCount": 27837,
+    "cacheReadInputTokenCount": 0,
+    "cacheWriteInputTokenCount": 0
+  },
+  "output": {
+    "outputContentType": "application/json",
+    "outputBodyJson": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "text": "synthetic completion text"
+            }
+          ]
+        }
+      },
+      "stopReason": "end_turn",
+      "metrics": {
+        "latencyMs": 2001
+      },
+      "usage": {
+        "inputTokens": 27837,
+        "outputTokens": 4,
+        "totalTokens": 27841
+      },
+      "trace": {
+        "guardrail": {
+          "inputAssessment": {
+            "g1h2i3j4k5l6": {
+              "invocationMetrics": {
+                "guardrailProcessingLatency": 351,
+                "usage": {
+                  "topicPolicyUnits": 0,
+                  "contentPolicyUnits": 111,
+                  "wordPolicyUnits": 0,
+                  "automatedReasoningPolicyUnits": 0,
+                  "automatedReasoningPolicies": 0,
+                  "sensitiveInformationPolicyUnits": 0,
+                  "sensitiveInformationPolicyFreeUnits": 0,
+                  "contextualGroundingPolicyUnits": 0,
+                  "contentPolicyImageUnits": 0
+                },
+                "guardrailCoverage": {
+                  "textCharacters": {
+                    "guarded": 110060,
+                    "total": 110190
+                  }
+                }
+              },
+              "appliedGuardrailDetails": {
+                "guardrailId": "g1h2i3j4k5l6",
+                "guardrailVersion": "DRAFT",
+                "guardrailArn": "arn:aws:bedrock:us-east-1:111111111111:guardrail/g1h2i3j4k5l6",
+                "guardrailOrigin": [
+                  "REQUEST"
+                ],
+                "guardrailOwnership": "SELF"
+              }
+            }
+          },
+          "outputAssessments": [
+            {
+              "g1h2i3j4k5l6": {
+                "invocationMetrics": {
+                  "guardrailProcessingLatency": 178,
+                  "usage": {
+                    "topicPolicyUnits": 0,
+                    "contentPolicyUnits": 1,
+                    "wordPolicyUnits": 0,
+                    "automatedReasoningPolicyUnits": 0,
+                    "automatedReasoningPolicies": 0,
+                    "sensitiveInformationPolicyUnits": 0,
+                    "sensitiveInformationPolicyFreeUnits": 0,
+                    "contextualGroundingPolicyUnits": 0,
+                    "contentPolicyImageUnits": 0
+                  },
+                  "guardrailCoverage": {
+                    "textCharacters": {
+                      "guarded": 2,
+                      "total": 2
+                    }
+                  }
+                },
+                "appliedGuardrailDetails": {
+                  "guardrailId": "g1h2i3j4k5l6",
+                  "guardrailVersion": "DRAFT",
+                  "guardrailArn": "arn:aws:bedrock:us-east-1:111111111111:guardrail/g1h2i3j4k5l6",
+                  "guardrailOrigin": [
+                    "REQUEST"
+                  ],
+                  "guardrailOwnership": "SELF"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "outputTokenCount": 4
+  },
+  "identity": {
+    "arn": "arn:aws:sts::111111111111:assumed-role/hecaton-dev-test-managed-agent-role/BedrockAgentCore-00000000-0000-0000-0000-000000000000"
+  },
+  "inferenceRegion": "us-east-2",
+  "projectArn": "arn:aws:bedrock:us-east-1:111111111111:project/default",
+  "schemaType": "ModelInvocationLog",
+  "schemaVersion": "1.0"
+}

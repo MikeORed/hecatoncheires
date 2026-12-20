@@ -1,15 +1,24 @@
-import type { GrantRecord } from '@hecaton/core';
-import { generateId } from '@hecaton/core';
+import type { GrantIdentityInput, GrantRecord } from '@hecaton/core';
+import { grantIdentityKey } from '@hecaton/core';
 
 import type { GrantShapeRequest } from '../requests/grant-shape.request.js';
+import { deriveGrantId } from './grant-id.js';
 
-/** Maps validated HTTP request DTO to domain GrantRecord (generates grantId + grantedAt) */
+/**
+ * Maps a validated HTTP request DTO to a domain GrantRecord.
+ *
+ * `grantId` is derived from the record's own Grant_Identity (configName, shapeName, parameters),
+ * so every request for one identity gets the same ID. `grantedAt` is the current time.
+ */
 export function toDomain(dto: GrantShapeRequest, configName: string): GrantRecord {
-  return {
-    grantId: generateId(),
+  const identity: GrantIdentityInput = {
     configName,
     shapeName: dto.shapeName,
     parameters: dto.parameters,
+  };
+  return {
+    grantId: deriveGrantId(grantIdentityKey(identity)),
+    ...identity,
     grantedAt: new Date().toISOString(),
     grantedBy: dto.grantedBy,
     ...(dto.expiresAt !== undefined && { expiresAt: dto.expiresAt }),

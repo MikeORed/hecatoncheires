@@ -181,6 +181,46 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-bedrock-logs-overflow-${account}-${region}`;
   }
 
+  /** Pattern: hecaton-{stage}-enrich-invocation-log (handler `enrich-invocation-log.logs.ts`) */
+  enrichmentLambdaName(): string {
+    return this.lambdaName('enrich-invocation-log');
+  }
+
+  /**
+   * Subscription filter on the Bedrock invocation log group, named after the Lambda it feeds.
+   * Pattern: hecaton-{stage}-enrich-invocation-log
+   */
+  enrichmentSubscriptionFilterName(): string {
+    return this.enrichmentLambdaName();
+  }
+
+  /** Enrichment Lambda Failure_Destination queue. Pattern: hecaton-{stage}-enrich-failures */
+  enrichmentFailureQueueName(): string {
+    return `${this.projectPrefix}-${this.stage}-enrich-failures`;
+  }
+
+  /** Dead-letter queue of the ops-bus rule targets. Pattern: hecaton-{stage}-routing-dlq */
+  routingDlqName(): string {
+    return `${this.projectPrefix}-${this.stage}-routing-dlq`;
+  }
+
+  /**
+   * Ops-bus notification rules, one per routed detail type.
+   * Patterns: hecaton-{stage}-notify-breaker, hecaton-{stage}-notify-drift
+   */
+  notificationRuleNames(): { breaker: string; drift: string } {
+    const prefix = `${this.projectPrefix}-${this.stage}`;
+    return {
+      breaker: `${prefix}-notify-breaker`,
+      drift: `${prefix}-notify-drift`,
+    };
+  }
+
+  /** Pattern: hecaton-{stage}-fleet */
+  fleetDashboardName(): string {
+    return `${this.projectPrefix}-${this.stage}-fleet`;
+  }
+
   /** Full tag set for per-agent resources. */
   agentTags(configName: string, opts: AgentTagOptions): Record<string, string> {
     return {

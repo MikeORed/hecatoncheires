@@ -1,31 +1,46 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
-import { SNSClient } from '@aws-sdk/client-sns';
 import { AppConfigDataClient } from '@aws-sdk/client-appconfigdata';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
-import { EnvVar, InternalError, NamingGenerator } from '@hecaton/core';
+import { S3Client } from '@aws-sdk/client-s3';
+import {
+  EnvVar,
+  InternalError,
+  NamingGenerator,
+  parseTelemetryConfig,
+  resolveSinkPolicy,
+} from '@hecaton/core';
 
 import { GrantLedgerAdapter } from '../adapters/dynamo/grant-ledger.adapter.js';
 import { AgentRegistryAdapter } from '../adapters/dynamo/agent-registry.adapter.js';
 import { OperatingPolicyAdapter } from '../adapters/iam/operating-policy.adapter.js';
 import { BusEmitterAdapter } from '../adapters/eventbridge/bus-emitter.adapter.js';
-import { SnsNotifierAdapter } from '../adapters/sns/sns-notifier.adapter.js';
 import { AppConfigRuntimeTunablesAdapter } from '../adapters/appconfig/runtime-tunables.adapter.js';
 import { CloudWatchMetricEmitterAdapter } from '../adapters/cloudwatch/metric-emitter.adapter.js';
+import { OpsEventSinkAdapter } from '../adapters/eventbridge/ops-event-sink.adapter.js';
+import { CanonicalArchiveSinkAdapter } from '../adapters/s3/canonical-archive-sink.adapter.js';
+import { MetricProjectionSink } from '../adapters/cloudwatch/metric-projection-sink.adapter.js';
+import { CachingAgentRegistry } from './caching-agent-registry.js';
+import { createLogger } from './logger.js';
+import type { EnrichmentDependencies } from '../use-cases/enrich-invocation-batch.js';
+import type { TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
 import type { RuntimeTunablesPort } from '../ports/runtime-tunables.port.js';
 import type { GrantLedgerPort } from '../ports/grant-ledger.port.js';
 import type { AgentRegistryPort } from '../ports/agent-registry.port.js';
 import type { OperatingPolicyPort } from '../ports/operating-policy.port.js';
 import type { BusEmitterPort } from '../ports/bus-emitter.port.js';
-import type { SnsNotifierPort } from '../ports/sns-notifier.port.js';
 
 export interface Dependencies {
   grantLedger: GrantLedgerPort;
   operatingPolicy: OperatingPolicyPort;
   busEmitter: BusEmitterPort;
   agentRegistry: AgentRegistryPort;
+  /** Publishes the state metrics (best-effort). */
+  metricEmitter: MetricEmitterPort;
+  /** Value of the `Stage` metric dimension. */
+  stage: string;
 }
 
 let cached: Dependencies | undefined;
@@ -52,6 +67,8 @@ export function getDependencies(): Dependencies {
     operatingPolicy: new OperatingPolicyAdapter(iam, policyName),
     busEmitter: new BusEmitterAdapter(eventbridge, busArn),
     agentRegistry: new AgentRegistryAdapter(dynamo, registryTableName),
+    metricEmitter: getMetricEmitter(),
+    stage: requireEnv(EnvVar.STAGE),
   };
 
   return cached;
@@ -68,62 +85,47 @@ function requireEnv(name: string): string {
 /** Reset for testing — allows injecting mock dependencies */
 export function resetDependencies(): void {
   cached = undefined;
-  cachedBreaker = undefined;
   cachedDrift = undefined;
   cachedRuntimeTunablesReader = undefined;
   cachedMetricEmitter = undefined;
+  cachedEnrichment = undefined;
 }
-
-export interface BreakerDependencies extends Dependencies {
-  snsNotifier: SnsNotifierPort;
-}
-
-let cachedBreaker: BreakerDependencies | undefined;
 
 /**
- * Lazy-evaluated factory for the breaker handler. Extends base dependencies with SNS notifier.
+ * Dependencies of the breaker handler: the base set. The handler sends no notification itself;
+ * the Ops_Bus rule for `BreakerTripped` delivers it, so the breaker needs no notifier.
+ */
+export type BreakerDependencies = Dependencies;
+
+/**
+ * Lazy-evaluated factory for the breaker handler. Returns the base dependencies from
+ * `getDependencies()` and reads no notification variable.
  * Throws InternalError if required environment variables are missing.
  */
 export function getBreakerDependencies(): BreakerDependencies {
-  if (cachedBreaker) return cachedBreaker;
-
-  const base = getDependencies();
-  const topicArn = requireEnv(EnvVar.SNS_TOPIC_ARN);
-
-  const sns = new SNSClient({});
-
-  cachedBreaker = {
-    ...base,
-    snsNotifier: new SnsNotifierAdapter(sns, topicArn),
-  };
-
-  return cachedBreaker;
+  return getDependencies();
 }
 
 export interface DriftDependencies {
   busEmitter: BusEmitterPort;
-  snsNotifier: SnsNotifierPort;
 }
 
 let cachedDrift: DriftDependencies | undefined;
 
 /**
  * Lazy-evaluated factory for the drift detection handler.
- * Provides only the bus emitter and SNS notifier — drift detection
- * does not need DynamoDB or IAM access.
+ * Provides only the bus emitter: drift detection does not need DynamoDB or IAM access, and the
+ * Ops_Bus rule for `drift.detected` delivers its notification.
  */
 export function getDriftDependencies(): DriftDependencies {
   if (cachedDrift) return cachedDrift;
 
   const busArn = requireEnv(EnvVar.OPS_BUS_ARN);
-  const topicArn = requireEnv(EnvVar.SNS_TOPIC_ARN);
 
   const eventbridge = new EventBridgeClient({});
-  const sns = new SNSClient({});
 
   cachedDrift = {
     busEmitter: new BusEmitterAdapter(eventbridge, busArn),
-    snsNotifier: new SnsNotifierAdapter(sns, topicArn),
   };
 
   return cachedDrift;
@@ -167,4 +169,85 @@ export function getMetricEmitter(): MetricEmitterPort {
   cachedMetricEmitter = new CloudWatchMetricEmitterAdapter(new CloudWatchClient({}));
 
   return cachedMetricEmitter;
+}
+
+/** Profile cache lifetime for the enrichment path (design: 5 minutes). */
+const PROFILE_CACHE_TTL_MS = 300_000;
+
+let cachedEnrichment: EnrichmentDependencies | undefined;
+
+/**
+ * Lazy-evaluated factory for the enrichment handler. Requires only AGENT_REGISTRY_TABLE_NAME,
+ * OPS_BUS_ARN, STAGE, and TELEMETRY_CONFIG, plus ARCHIVE_BUCKET_NAME when the archive sink is
+ * enabled. Constructs only enabled sinks. Throws InternalError on a missing variable or an
+ * invalid Telemetry_Config (the issue paths are reported, never the config values).
+ */
+export function getEnrichmentDependencies(): EnrichmentDependencies {
+  if (cachedEnrichment) return cachedEnrichment;
+
+  const registryTableName = requireEnv(EnvVar.AGENT_REGISTRY_TABLE_NAME);
+  const busArn = requireEnv(EnvVar.OPS_BUS_ARN);
+  const stage = requireEnv(EnvVar.STAGE);
+  const rawConfig = requireEnv(EnvVar.TELEMETRY_CONFIG);
+
+  let json: unknown;
+  try {
+    json = JSON.parse(rawConfig);
+  } catch {
+    throw new InternalError(`${EnvVar.TELEMETRY_CONFIG} is not valid JSON`, {
+      variable: EnvVar.TELEMETRY_CONFIG,
+    });
+  }
+  const parsed = parseTelemetryConfig(json);
+  if (parsed.status === 'invalid') {
+    throw new InternalError(`${EnvVar.TELEMETRY_CONFIG} is invalid`, {
+      variable: EnvVar.TELEMETRY_CONFIG,
+      issues: parsed.issues,
+    });
+  }
+  const config = parsed.value;
+  const policy = resolveSinkPolicy(config);
+  const metricEmitter = getMetricEmitter();
+
+  const sinks: TelemetrySinkPort[] = [];
+  if (policy.opsEvents.enabled) {
+    sinks.push(
+      new OpsEventSinkAdapter(
+        new BusEmitterAdapter(new EventBridgeClient({}), busArn),
+        policy.opsEvents.required,
+      ),
+    );
+  }
+  if (policy.canonicalArchive.enabled) {
+    const bucket = requireEnv(EnvVar.ARCHIVE_BUCKET_NAME);
+    sinks.push(
+      new CanonicalArchiveSinkAdapter(new S3Client({}), bucket, policy.canonicalArchive.required),
+    );
+  }
+  if (policy.metrics.enabled) {
+    sinks.push(
+      new MetricProjectionSink({
+        config,
+        emitter: metricEmitter,
+        clock: () => new Date(),
+        required: policy.metrics.required,
+      }),
+    );
+  }
+
+  cachedEnrichment = {
+    agentRegistry: new CachingAgentRegistry(
+      new AgentRegistryAdapter(new DynamoDBClient({}), registryTableName),
+      { nowMs: () => Date.now() },
+      PROFILE_CACHE_TTL_MS,
+    ),
+    sinks,
+    config,
+    stage,
+    clock: { now: () => new Date() },
+    metricEmitter,
+    log: createLogger(),
+  };
+
+  return cachedEnrichment;
 }

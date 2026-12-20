@@ -87,6 +87,12 @@ const CHECKS: Record<string, Check> = {
   'AWS::Logs::ResourcePolicy.PolicyName': (v) => generatedPolicyName(v),
   'AWS::Events::EventBus.Name': (v, c) => v === c.naming.busName(),
   'AWS::Events::Archive.ArchiveName': (v, c) => v === `${c.naming.busName()}-archive`,
+  'AWS::Events::Rule.Name': (v, c) => {
+    const rules = c.naming.notificationRuleNames();
+    return v === rules.breaker || v === rules.drift;
+  },
+  'AWS::SQS::Queue.QueueName': (v, c) =>
+    v === c.naming.routingDlqName() || v === c.naming.enrichmentFailureQueueName(),
   'AWS::SNS::Topic.TopicName': (v, c) => v === c.naming.snsTopicName(),
   'AWS::DynamoDB::Table.TableName': (v, c) =>
     v === c.naming.tableName() || v === c.naming.agentRegistryTableName(),
@@ -98,6 +104,9 @@ const CHECKS: Record<string, Check> = {
   'AWS::ApiGateway::RestApi.Name': (v, c) => v === c.naming.apiGatewayName(),
   'AWS::ApiGateway::UsagePlan.UsagePlanName': (v, c) => v === `${c.naming.apiGatewayName()}-plan`,
   'AWS::AppConfig::Application.Name': (v, c) => v === c.naming.appConfigApplicationName(),
+  'AWS::CloudWatch::Dashboard.DashboardName': (v, c) => v === c.naming.fleetDashboardName(),
+  'AWS::Logs::SubscriptionFilter.FilterName': (v, c) =>
+    v === c.naming.enrichmentSubscriptionFilterName(),
   'AWS::Logs::LogGroup.LogGroupName': (v, c) => v === c.naming.bedrockLogGroupName(),
   'AWS::S3::Bucket.BucketName': (v, c) =>
     v === c.naming.bedrockOverflowBucketName(FAKE_ACCOUNT, FAKE_REGION),
