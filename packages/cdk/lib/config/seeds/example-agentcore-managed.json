@@ -8,7 +8,7 @@
     }
   ],
   "thresholds": {
-    "outputTokensPerHour": 500,
+    "outputTokensPerHour": 2000,
     "guardrailBlocksPer10Min": 3,
     "guardrailObservationsPerHour": 20
   },

@@ -940,10 +940,10 @@ What can happen per attempt:
 Three terms of the end-to-end budget are measured separately:
 
 1. **Bedrock log delivery delay** (spike: 4.0 to 10.7 s, 37.2 s for overflow, five samples). Re-measured from `ingestionTime − timestamp` using `filter-log-events` on at least 20 invocations.
-2. **Subscription delivery delay.** The handler publishes one `SubscriptionLagMs` datum per batch (handler start minus the earliest `logEvents[].timestamp`, dimension `Stage` only, Requirement 16.7). The hand-off step of Requirement 16.5 reads its p50, p95, and maximum from CloudWatch after at least 20 invocations and subtracts term 1 measured on the same records. CloudWatch Logs documentation says "usually less than three minutes", and no real delivery has been measured, so the design does not claim a value.
-3. **Handler duration.** `HandlerDurationMs` per batch. The 5 s p95 and 30 s maximum stay as targets. A cached registry lookup, a few `PutEvents` calls, and one `PutMetricData` call suggest a typical duration of tens to hundreds of milliseconds, but this is an expectation and not a measurement. The live-tier test records one handler-start-to-capture-queue delay without asserting p95 (Requirement 16.6). The cold-start case includes SDK client construction and one DynamoDB lookup.
+2. **Subscription delivery delay.** The handler publishes one `SubscriptionLagMs` datum per batch (handler start minus the earliest `logEvents[].timestamp`, dimension `Stage` only, Requirement 16.7). The hand-off step of Requirement 16.5 reads its p50, p95, and maximum from CloudWatch after at least 20 invocations and subtracts term 1 measured on the same records. CloudWatch Logs documentation says "usually less than three minutes". Measured at the Task 9.4 hand-off (2026-12-20, dev, 22 single-record batches): p50 213 ms, p95 1,031 ms, max 1,054 ms. The three values above 300 ms are Lambda cold starts; the warm samples are 104 to 288 ms.
+3. **Handler duration.** `HandlerDurationMs` per batch. The 5 s p95 and 30 s maximum stay as targets. A cached registry lookup, a few `PutEvents` calls, and one `PutMetricData` call suggested a typical duration of tens to hundreds of milliseconds. Measured at the Task 9.4 hand-off over the same 22 dev invocations: p50 94 ms, p95 682 ms, max 719 ms (the maximum is a cold start), so the targets hold. The live-tier test records one handler-start-to-capture-queue delay without asserting p95 (Requirement 16.6). The cold-start case includes SDK client construction and one DynamoDB lookup.
 
-The documented end-to-end figure is: typical about 10 s for Bedrock delivery, plus unmeasured subscription delay, plus the handler time; about 40 s for overflow records before subscription delay. The design presents it as an estimate.
+The documented end-to-end figure is: typical about 10 s for Bedrock delivery, plus a measured subscription delay (p50 213 ms, p95 1,031 ms, max 1,054 ms over 22 dev samples), plus the handler time (p50 94 ms, p95 682 ms, max 719 ms); about 40 s for overflow records before subscription delay. The Bedrock delivery and overflow terms remain estimates, and the subscription and handler figures come from 22 dev samples with no overflow record.
 
 ## S3 Lifecycle
 
@@ -1164,9 +1164,9 @@ PBT applies to the core and use-case logic. It does not apply to the CDK constru
 | Open fact | Design choice that depends on it | Degradation |
 | --- | --- | --- |
 | `GuardrailVersion` dimension for a DRAFT guardrail (register 10, O9) | Block alarm dimension `GuardrailVersion=DRAFT` | If wrong, the block alarm reads no data. The hand-off `list-metrics` and `get-metric-statistics` check detects it before the alarm counts as done, and the fallback switches the alarm to the `GuardrailBlockedCount` projection (Requirement 27.11) |
-| Real subscription delivery delay (register 11) | Lag is a documented estimate, measured by `SubscriptionLagMs` | No effect on correctness; end-to-end claim stays unmeasured |
+| Real subscription delivery delay (register 11) | Lag measured by `SubscriptionLagMs`: p50 213 ms, p95 1,031 ms, max 1,054 ms over 22 dev samples (Task 9.4, closed) | No effect on correctness; the end-to-end figure uses the measured values |
 | Output-body overflow pointer (register 12) | Reader tolerates absence; outcome `unknown` | Latency, stop reason, and guardrail outcome are null or unknown for such records; tokens remain |
-| Handler p95 and maximum (register 8) | Targets retained | Measured by `HandlerDurationMs` after deploy |
+| Handler p95 and maximum (register 8) | Targets retained | Measured by `HandlerDurationMs` at the Task 9.4 hand-off: p50 94 ms, p95 682 ms, max 719 ms over 22 dev samples (closed) |
 | Guardrail policies other than content (topic, word, sensitive information) | Outcome derivation reads `contentPolicy` filters and `stopReason` | A detect-only hit in another policy yields `passed`, not `observed`; blocks still show through `stopReason` |
 | `PutMetricData` timestamp window (documented 2 weeks past) | `metricMaxAgeMs` drop | Older replayed datums are dropped and reported |
 | Whether the `EventBridge` replay preserves `detail` unchanged | Replay path 1 | If not, consumers still deduplicate on the embedded `eventId` |
@@ -1189,4 +1189,4 @@ The seven design questions are closed. Rationale and requirement criteria are in
 
 1. **Registry-sourced `foundationModelId` and `profileLabel`.** The canonical record uses the registry profile record. If registry data lags a profile change, the record carries the older value for up to the cache TTL (5 minutes).
 
-Still-open facts: O9 and register items 8, 10, 11, and 12 (see Dependencies on Open Facts).
+Still-open facts: register item 12 only. O9 and items 8, 10, and 11 are closed (see Dependencies on Open Facts).

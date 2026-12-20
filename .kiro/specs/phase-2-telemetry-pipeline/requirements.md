@@ -704,10 +704,10 @@ Status after the Spike (2026-12-19). Evidence is in `spike/spike-report.md`.
 | 5 | EventBridge assigns its own event `id` (12.4) | **Closed, confirmed** by `PutEventsRequestEntry` members |
 | 6 | Subscription filters per log group (15.2) | **Closed.** Five per current docs, two per older SDK pages. The design uses one |
 | 7 | PutEvents entry limit (Glossary) | **Closed.** Current docs: 1 MB total per request, 10 entries. The spec keeps 256 KB per entry as a conservative cap |
-| 8 | Handler latency 5 s p95 and 30 s max is achievable (16.1) | **Open.** Handler-side value needs the deployed Lambda. Upstream delay measured: 4.0 to 10.7 s, 37.2 s for overflow, five samples |
+| 8 | Handler latency 5 s p95 and 30 s max is achievable (16.1) | **Closed, confirmed** at the Task 9.4 hand-off (2026-12-20). `HandlerDurationMs` over 22 dev invocations: p50 94 ms, p95 682 ms, max 719 ms (cold start). Bedrock delivery delay over the same records: p50 9.2 s, p95 12.8 s, max 12.9 s (no overflow record in the sample) |
 | 9 | Revoke removes every statement when duplicate rows exist | **Closed, answered from the repository:** no |
-| 10 | `GuardrailVersion` dimension value for a `DRAFT` guardrail in `AWS/Bedrock/Guardrails` (27.3) | **Open.** Verify by the Requirement 27 criterion 8 hand-off; fallback in criterion 11 |
-| 11 | Real CloudWatch Logs subscription delivery delay (16.4, 16.5) | **Open.** No filter exists on the dev group yet; envelope fixture is built from documentation |
+| 10 | `GuardrailVersion` dimension value for a `DRAFT` guardrail in `AWS/Bedrock/Guardrails` (27.3) | **Closed, confirmed** at the Task 4.11 hand-off (2026-12-20). `DRAFT` matched: the block series `GuardrailArn=…/evqw6zd7hs21`, `GuardrailVersion=DRAFT` exists with Sum 1.0, equal to the alarm dimension values. The criterion 11 fallback (Task 8.8) did not apply |
+| 11 | Real CloudWatch Logs subscription delivery delay (16.4, 16.5) | **Closed, measured** at the Task 9.4 hand-off (2026-12-20) with the real Subscription_Filter. Subscription delay (`SubscriptionLagMs` minus `ingestionTime − timestamp`) over 22 single-record batches: p50 213 ms, p95 1,031 ms, max 1,054 ms. The three values above 300 ms are Lambda cold starts; warm samples are 104 to 288 ms |
 | 12 | Whether an output-body overflow field exists and its name (13.7) | **Open.** Not observed. The reader tolerates its absence |
 | 13 | Dimension set and datapoints of `AWS/Bedrock` token metrics for `ModelId` | **Closed, confirmed** by `get-metric-statistics` in the Spike |
 
