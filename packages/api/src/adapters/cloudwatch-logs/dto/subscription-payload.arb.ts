@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import type { SubscriptionPayload } from './subscription-payload.dto.js';
+import type { SubscriptionPayload } from '../../../ports/subscription-payload.js';
 
 /** Generates valid DATA_MESSAGE subscription payloads (for round-trip tests). */
 export function arbSubscriptionPayload(): fc.Arbitrary<SubscriptionPayload> {

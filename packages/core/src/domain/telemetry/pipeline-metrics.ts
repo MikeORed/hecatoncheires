@@ -87,3 +87,19 @@ export function buildPipelineMetrics(
 
   return data;
 }
+
+/**
+ * The single `RecordsFailed` datum (`Sink=decode`, value 1) for a subscription event that could not
+ * be decoded. The use-case reads the clock and passes `now`, so the function reads none.
+ */
+export function buildDecodeFailureMetrics(stage: string, now: Date): MetricDatumInput[] {
+  return [
+    {
+      metricName: PIPELINE_METRICS.failed,
+      value: 1,
+      unit: 'Count',
+      timestamp: now,
+      dimensions: { [METRIC_DIMENSIONS.stage]: stage, [METRIC_DIMENSIONS.sink]: 'decode' },
+    },
+  ];
+}

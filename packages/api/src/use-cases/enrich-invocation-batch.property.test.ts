@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { parseTelemetryConfig } from '@hecaton/core';
 import type { EnrichedInvocation, MetricDatumInput, TelemetryConfig } from '@hecaton/core';
-import type { SubscriptionPayload } from '../adapters/cloudwatch-logs/dto/subscription-payload.dto.js';
+import type { SubscriptionPayload } from '../ports/subscription-payload.js';
 import type { AgentRegistryRecord } from '../ports/agent-registry.port.js';
 import type { SinkResult, TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
 import { enrichInvocationBatch } from './enrich-invocation-batch.js';

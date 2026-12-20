@@ -14,7 +14,13 @@ export interface MetricProjectionSinkOptions {
 /**
  * Projects each invocation to metric datums per the Telemetry_Config and emits them in one call.
  * Datums older than the CloudWatch window are dropped and reported as `timestamp-out-of-range`.
- * Not idempotent: a retried batch adds data points again.
+ * Not idempotent: a retried batch adds data points again, so a failure is reported with
+ * `retryable: false`.
+ *
+ * `required` defaults to false and should stay false. The schema accepts `metrics.required: true`
+ * (Requirement 34.1 gives every sink the flag), but then each emitter failure makes the use-case
+ * retry the whole batch, which republishes the data points that were already accepted and double
+ * counts them. Keep the metric sink best-effort.
  */
 export class MetricProjectionSink implements TelemetrySinkPort {
   readonly name = 'metrics' as const;
@@ -46,7 +52,7 @@ export class MetricProjectionSink implements TelemetrySinkPort {
       return {
         status: 'failed',
         reason: error instanceof Error ? error.message : 'metric emit failed',
-        retryable: true,
+        retryable: false,
       };
     }
 

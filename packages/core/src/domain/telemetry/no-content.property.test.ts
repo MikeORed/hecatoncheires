@@ -70,10 +70,16 @@ describe('Property 11: No content reaches the output', () => {
           ctx,
           now,
         );
-        // An overflowed body without inline metadata is skipped; nothing is emitted for it.
-        for (const skip of out.skipped) expect(skip.reason).toBe('overflow-missing-metadata');
-        expect(out.invocations.length + out.skipped.length).toBe(1);
-        if (out.invocations.length === 1) expect(out.metrics.length).toBeGreaterThan(0);
+        // Every generated record is built, including output-pointer records (no vacuous runs).
+        expect(out.skipped).toEqual([]);
+        expect(out.invocations).toHaveLength(1);
+        expect(out.metrics.length).toBeGreaterThan(0);
+        // The output S3 path sentinel is checked against the built invocation of a pointer record.
+        const outputPath = (record['output'] as Record<string, unknown>)['outputBodyS3Path'];
+        if (outputPath !== undefined) {
+          expect(sentinels).toContain(outputPath);
+          expect(out.invocations[0]?.bodyOverflowed).toBe(true);
+        }
         const ndjson = out.invocations.map((inv) => `${JSON.stringify(inv)}\n`).join('');
         const serialized = [
           JSON.stringify(out.invocations),

@@ -1,5 +1,12 @@
 import type { EnrichedInvocation } from '@hecaton/core';
 
+/**
+ * `partial` failure reason for an event that exceeds the PutEvents entry limit even with no tool
+ * names. Rebuilding gives the same event, so a retry cannot succeed: the use-case counts these in
+ * `RecordsFailed` and never retries on account of them, even for a required sink.
+ */
+export const SINK_REASON_ENTRY_TOO_LARGE = 'entry-too-large';
+
 export type SinkResult =
   | { status: 'ok'; accepted: number }
   | {

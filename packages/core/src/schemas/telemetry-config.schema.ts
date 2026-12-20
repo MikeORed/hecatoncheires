@@ -20,6 +20,8 @@ export const CANONICAL_NUMERIC_FIELDS = [
 /**
  * Allowlist of metric dimensions (Requirement 34.3): config name -> Enriched_Invocation path and
  * the PascalCase CloudWatch dimension name (Requirement 34.10). High-cardinality fields are absent.
+ * A null or empty field value is published as the dimension value `none`, so the dimension set of
+ * a projection stays constant (see `projectMetrics`).
  */
 export const PROJECTION_DIMENSIONS = {
   configName: { path: 'configName', cwName: 'ConfigName' },
@@ -57,6 +59,12 @@ export const WHEN_FIELDS = [
   'bodyOverflowed',
 ] as const;
 
+/** when fields that hold a boolean: they take a boolean equals and no in. */
+export const BOOLEAN_WHEN_FIELDS: ReadonlySet<string> = new Set([
+  'toolNamesTruncated',
+  'bodyOverflowed',
+]);
+
 const SinkEntrySchema = z.object({ enabled: z.boolean(), required: z.boolean().optional() });
 
 const WhenClauseSchema = z
@@ -65,7 +73,14 @@ const WhenClauseSchema = z
     equals: z.union([z.string(), z.boolean()]).optional(),
     in: z.array(z.string()).optional(),
   })
-  .refine((w) => (w.equals === undefined) !== (w.in === undefined), 'exactly one of equals or in');
+  .refine((w) => (w.equals === undefined) !== (w.in === undefined), 'exactly one of equals or in')
+  .refine(
+    (w) =>
+      BOOLEAN_WHEN_FIELDS.has(w.field)
+        ? w.in === undefined && typeof w.equals === 'boolean'
+        : typeof w.equals !== 'boolean',
+    'boolean fields take a boolean equals; other fields take a string equals or in',
+  );
 
 /** One metric projection. Disabled projections are validated but never emit. */
 export const MetricProjectionSchema = z.object({

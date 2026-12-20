@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { arbSubscriptionPayload } from './subscription-payload.arb.js';
-import type { SubscriptionPayload } from './subscription-payload.dto.js';
+import type { SubscriptionPayload } from '../../../ports/subscription-payload.js';
 import {
   decodeSubscriptionEvent,
   encodeSubscriptionPayload,

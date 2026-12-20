@@ -52,6 +52,18 @@ function allowedActionsOfFunctionRole(functionName: string): string[] {
 }
 
 describe('SharedInfraStack', () => {
+  describe('STAGE environment variable', () => {
+    // These Lambdas call getDependencies(), which requires STAGE for the state metrics' Stage dimension.
+    it.each(['breaker-trip', 'grant-shape', 'revoke-shape', 'query-fleet-state'])(
+      'sets STAGE on the %s Lambda',
+      (handler) => {
+        template.hasResourceProperties('AWS::Lambda::Function', {
+          FunctionName: naming.lambdaName(handler),
+          Environment: { Variables: { [EnvVar.STAGE]: 'test' } },
+        });
+      },
+    );
+  });
   describe('Resource counts', () => {
     it('creates exactly 1 EventBridge custom bus', () => {
       template.resourceCountIs('AWS::Events::EventBus', 1);

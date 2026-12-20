@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MetricDatumSchema } from '../../schemas/index.js';
-import { buildPipelineMetrics } from './pipeline-metrics.js';
+import { buildDecodeFailureMetrics, buildPipelineMetrics } from './pipeline-metrics.js';
 
 const EMPTY = { processed: 0, skipped: {}, failed: {} };
 
@@ -56,5 +56,22 @@ describe('buildPipelineMetrics', () => {
     for (const d of data) {
       expect(MetricDatumSchema.safeParse(d).success).toBe(true);
     }
+  });
+});
+
+describe('buildDecodeFailureMetrics', () => {
+  it('builds one valid RecordsFailed datum with Sink=decode', () => {
+    const now = new Date('2026-12-20T10:00:00Z');
+    const data = buildDecodeFailureMetrics('dev', now);
+    expect(data).toEqual([
+      {
+        metricName: 'RecordsFailed',
+        value: 1,
+        unit: 'Count',
+        timestamp: now,
+        dimensions: { Stage: 'dev', Sink: 'decode' },
+      },
+    ]);
+    expect(MetricDatumSchema.safeParse(data[0]).success).toBe(true);
   });
 });

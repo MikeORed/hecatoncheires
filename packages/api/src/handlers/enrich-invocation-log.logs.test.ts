@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { InternalError } from '@hecaton/core';
 import { handler } from './enrich-invocation-log.logs.js';
 import { encodeSubscriptionPayload } from '../adapters/cloudwatch-logs/dto/subscription-payload.mapper.js';
-import type { SubscriptionPayload } from '../adapters/cloudwatch-logs/dto/subscription-payload.dto.js';
+import type { SubscriptionPayload } from '../ports/subscription-payload.js';
 
 vi.mock('../shared/dependencies.js', () => ({ getEnrichmentDependencies: vi.fn() }));
 vi.mock('../use-cases/enrich-invocation-batch.js', () => ({ enrichInvocationBatch: vi.fn() }));

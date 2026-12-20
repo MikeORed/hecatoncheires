@@ -38,9 +38,10 @@ export function deriveInvocationId(requestId: string): string {
  *
  * Skips:
  * - `malformed`: `modelId` is not an application inference profile ARN.
- * - `overflow-missing-metadata`: the record overflowed and cannot be built, either because
- *   `modelId` is unextractable or because the output body is a pointer with no inline
- *   `outputBodyJson` (stop reason, latency, tools, and guardrail data are unavailable).
+ * - `overflow-missing-metadata`: the record overflowed and its `modelId` is not a profile ARN.
+ *   An output body that overflowed to S3 does not skip the record: it is built with null latency
+ *   and stop reason, outcome `unknown`, and no tool names, and its tokens are kept (13.2, 13.7).
+ * - `malformed` also covers a built candidate that the Enriched_Invocation schema rejects.
  * - `unknown-profile`: `resolution` is null.
  */
 export function deriveEnrichedInvocation(
@@ -62,9 +63,6 @@ export function deriveEnrichedInvocation(
   }
   if (resolution === null) {
     return { status: 'skipped', reason: 'unknown-profile', requestId };
-  }
-  if (record.output.outputBodyS3Path !== undefined && record.output.outputBodyJson === undefined) {
-    return { status: 'skipped', reason: 'overflow-missing-metadata', requestId };
   }
 
   const body = record.output.outputBodyJson;
@@ -106,11 +104,7 @@ export function deriveEnrichedInvocation(
   const parsed = EnrichedInvocationSchemaV1.safeParse(candidate);
   if (!parsed.success) {
     // e.g. an empty registry field or a non-ISO timestamp variant: the record cannot be built.
-    return {
-      status: 'skipped',
-      reason: bodyOverflowed ? 'overflow-missing-metadata' : 'malformed',
-      requestId,
-    };
+    return { status: 'skipped', reason: 'malformed', requestId };
   }
   return { status: 'enriched', invocation: parsed.data };
 }

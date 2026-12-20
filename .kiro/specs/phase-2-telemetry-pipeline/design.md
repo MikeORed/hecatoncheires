@@ -479,7 +479,9 @@ Derivation rules (Requirement 29.3):
 - `totalTokens = inputTokens + outputTokens`. The record's `usage.totalTokens` is not used, so the invariant of Requirement 29.9 holds by construction. For the fixtures the two values agree.
 - `bodyOverflowed = input.inputBodyS3Path !== undefined || output.outputBodyS3Path !== undefined`.
 - `toolNames`: from `output.outputBodyJson.output.message.content`, empty when absent. `toolUseCount` counts every `toolUse` block before truncation.
-- `overflow-missing-metadata`: an overflow record where the registry or required fields are missing is skipped with this reason. Because the five required reader fields are always present, this reason occurs only when `modelId` is not a profile ARN on an overflow record.
+- `overflow-missing-metadata`: an overflow record whose required metadata is missing is skipped with this reason. Because the five required reader fields are always present, this reason occurs only when `modelId` is not a profile ARN on an overflow record. An output body that overflowed to S3 (`output.outputBodyS3Path` with no `outputBodyJson`) is not a skip: the record is built with null `latencyMs` and `stopReason`, guardrail outcome `unknown`, no tool names, `bodyOverflowed` true, and its token counts (Requirements 13.2, 13.7).
+- A built candidate that the Enriched_Invocation schema rejects (for example an empty registry field) is skipped as `malformed`, never as `overflow-missing-metadata`.
+- A null `stopReason` or guardrail-outcome dimension value is published as the string `none`, so a projection keeps its declared dimension set and CloudWatch does not split the series. An empty string field also becomes `none`. The value can collide with a real value named `none`, which no `stopReason` or guardrail outcome has.
 
 `toEnrichedEvent` measures the serialized detail size with `TextEncoder`, drops names from the end of `toolNames` until the entry is at most `putEventsMaxEntryBytes`, and sets `toolNamesTruncated`.
 
@@ -626,7 +628,7 @@ Algorithm:
 2. Collect distinct `extractProfileEntityId(modelId)` values. Resolve each once per batch through the cache wrapper, concurrently. A registry failure marks every record of that profile as failed and is not cached (Requirement 11.8). A `null` result is memoized for this batch only and records skip as `unknown-profile`.
 3. Call `runTelemetryBatch` with a synchronous lookup built from step 2.
 4. Call every enabled sink exactly once with `invocations` (Requirement 30.10). Sinks run concurrently. The ops-event sink receives the same `invocations`, builds events through `toEnrichedEvent`, and calls `emitBatch`.
-5. For each sink result other than `ok`: if `sink.required`, add to `failedSinks` and `mustRetry`; otherwise log and count it in `RecordsFailed{Stage,Sink}` (Requirement 30.6, 30.7).
+5. For each sink result other than `ok`: count the failed records in `RecordsFailed{Stage,Sink}`. If `sink.required`, add the sink to `failedSinks` and set `mustRetry`; otherwise log it (Requirement 30.6, 30.7). The exception is a `partial` result whose every failed entry has the reason `entry-too-large` (an event above the `PutEvents` cap even with no tool names, which every retry rebuilds identically): it is counted and logged but never sets `mustRetry`. A registry lookup failure also sets `mustRetry` and adds `registry` to `failedSinks`. The use-case returns `EnrichmentOutcome`; the handler throws `InternalError` when `mustRetry` is true.
 6. Publish pipeline metrics once per batch through the `MetricEmitterPort` (best-effort): `RecordsProcessed`, `RecordsSkipped` per reason, `RecordsFailed` per sink, `HandlerDurationMs`, and one `SubscriptionLagMs` datum. The data are built by the pure core function `buildPipelineMetrics`.
 7. Log one summary entry with counts only (Requirement 14.3). No content is logged at any level (Requirement 12.10).
 
@@ -643,13 +645,13 @@ export class CachingAgentRegistry implements Pick<AgentRegistryPort, 'getByProfi
 
 **Sink adapters.**
 
-- `OpsEventSinkAdapter(bus: BusEmitterPort)`: maps each invocation through `toEnrichedEvent`, calls `emitBatch`, and converts per-entry failures to `partial`. A thrown error becomes `failed` with `retryable: true`.
-- `CanonicalArchiveSinkAdapter(s3: S3Client, bucket: string, clock)`: serializes the batch to NDJSON, gzips it, and issues one `PutObject` at `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}.ndjson.gz` with `ContentEncoding: gzip`. The date parts come from the earliest `occurredAt` in the batch, not the wall clock. `batchKey` is the first 32 hex characters of the SHA-256 of the sorted, newline-joined `invocationId` values, so redelivery overwrites the same object (Requirement 31.3).
-- `MetricProjectionSinkAdapter(emitter: MetricEmitterPort, cfg, clock)`: calls `projectMetrics` for each invocation, gathers the data, and calls `emitter.emit`. Datums dropped for age appear in the result as `partial` with reason `timestamp-out-of-range`.
+- `OpsEventSinkAdapter(bus: BusEmitterPort, required = true)`: maps each invocation through `toEnrichedEvent`, calls `emitBatch`, and converts per-entry failures to `partial`. An `EntryTooLarge` entry result becomes the reason `entry-too-large` (see step 5: counted, not retried). A thrown error becomes `failed` with `retryable: true`.
+- `CanonicalArchiveSinkAdapter(s3: S3Client, bucket: string, required = false)`: takes no clock. It serializes the batch to NDJSON, gzips it, and issues one `PutObject` at `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}.ndjson.gz` with `ContentEncoding: gzip`. The date parts come from the earliest `occurredAt` in the batch, not the wall clock. `batchKey` is the first 32 hex characters of the SHA-256 of the sorted, newline-joined `invocationId` values, so redelivery overwrites the same object (Requirement 31.3).
+- `MetricProjectionSink({ config, emitter: MetricEmitterPort, clock, required })`: calls `projectMetrics` for each invocation, gathers the data, and calls `emitter.emit`. Datums dropped for age appear in the result as `partial` with reason `timestamp-out-of-range`. An emitter error is `failed` with `retryable: false`, because a retried batch adds the data points again. `metrics.required: true` is accepted by the schema (Requirement 34.1 gives every sink the flag) but unsupported in practice: each emitter failure would retry the whole batch and double count the accepted data points. Leave it `false`.
 
 **Registry adapter fix.** `AgentRegistryAdapter.getByProfileArn` extracts the entity ID with `extractProfileEntityId` and delegates to `getByProfileEntityId`. The test that asserts the `profileArn-index` query is replaced (Requirement 11.10).
 
-**Dependency factory.** `getEnrichmentDependencies()` requires only `AGENT_REGISTRY_TABLE_NAME`, `OPS_BUS_ARN`, `STAGE`, and `TELEMETRY_CONFIG`, plus `ARCHIVE_BUCKET_NAME` when the archive sink is enabled. It parses the Telemetry_Config with `parseTelemetryConfig` and throws `InternalError` on failure (Requirement 34.8). `EnvVar` gains `STAGE`, `TELEMETRY_CONFIG`, and `ARCHIVE_BUCKET_NAME`. The factory caches its result per execution environment.
+**Dependency factory.** `getEnrichmentDependencies()` requires only `AGENT_REGISTRY_TABLE_NAME`, `OPS_BUS_ARN`, `STAGE`, and `TELEMETRY_CONFIG`, plus `ARCHIVE_BUCKET_NAME` when the archive sink is enabled. It parses the Telemetry_Config with `parseTelemetryConfig` and throws `InternalError` on failure (Requirement 34.8). `EnvVar` gains `STAGE`, `TELEMETRY_CONFIG`, and `ARCHIVE_BUCKET_NAME`. The factory caches its result per execution environment. `getDependencies()` (breaker, grant, revoke, query-fleet-state) also requires `STAGE` through `requireEnv` and fails fast when it is missing, because the state metrics use it as the `Stage` dimension and an empty value is invalid. `SharedInfraStack` sets `STAGE` on those four Lambdas, and its tests assert it.
 
 ### API: use-case changes
 
@@ -786,13 +788,14 @@ How each goal in Requirements 29 to 34 is met:
 node packages/api/scripts/replay-telemetry.mjs <input...>
   --registry <file>          JSON array of AgentRegistryRecord (offline profile lookup)
   --assume-config <name>     resolve every profile to this config (no registry file)
+  --assume-model <id>        foundation model for the assumed record; default us.anthropic.claude-sonnet-4
   --stage <name>             default "dev"
   --config <file>            Telemetry_Config JSON; default: packages/cdk/lib/config/telemetry-config.default.json
   --format canonical|events|metrics     default canonical
   --from-archive             treat inputs as canonical archive files (plain or .gz NDJSON)
 ```
 
-Input detection by content: an object with `decoded.logEvents` or `logEvents` is a subscription envelope; an object with `events[].message` is a `filter-log-events` export; an object with `requestId` and `modelId` is a raw record; a file whose lines are each such objects is NDJSON. The script imports `readFileSync`, `gunzipSync`, and the built `@hecaton/core` package entry; it calls `runTelemetryBatch` and prints. It has no AWS import. For the fixtures, `--assume-config test-managed` is enough.
+Input detection by content: an object with `decoded.logEvents` or `logEvents` is a subscription envelope; an object with `events[].message` is a `filter-log-events` export; an object with `requestId` and `modelId` is a raw record; a file whose lines are each such objects is NDJSON. The script imports `readFileSync`, `gunzipSync`, and the built `@hecaton/core` package entry; it calls `runTelemetryBatch` and prints. It has no AWS import. For the fixtures, `--assume-config test-managed` is enough: it synthesizes a registry record with agentId `agent-0001`, roleName `hecaton-<stage>-<name>-agent-role`, profile label `primary`, and the model `us.anthropic.claude-sonnet-4` (overridable with `--assume-model`), which reproduces the golden files.
 
 ## Alarm Correction Design
 
@@ -1044,7 +1047,7 @@ For any batch mixing valid, malformed, and unknown-profile records, `runTelemetr
 
 ### Property 16: Sink fan-out and failure policy
 
-For any set of enabled sinks and any combination of `ok`, `partial`, and `failed` results, the use-case calls every enabled sink exactly once, never calls a disabled sink, throws after all sinks have been called exactly when a required sink returned a non-`ok` result, and does not throw for a non-required sink failure.
+For any set of enabled sinks and any combination of `ok`, `partial`, and `failed` results, the use-case calls every enabled sink exactly once and never calls a disabled sink. After all sinks have been called, it reports `mustRetry` exactly when a required sink returned a non-`ok` result (except a `partial` result made only of `entry-too-large` entries) or a registry lookup failed, and the handler throws on `mustRetry`. A non-required sink failure never sets `mustRetry`.
 
 **Validates: Requirements 30.2, 30.4, 30.6, 30.7, 30.10, 14.4**
 
@@ -1094,10 +1097,11 @@ For any Telemetry_Config and any list of alarm metric requirements (metric name 
 | `modelId` is not a profile ARN | core | Skip `malformed` | 11.1 |
 | Profile not in registry | use-case | Skip `unknown-profile`, memoize for the batch only | 14.2 |
 | Registry call fails | use-case | Records of that profile counted failed, not cached, batch throws after sinks run for the other records | 11.8 |
-| Overflow record cannot be built | core | Skip `overflow-missing-metadata` | 13.2 |
+| Overflow record cannot be built | core | Skip `overflow-missing-metadata` (`modelId` not a profile ARN); schema rejection of a built record is `malformed` | 13.2 |
 | Output body absent (output overflow) | core | Build record with `latencyMs` null, `stopReason` null, outcome `unknown` | 13.7 |
 | `PutEvents` entry fails | ops-event sink | `partial`; required, so the handler throws after all sinks run; Lambda retry then Failure_Destination | 12.7, 14.8 |
 | Event entry exceeds the cap | core | Truncate `toolNames`, set `toolNamesTruncated` | 12.8 |
+| Event still exceeds the cap with no tool names | ops-event sink, use-case | `partial` with reason `entry-too-large`; counted in `RecordsFailed{Sink=ops-events}`, no retry | 12.8 |
 | Archive `PutObject` fails | archive sink | `failed`, non-required: log, count in `RecordsFailed{Sink}`, continue | 30.7 |
 | `PutMetricData` fails or datum out of age range | metric sink | `failed` or `partial`, non-required: log, count, continue | 19.5, 30.7 |
 | Telemetry_Config invalid at cold start | factory | Throw `InternalError`; records reach the Failure_Destination after retries | 34.8 |

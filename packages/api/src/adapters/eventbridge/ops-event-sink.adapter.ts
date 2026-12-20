@@ -1,11 +1,16 @@
 import { toEnrichedEvent } from '@hecaton/core';
 import type { EnrichedInvocation } from '@hecaton/core';
 import type { BusEmitterPort } from '../../ports/bus-emitter.port.js';
+import { SINK_REASON_ENTRY_TOO_LARGE } from '../../ports/telemetry-sink.port.js';
 import type { SinkResult, TelemetrySinkPort } from '../../ports/telemetry-sink.port.js';
+
+/** `BusEntryResult.errorCode` of an entry above the PutEvents limit (not sent). */
+const ENTRY_TOO_LARGE = 'EntryTooLarge';
 
 /**
  * Publishes each Enriched_Invocation to the Ops_Bus as an `InvocationEnriched` event.
- * Idempotent: the same invocations give identical entries (Requirement 30.3).
+ * Idempotent: the same invocations give identical entries (Requirement 30.3). An entry that is too
+ * large is reported as `partial` with reason `entry-too-large`, which the use-case does not retry.
  */
 export class OpsEventSinkAdapter implements TelemetrySinkPort {
   readonly name = 'ops-events' as const;
@@ -30,7 +35,10 @@ export class OpsEventSinkAdapter implements TelemetrySinkPort {
         } else if (result.status === 'failed') {
           failed.push({
             invocationId: inv.invocationId,
-            reason: `${result.errorCode}: ${result.errorMessage}`,
+            reason:
+              result.errorCode === ENTRY_TOO_LARGE
+                ? SINK_REASON_ENTRY_TOO_LARGE
+                : `${result.errorCode}: ${result.errorMessage}`,
           });
         }
       });

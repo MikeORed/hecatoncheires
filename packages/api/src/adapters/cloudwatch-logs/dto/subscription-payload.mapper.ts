@@ -1,5 +1,6 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { SubscriptionPayloadSchema, type SubscriptionPayload } from './subscription-payload.dto.js';
+import type { SubscriptionPayload } from '../../../ports/subscription-payload.js';
+import { SubscriptionPayloadSchema } from './subscription-payload.dto.js';
 
 export type DecodeResult =
   | { status: 'data'; payload: SubscriptionPayload }

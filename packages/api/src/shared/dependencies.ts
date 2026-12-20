@@ -22,6 +22,7 @@ import { OpsEventSinkAdapter } from '../adapters/eventbridge/ops-event-sink.adap
 import { CanonicalArchiveSinkAdapter } from '../adapters/s3/canonical-archive-sink.adapter.js';
 import { MetricProjectionSink } from '../adapters/cloudwatch/metric-projection-sink.adapter.js';
 import { CachingAgentRegistry } from './caching-agent-registry.js';
+import { createLogger } from './logger.js';
 import type { EnrichmentDependencies } from '../use-cases/enrich-invocation-batch.js';
 import type { TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
@@ -67,7 +68,7 @@ export function getDependencies(): Dependencies {
     busEmitter: new BusEmitterAdapter(eventbridge, busArn),
     agentRegistry: new AgentRegistryAdapter(dynamo, registryTableName),
     metricEmitter: getMetricEmitter(),
-    stage: process.env[EnvVar.STAGE] ?? '',
+    stage: requireEnv(EnvVar.STAGE),
   };
 
   return cached;
@@ -175,15 +176,6 @@ const PROFILE_CACHE_TTL_MS = 300_000;
 
 let cachedEnrichment: EnrichmentDependencies | undefined;
 
-function logLine(
-  write: (line: string) => void,
-  level: string,
-  msg: string,
-  fields?: Record<string, unknown>,
-): void {
-  write(JSON.stringify({ level, msg, ...fields }));
-}
-
 /**
  * Lazy-evaluated factory for the enrichment handler. Requires only AGENT_REGISTRY_TABLE_NAME,
  * OPS_BUS_ARN, STAGE, and TELEMETRY_CONFIG, plus ARCHIVE_BUCKET_NAME when the archive sink is
@@ -254,10 +246,7 @@ export function getEnrichmentDependencies(): EnrichmentDependencies {
     stage,
     clock: { now: () => new Date() },
     metricEmitter,
-    log: {
-      info: (msg, fields) => logLine(console.info, 'INFO', msg, fields),
-      error: (msg, fields) => logLine(console.error, 'ERROR', msg, fields),
-    },
+    log: createLogger(),
   };
 
   return cachedEnrichment;

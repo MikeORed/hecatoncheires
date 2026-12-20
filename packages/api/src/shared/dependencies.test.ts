@@ -84,6 +84,7 @@ describe('dependencies container', () => {
       process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
 
       const deps = getBreakerDependencies();
 
@@ -98,17 +99,30 @@ describe('dependencies container', () => {
       process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
 
       expect(() => getDependencies()).not.toThrow();
       expect(() => getBreakerDependencies()).not.toThrow();
       expect(() => getDriftDependencies()).not.toThrow();
     });
 
+    it('getDependencies fails fast when STAGE is missing', () => {
+      process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      delete process.env[EnvVar.STAGE];
+      try {
+        expect(() => getDependencies()).toThrow(EnvVar.STAGE);
+      } finally {
+        process.env[EnvVar.STAGE] = 'dev';
+      }
+    });
     it('build the breaker and drift dependencies without SNS_TOPIC_ARN and with no SNS notifier', () => {
       delete process.env[EnvVar.SNS_TOPIC_ARN];
       process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
 
       expect(Object.keys(getBreakerDependencies()).sort()).toEqual([
         'agentRegistry',
@@ -149,6 +163,7 @@ describe('dependencies container', () => {
     function setEnrichEnv(telemetryConfig = config({ opsEvents: true })): void {
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
       process.env[EnvVar.STAGE] = 'dev';
       process.env[EnvVar.TELEMETRY_CONFIG] = telemetryConfig;
       delete process.env[EnvVar.ARCHIVE_BUCKET_NAME];

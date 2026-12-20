@@ -107,4 +107,21 @@ describe('OpsEventSinkAdapter', () => {
     const result = await new OpsEventSinkAdapter(bus).publish([invocation(1)]);
     expect(result).toEqual({ status: 'failed', reason: 'Error: boom', retryable: true });
   });
+
+  it('reports an entry above the PutEvents limit as partial with reason entry-too-large', async () => {
+    const bus = new FakeBus((events) =>
+      events.map((_, i) =>
+        i === 1
+          ? { status: 'failed', errorCode: 'EntryTooLarge', errorMessage: 'too big (300000 bytes)' }
+          : { status: 'ok' },
+      ),
+    );
+    const batch = [invocation(1), invocation(2), invocation(3)];
+    const result = await new OpsEventSinkAdapter(bus).publish(batch);
+    expect(result).toEqual({
+      status: 'partial',
+      accepted: 2,
+      failed: [{ invocationId: batch[1]!.invocationId, reason: 'entry-too-large' }],
+    });
+  });
 });

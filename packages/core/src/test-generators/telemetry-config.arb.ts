@@ -5,6 +5,7 @@ import {
   CANONICAL_NUMERIC_FIELDS,
   PROJECTION_DIMENSIONS,
   WHEN_FIELDS,
+  BOOLEAN_WHEN_FIELDS,
 } from '../schemas/telemetry-config.schema.js';
 import type { TelemetryConfig } from '../schemas/telemetry-config.schema.js';
 
@@ -17,17 +18,21 @@ const arbSink = fc.record(
   { requiredKeys: ['enabled'] },
 );
 
+const STRING_WHEN_FIELDS = WHEN_FIELDS.filter((field) => !BOOLEAN_WHEN_FIELDS.has(field));
+const BOOLEAN_FIELDS = WHEN_FIELDS.filter((field) => BOOLEAN_WHEN_FIELDS.has(field));
+
+/** A `when` clause whose operand type matches its field: boolean fields test a boolean. */
 const arbWhen = fc.oneof(
   fc.record({
-    field: fc.constantFrom(...WHEN_FIELDS),
-    equals: fc.oneof(fc.string({ maxLength: 20 }), fc.boolean()),
+    field: fc.constantFrom(...STRING_WHEN_FIELDS),
+    equals: fc.string({ maxLength: 20 }),
   }),
   fc.record({
-    field: fc.constantFrom(...WHEN_FIELDS),
+    field: fc.constantFrom(...STRING_WHEN_FIELDS),
     in: fc.array(fc.string({ maxLength: 20 }), { maxLength: 4 }),
   }),
+  fc.record({ field: fc.constantFrom(...BOOLEAN_FIELDS), equals: fc.boolean() }),
 );
-
 /** Projection without a name; names are assigned by position so each (name, dimensions) is unique. */
 const arbProjectionBody = fc.record(
   {

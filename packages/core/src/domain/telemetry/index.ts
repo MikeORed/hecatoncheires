@@ -8,7 +8,7 @@ export type { GuardrailOutcomeResult } from './guardrail-outcome.js';
 export { toEnrichedEvent } from './enriched-event.js';
 export { projectMetrics, METRIC_DROP_REASON_TIMESTAMP_OUT_OF_RANGE } from './project-metrics.js';
 export type { MetricProjectionResult } from './project-metrics.js';
-export { buildPipelineMetrics } from './pipeline-metrics.js';
+export { buildPipelineMetrics, buildDecodeFailureMetrics } from './pipeline-metrics.js';
 export type { PipelineCounts } from './pipeline-metrics.js';
 export { findMissingAlarmProjections } from './alarm-projection-coupling.js';
 export { deriveEnrichedInvocation, deriveInvocationId } from './derive-enriched-invocation.js';

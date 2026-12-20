@@ -1,15 +1,16 @@
 import { buildPipelineMetrics, extractProfileEntityId, runTelemetryBatch } from '@hecaton/core';
 import type {
   EnrichedInvocation,
-  FailedSink,
   PipelineCounts,
   ProfileResolution,
   SkipReason,
   TelemetryConfig,
 } from '@hecaton/core';
-import type { SubscriptionPayload } from '../adapters/cloudwatch-logs/dto/subscription-payload.dto.js';
+import type { SubscriptionPayload } from '../ports/subscription-payload.js';
 import type { AgentRegistryRecord } from '../ports/agent-registry.port.js';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
+import type { Logger } from '../shared/logger.js';
+import { SINK_REASON_ENTRY_TOO_LARGE } from '../ports/telemetry-sink.port.js';
 import type { SinkResult, TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
 
 export interface EnrichmentDependencies {
@@ -21,10 +22,7 @@ export interface EnrichmentDependencies {
   stage: string;
   clock: { now(): Date };
   metricEmitter: MetricEmitterPort;
-  log: {
-    info(msg: string, fields?: Record<string, unknown>): void;
-    error(msg: string, fields?: Record<string, unknown>): void;
-  };
+  log: Logger;
 }
 
 export interface EnrichmentOutcome {
@@ -126,7 +124,7 @@ export async function enrichInvocationBatch(
     const id = peekProfileId(raw);
     return id !== undefined && resolved.get(id)?.status === 'failed';
   }).length;
-  add(counts.failed, 'registry' as FailedSink, registryFailed);
+  add(counts.failed, 'registry', registryFailed);
 
   // 3. Run the pure batch over records whose registry lookup did not fail.
   const records = parsed
@@ -160,12 +158,24 @@ export async function enrichInvocationBatch(
     if (result === undefined || result.status === 'ok') return;
     const failedCount =
       result.status === 'partial' ? result.failed.length : batch.invocations.length;
-    add(counts.failed, sink.name as FailedSink, failedCount);
-    if (sink.required) {
+    // An oversize entry is rebuilt identically on every retry: count it, never retry for it.
+    const oversize =
+      result.status === 'partial'
+        ? result.failed.filter((f) => f.reason === SINK_REASON_ENTRY_TOO_LARGE).length
+        : 0;
+    add(counts.failed, sink.name, failedCount);
+    const retryable = result.status === 'failed' || failedCount > oversize;
+    if (sink.required && retryable) {
       failedSinks.push(sink.name);
       mustRetry = true;
     } else {
-      deps.log.error('non-required-sink-failed', { sink: sink.name, failed: failedCount });
+      deps.log.error(
+        sink.required ? 'required-sink-entries-too-large' : 'non-required-sink-failed',
+        {
+          sink: sink.name,
+          failed: failedCount,
+        },
+      );
     }
   });
 

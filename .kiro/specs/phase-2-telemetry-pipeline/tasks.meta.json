@@ -1714,6 +1714,16 @@
         "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797784806359
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797785960866
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797787145282
       }
     ],
     "7.1 Implement `replay-telemetry.mjs`": [
@@ -1731,6 +1741,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581429
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797787149649
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797787295009
       }
     ],
     "7.2 Write the Replay_Runner test": [
@@ -1748,6 +1768,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581466
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797787301092
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797787579647
       }
     ],
     "7.3 Checkpoint: wave 6 verification": [
@@ -1765,6 +1795,16 @@
         "executionId": "46490532-8cfa-4c50-bb21-99be20638db8",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797782581506
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797787582579
+      },
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797788013107
       }
     ],
     "8.1 Add the default Telemetry_Config document": [
@@ -2089,6 +2129,13 @@
         "executionId": "e2cc1011-4977-4cb5-8dda-a166d38c4439",
         "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
         "timestamp": 1797784806429
+      }
+    ],
+    "7. Wave 6: Offline Replay_Runner": [
+      {
+        "executionId": "0750efcc-4892-4b13-ada9-41784678a037",
+        "chatSessionId": "sess_e4177951-c43d-496a-a138-359fe939541e",
+        "timestamp": 1797788013159
       }
     ]
   }

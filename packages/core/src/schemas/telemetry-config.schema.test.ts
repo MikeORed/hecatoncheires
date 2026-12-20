@@ -74,6 +74,15 @@ const DEFAULT_CONFIG = {
   ],
 };
 
+/** True when every segment resolves through nested zod object shapes. */
+function hasFullPath(shape: Record<string, unknown>, segments: string[]): boolean {
+  const [head, ...rest] = segments;
+  const field = shape[head ?? ''] as { shape?: Record<string, unknown> } | undefined;
+  if (field === undefined) return false;
+  if (rest.length === 0) return true;
+  return field.shape !== undefined && hasFullPath(field.shape, rest);
+}
+
 describe('telemetry config constants', () => {
   it('names only fields that exist in EnrichedInvocationSchemaV1.shape', () => {
     const shape = EnrichedInvocationSchemaV1.shape;
@@ -85,8 +94,7 @@ describe('telemetry config constants', () => {
       expect(shape).toHaveProperty(head ?? '');
     }
     for (const field of WHEN_FIELDS) {
-      const [head] = field.split('.');
-      expect(shape).toHaveProperty(head ?? '');
+      expect(hasFullPath(shape, field.split('.')), field).toBe(true);
     }
   });
 });
@@ -94,6 +102,20 @@ describe('telemetry config constants', () => {
 describe('parseTelemetryConfig', () => {
   it('accepts the default configuration from the design', () => {
     expect(parseTelemetryConfig(DEFAULT_CONFIG).status).toBe('ok');
+  });
+
+  it('rejects a string equals on a boolean when field and names the entry', () => {
+    const config = structuredClone(DEFAULT_CONFIG);
+    const projection = config.metricProjections[3] as Record<string, unknown> | undefined;
+    if (projection === undefined) throw new Error('fixture');
+    projection['when'] = { field: 'bodyOverflowed', equals: 'true' };
+    const result = parseTelemetryConfig(config);
+    expect(result.status).toBe('invalid');
+    if (result.status === 'invalid') {
+      expect(result.issues.map((i) => i.path)).toContain('metricProjections[3].when');
+    }
+    projection['when'] = { field: 'bodyOverflowed', equals: true };
+    expect(parseTelemetryConfig(config).status).toBe('ok');
   });
 
   it('names the dimension entry that is not in the allowlist', () => {

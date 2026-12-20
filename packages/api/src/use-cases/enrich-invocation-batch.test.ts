@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseTelemetryConfig } from '@hecaton/core';
 import type { EnrichedInvocation, MetricDatumInput, TelemetryConfig } from '@hecaton/core';
-import type { SubscriptionPayload } from '../adapters/cloudwatch-logs/dto/subscription-payload.dto.js';
+import type { SubscriptionPayload } from '../ports/subscription-payload.js';
 import type { AgentRegistryRecord } from '../ports/agent-registry.port.js';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
 import type { SinkResult, TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
@@ -197,5 +197,40 @@ describe('enrichInvocationBatch', () => {
     const summaries = logs.filter((l) => l.msg === 'enrichment-batch-complete');
     expect(summaries).toHaveLength(1);
     expect(JSON.stringify(logs)).not.toContain('prompt text');
+  });
+
+  it('counts an entry-too-large partial of a required sink in RecordsFailed without a retry', async () => {
+    const emitter = new FakeEmitter();
+    const sink = new FakeSink('ops-events', true, {
+      status: 'partial',
+      accepted: 1,
+      failed: [{ invocationId: 'bedrock:r2', reason: 'entry-too-large' }],
+    });
+    const { deps } = setup({ sinks: [sink], metricEmitter: emitter });
+    const out = await enrichInvocationBatch(payload([raw('r1', 'aaa'), raw('r2', 'aaa')]), deps);
+    expect(out.mustRetry).toBe(false);
+    expect(out.failed).toBe(1);
+    expect(out.failedSinks).toEqual([]);
+    expect(emitter.data).toContainEqual(
+      expect.objectContaining({
+        metricName: 'RecordsFailed',
+        value: 1,
+        dimensions: { Stage: 'dev', Sink: 'ops-events' },
+      }),
+    );
+  });
+  it('still retries when a required sink has another failure besides entry-too-large', async () => {
+    const sink = new FakeSink('ops-events', true, {
+      status: 'partial',
+      accepted: 0,
+      failed: [
+        { invocationId: 'bedrock:r1', reason: 'entry-too-large' },
+        { invocationId: 'bedrock:r2', reason: 'ThrottlingException: slow down' },
+      ],
+    });
+    const { deps } = setup({ sinks: [sink] });
+    const out = await enrichInvocationBatch(payload([raw('r1', 'aaa'), raw('r2', 'aaa')]), deps);
+    expect(out.mustRetry).toBe(true);
+    expect(out.failedSinks).toEqual(['ops-events']);
   });
 });

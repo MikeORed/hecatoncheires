@@ -115,14 +115,34 @@ describe('deriveEnrichedInvocation skips', () => {
     expect(result).toMatchObject({ status: 'skipped', reason: 'overflow-missing-metadata' });
   });
 
-  it('skips an output-pointer record without inline output body', () => {
+  it('skips a record the canonical schema rejects as malformed, even when overflowed', () => {
+    const record = fixture('overflow-pointer');
+    const badResolution = { ...resolution, configName: '' };
+    expect(deriveEnrichedInvocation(record, badResolution, ctx)).toMatchObject({
+      status: 'skipped',
+      reason: 'malformed',
+    });
+  });
+  it('enriches an output-pointer record without inline output body, keeping tokens', () => {
     const base = fixture('tool-use');
     const record = {
       ...base,
       output: { outputTokenCount: 3, outputBodyS3Path: 's3://bucket/out.json.gz' },
     };
     const result = deriveEnrichedInvocation(record, resolution, ctx);
-    expect(result).toMatchObject({ status: 'skipped', reason: 'overflow-missing-metadata' });
+    if (result.status !== 'enriched') throw new Error(`skipped: ${result.reason}`);
+    expect(result.invocation).toMatchObject({
+      inputTokens: base.input.inputTokenCount,
+      outputTokens: 3,
+      totalTokens: base.input.inputTokenCount + 3,
+      latencyMs: null,
+      stopReason: null,
+      bodyOverflowed: true,
+      toolNames: [],
+      toolUseCount: 0,
+      guardrail: { outcome: 'unknown', guardrailId: null, interventionFilterTypes: [] },
+    });
+    expect(JSON.stringify(result.invocation)).not.toContain('s3://bucket/out.json.gz');
   });
 
   it('flags bodyOverflowed for an output pointer that keeps its inline body', () => {

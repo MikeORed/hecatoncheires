@@ -397,83 +397,83 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
-- [ ] 7. Wave 6: Offline Replay_Runner
-  - [~] 7.1 Implement `replay-telemetry.mjs`
+- [x] 7. Wave 6: Offline Replay_Runner
+  - [x] 7.1 Implement `replay-telemetry.mjs`
     - Create `packages/api/scripts/replay-telemetry.mjs` with the options in the design (`--registry`, `--assume-config`, `--stage`, `--config`, `--format canonical|events|metrics`, `--from-archive`), input detection for the five input kinds, and output as JSON lines on stdout with counts on stderr
     - Call only `runTelemetryBatch`, `parseTelemetryConfig`, and `readEnrichedInvocation` from the built `@hecaton/core`; no AWS import; exit non-zero on unreadable input or an invalid config
     - _Requirements: 31.8, 33.1, 33.2, 33.3, 33.4, 33.5_
 
-  - [~] 7.2 Write the Replay_Runner test
+  - [x] 7.2 Write the Replay_Runner test
     - Create `packages/api/scripts/replay-telemetry.test.ts` that spawns the script over the five spike fixtures with `--assume-config test-managed` and compares the canonical output with the golden files, checks a gzip archive input, checks the non-zero exit paths, and asserts no content sentinel appears in the output
     - _Requirements: 33.7, 33.8_
 
-  - [~] 7.3 Checkpoint: wave 6 verification
+  - [x] 7.3 Checkpoint: wave 6 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
 - [ ] 8. Wave 7: CDK pipeline
-  - [~] 8.1 Add the default Telemetry_Config document
+  - [ ] 8.1 Add the default Telemetry_Config document
     - Create `packages/cdk/lib/config/telemetry-config.default.json` exactly as in the design: only `GuardrailObservedCount` enabled; `GuardrailBlockedCount` disabled with the per-profile dimension; `InputTokens`, `OutputTokens`, `Invocations`, `ModelLatencyMs`, and `ToolUseCount` disabled with `configName` and `stage`
     - Add `packages/cdk/test/config/telemetry-config.default.test.ts` asserting it parses, the enabled set, and that `profileEntityId` appears only on the two guardrail projections
     - _Requirements: 19.7, 34.6_
 
-  - [~] 8.2 Create the Enrichment_Lambda and its failure destination
+  - [ ] 8.2 Create the Enrichment_Lambda and its failure destination
     - Create `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts` with the `NodejsFunction` `hecaton-{stage}-enrich-invocation-log` (runtime constant, timeout from `TELEMETRY_LIMITS`), the failure SQS queue (retention constant, `RemovalPolicy.DESTROY`), `retryAttempts`, `maxEventAge`, and `onFailure`
     - Grant only `events:PutEvents` on the bus, `dynamodb:Query` and `GetItem` on the registry table, `sqs:SendMessage` on the failure queue, `cloudwatch:PutMetricData` with `cloudwatch:namespace = Hecatoncheires`, and `s3:PutObject` on `canonical-archive/*` only when the archive sink is enabled; no other managed policy than basic execution
     - Update `test/synth/iam-scope.test.ts` in the same change to permit `cloudwatch:PutMetricData` only in a statement conditioned on the namespace, still failing on other `PutMetricData` statements and the AppConfig read actions; add `names.test.ts` rules for the new names
     - Wire it into `SharedInfraStack` and add `Template.fromStack()` tests for the role statements, both archive cases, and the async configuration
     - _Requirements: 13.3, 13.4, 14.6, 14.7, 14.8, 14.9, 14.10, 15.5, 15.6, 15.7, 15.8, 15.9, 16.3, 19.3, 19.4, 25.7, 25.8, 25.9, 31.5_
 
-  - [~] 8.3 Add the subscription filter and invoke permission
+  - [ ] 8.3 Add the subscription filter and invoke permission
     - In the telemetry construct, add one Subscription_Filter `hecaton-{stage}-enrich-invocation-log` on the Invocation_Log_Group with an all-events pattern targeting the Lambda, and a permission for `logs.amazonaws.com` scoped to the log group ARN and the stack account; add the name rule to `names.test.ts`
     - Construct tests for one filter, the target, and the permission conditions
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 25.8_
 
-  - [~] 8.4 Wire the Telemetry_Config into synthesis
+  - [ ] 8.4 Wire the Telemetry_Config into synthesis
     - In `packages/cdk/bin/app.ts` and `SharedInfraStack`, read the `telemetryConfig` context value or fall back to the default file, validate it with `parseTelemetryConfig` and fail synthesis naming the entry, run `findMissingAlarmProjections` against the `ALARM_METRICS` entries in the Metric_Namespace when any agent stack exists, and pass the document as `TELEMETRY_CONFIG` with `STAGE`, `AGENT_REGISTRY_TABLE_NAME`, `OPS_BUS_ARN`, and `ARCHIVE_BUCKET_NAME` when enabled
     - Tests for an invalid config, a config with `GuardrailObservedCount` disabled (synthesis fails naming the observation alarm), and the environment variables
     - _Requirements: 34.7, 34.8, 34.9_
 
-  - [~] 8.5 Grant metric publication to the breaker, grant, and revoke Lambdas
+  - [ ] 8.5 Grant metric publication to the breaker, grant, and revoke Lambdas
     - In `shared-infra.stack.ts`, add `cloudwatch:PutMetricData` with the namespace condition and no other `cloudwatch` action to the breaker, grant, and revoke roles; extend the stack tests
     - _Requirements: 19.3, 19.4_
 
-  - [~] 8.6 Create the Fleet_Dashboard
+  - [ ] 8.6 Create the Fleet_Dashboard
     - Create `packages/cdk/lib/constructs/fleet-dashboard.construct.ts` (`hecaton-{stage}-fleet`) with the five widgets of the design: token burn (`SEARCH` on `AWS/Bedrock` by `ModelId`), breaker trips (`BreakerTripCount`, title says trips not state), guardrail interventions (`InvocationsIntervened` by guardrail ARN and `GuardrailObservedCount`), capability state (`ActiveGrantCount`), and pipeline health (processed, skipped, failed, `HandlerDurationMs`, `SubscriptionLagMs`, visible messages of the Failure_Destination and Routing_DLQ)
     - Use metric names from core constants, no agent stack import, and no per-config drill-down; titles state per profile, per guardrail, or per config and account-wide native series
     - Wire into `SharedInfraStack`, add the name rule to `names.test.ts`, and add construct tests for five widgets and their metric names
     - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.10, 25.8, 28.8_
 
-  - [~] 8.7 Add the S3 lifecycle rule
+  - [ ] 8.7 Add the S3 lifecycle rule
     - Add one whole-bucket lifecycle rule to the Overflow_Bucket in `shared-infra.stack.ts`: expire current objects after `overflowRetentionDays` and abort incomplete multipart uploads after `multipartAbortDays`; no Athena, Glue, or full-log delivery
     - Stack tests for both rules and no prefix filter
     - _Requirements: 20.1, 20.2, 20.3, 20.5, 20.6, 31.7_
 
-  - [~] 8.8 Apply the block alarm fallback if Task 4.11 reported a mismatch
+  - [ ] 8.8 Apply the block alarm fallback if Task 4.11 reported a mismatch
     - Run this task only when the Task 4.11 hand-off record states that the `DRAFT` dimension did not match; otherwise mark it complete with a note that the fallback was not needed
     - Set `enabled: true` on `GuardrailBlockedCount` in `telemetry-config.default.json` and change `ALARM_METRICS.block` to `Hecatoncheires`, `GuardrailBlockedCount`, `ConfigName`, `Stage`, `ProfileEntityId`; update the construct, default-config, and alarm-pin tests
     - _Requirements: 27.11, 34.9_
 
-  - [~] 8.9 Checkpoint: wave 7 verification
+  - [ ] 8.9 Checkpoint: wave 7 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
 - [ ] 9. Wave 8: Synth and live tests
-  - [~] 9.1 Write the synth tests for the pipeline
+  - [ ] 9.1 Write the synth tests for the pipeline
     - Create `test/synth/telemetry-pipeline.test.ts` asserting: the Subscription_Filter and its target in both `default` and `nologging`; the Lambda permission; the Enrichment_Lambda role statements with no wildcard except the namespace-conditioned `PutMetricData`; the Failure_Destination; the S3 lifecycle rules; five dashboard widgets with the expected metric names; no `putModelInvocationLoggingConfiguration` custom resource in `nologging`
     - _Requirements: 7.8, 14.6, 15.10, 18.9, 20.7, 23.4, 24.5_
 
-  - [~] 9.2 Implement the live-tier pipeline test
+  - [ ] 9.2 Implement the live-tier pipeline test
     - Add `@aws-sdk/client-lambda`, `@aws-sdk/client-sqs`, and `@aws-sdk/client-eventbridge` to the root devDependencies pinned to `3.1194.0`
     - Create `test/live/telemetry-pipeline.live.test.ts` that creates a temporary capture rule and SQS queue on the itest Ops_Bus, invokes the deployed Enrichment_Lambda directly with `encodeSubscriptionPayload` payloads built from the fixtures and the itest config, reads the Enriched_Event from the queue, records the handler-start-to-capture delay without asserting p95, and deletes the rule, targets, and queue in a `finally` step before teardown
     - Make no real model invocation and no Bedrock logging configuration call; keep the context built with `manageBedrockLogging=false`
     - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 16.6, 23.5, 23.6, 23.7, 23.8, 23.10, 24.2, 24.3, 24.4_
 
-  - [~] 9.3 Checkpoint: wave 8 verification
+  - [ ] 9.3 Checkpoint: wave 8 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass without calling AWS
 
-  - [~] 9.4 USER HAND-OFF: deploy the pipeline to dev and measure subscription delay
+  - [ ] 9.4 USER HAND-OFF: deploy the pipeline to dev and measure subscription delay
     - Do not run this automatically. Ask the user to run the steps and report the output
     - Deploy: `pnpm --filter @hecaton/cdk exec cdk deploy --all` (stage `dev`; no task changes the account-level Bedrock logging configuration)
     - Run at least 20 invocations with `packages/api/scripts/invoke-harness.mjs` (question-style prompts), then read `SubscriptionLagMs` and `HandlerDurationMs` with `get-metric-statistics` and the `ingestionTime` of the same records with `filter-log-events`; record p50, p95, and maximum of the subscription delay (lag minus Bedrock delivery delay) and of handler duration (register items 8 and 11)
@@ -484,23 +484,23 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Record whether a detect-only guardrail outcome occurred; if none did, record that the observation alarm datapoints remain unverified because no dev filter is in detect mode
     - _Requirements: 16.5, 16.7, 27.8, 27.12_
 
-  - [~] 9.5 USER HAND-OFF: run the live tier
+  - [ ] 9.5 USER HAND-OFF: run the live tier
     - Do not run this automatically. Ask the user to run `HECATON_LIVE=1 pnpm test:live` against the default profile and report the result, including the recorded handler delay
     - _Requirements: 23.5, 23.8, 16.6_
 
 - [ ] 10. Wave 9: Documentation sync and final verification
-  - [~] 10.1 Update the planning documents for the delivered pipeline
+  - [ ] 10.1 Update the planning documents for the delivered pipeline
     - `.initial-planning/diagrams.md` section 5: status callout of built and specified edges, the registry table in place of "SSM/Env", and the Bedrock large-payload delivery in place of the "Export" edge
     - `.initial-planning/Hecatoncheires.md`: Phase 2 checklist with delivered and deferred items, the OpenClaw keystone as an external hand-off, and the OpenClaw harness as a separate spec
     - `.initial-planning/architecture.md`: the Subscription_Filter, Enrichment_Lambda, Ops_Event_Envelope, logging ownership rule, both replay paths and their limits, the Enriched_Event idempotency and unknown-field rules, the 90-day archive retention, the default custom metric count and cost basis, the future key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` as a design note, and the updated "Known gap" and "Features with a port but no consumer" text
     - _Requirements: 7.1, 12.5, 20.4, 22.1, 22.2, 26.1, 26.2, 26.3, 26.5, 31.2, 31.7, 31.9, 32.3, 34.13_
 
-  - [~] 10.2 Record the decisions and deferred items
+  - [ ] 10.2 Record the decisions and deferred items
     - Append one section per resolved Open Decision (O1 to O13) and per closed design decision (D1 to D7) to `.initial-planning/decisions.md` without editing existing sections; state the final O9 outcome from the hand-off records
     - Add to the Deferred_Items_Record in `.initial-planning/architecture.md`, each with its reason: sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the multi-profile condition fix, Athena and Glue, S3 full-log delivery, SQS consumer queues, the signals bus, the breaker armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config with its trigger condition
     - _Requirements: 26.4, 26.6_
 
-  - [~] 10.3 Final verification
+  - [ ] 10.3 Final verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
     - Confirm `git grep -n -E "PutModelInvocationLoggingConfiguration|DeleteModelInvocationLoggingConfiguration" -- packages test` finds no new call site, `git grep -n client-sns -- packages` finds nothing, and no OpenClaw stack or seed was added

@@ -82,6 +82,6 @@ describe('MetricProjectionSink', () => {
   it('returns failed when the emitter throws', async () => {
     const emitter = new FakeEmitter(new Error('boom'));
     const result = await make(emitter).publish([sample('2026-12-19T00:00:00Z', 'a')]);
-    expect(result).toEqual({ status: 'failed', reason: 'boom', retryable: true });
+    expect(result).toEqual({ status: 'failed', reason: 'boom', retryable: false });
   });
 });

@@ -175,6 +175,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
@@ -237,6 +238,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
@@ -256,6 +258,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
@@ -284,6 +287,7 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
         [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
         [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+        [EnvVar.STAGE]: stage,
         [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
       },
     });
