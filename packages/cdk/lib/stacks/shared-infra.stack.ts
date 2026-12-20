@@ -16,8 +16,18 @@ import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
 import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 import type { SubscriberEntry } from '../config/subscriber-config.js';
+import { loadTelemetryConfig } from '../config/telemetry-config.js';
+import type { LoadedTelemetryConfig } from '../config/telemetry-config.js';
+import { FleetDashboard } from '../constructs/fleet-dashboard.construct.js';
 import { NotificationRouting } from '../constructs/notification-routing.construct.js';
-import { NamingGenerator, EnvVar } from '@hecaton/core';
+import { TelemetryPipeline } from '../constructs/telemetry-pipeline.construct.js';
+import {
+  NamingGenerator,
+  EnvVar,
+  METRIC_NAMESPACE,
+  TELEMETRY_LIMITS,
+  resolveSinkPolicy,
+} from '@hecaton/core';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -66,6 +76,12 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    * @default - no subscription
    */
   notificationSubscribers?: readonly SubscriberEntry[];
+  /**
+   * Validated Telemetry_Config. in/app.ts loads it from the 	elemetryConfig context value or
+   * the default file.
+   * @default - the default Telemetry_Config file
+   */
+  telemetryConfig?: LoadedTelemetryConfig;
 }
 
 /**
@@ -86,6 +102,7 @@ export class SharedInfraStack extends cdk.Stack {
   readonly grantLambdaRoleArn: string;
   readonly revokeLambdaRoleArn: string;
   readonly bedrockLogGroup: logs.ILogGroup;
+  readonly telemetryPipeline: TelemetryPipeline;
 
   constructor(scope: Construct, id: string, props: SharedInfraStackProps) {
     super(scope, id, props);
@@ -117,7 +134,7 @@ export class SharedInfraStack extends cdk.Stack {
     // --- Notification routing: Routing_DLQ and the notify-breaker and notify-drift Ops_Bus
     // rules, the only path from BreakerTripped and drift.detected events to the topic, and one
     // topic subscription per Subscriber_Config entry ---
-    new NotificationRouting(this, 'NotificationRouting', {
+    const notificationRouting = new NotificationRouting(this, 'NotificationRouting', {
       stage,
       opsBus: bus,
       notificationTopic: topic,
@@ -328,6 +345,18 @@ export class SharedInfraStack extends cdk.Stack {
     );
     bus.grantPutEventsTo(revokeLambda);
 
+    // Metric publication (Requirements 19.3, 19.4): PutMetricData only, restricted to the
+    // Hecatoncheires namespace. No other cloudwatch action is granted.
+    for (const fn of [breakerLambda, grantLambda, revokeLambda]) {
+      fn.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['cloudwatch:PutMetricData'],
+          resources: ['*'],
+          conditions: { StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE } },
+        }),
+      );
+    }
+
     // Fleet Lambda: Scan on grant ledger; Query, GetItem on registry (+ GSI)
     table.grant(fleetLambda, 'dynamodb:Scan');
     registryTable.grant(fleetLambda, 'dynamodb:Query', 'dynamodb:GetItem');
@@ -453,10 +482,40 @@ export class SharedInfraStack extends cdk.Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
+      // Whole-bucket rule (no prefix filter) so future prefixes are covered (Requirement 20.3).
+      lifecycleRules: [
+        {
+          id: 'ExpireOverflowObjects',
+          enabled: true,
+          expiration: cdk.Duration.days(TELEMETRY_LIMITS.overflowRetentionDays),
+          abortIncompleteMultipartUploadAfter: cdk.Duration.days(
+            TELEMETRY_LIMITS.multipartAbortDays,
+          ),
+        },
+      ],
     });
 
     const bedrockOverflowKeyPrefix = 'bedrock-invocation-logs';
 
+    // --- Telemetry pipeline: Enrichment_Lambda and its Failure_Destination. ---
+    const telemetryConfig = props.telemetryConfig ?? loadTelemetryConfig();
+    this.telemetryPipeline = new TelemetryPipeline(this, 'TelemetryPipeline', {
+      stage,
+      opsBus: bus,
+      registryTable,
+      invocationLogGroup: bedrockLogGroup,
+      telemetryConfigJson: telemetryConfig.json,
+      archiveBucket: resolveSinkPolicy(telemetryConfig.value).canonicalArchive.enabled
+        ? bedrockOverflowBucket
+        : undefined,
+    });
+
+    // --- Fleet dashboard: five widgets, no agent stack reference ---
+    new FleetDashboard(this, 'FleetDashboard', {
+      stage,
+      failureQueue: this.telemetryPipeline.failureQueue,
+      routingDlq: notificationRouting.outputs.routingDlq,
+    });
     // Grant the Bedrock service principal write access to the overflow bucket,
     // scoped to this account as the source to prevent the confused-deputy problem.
     bedrockOverflowBucket.addToResourcePolicy(

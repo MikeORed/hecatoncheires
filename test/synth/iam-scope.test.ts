@@ -5,12 +5,15 @@ import { loadAssembly, SYNTH_SCENARIOS, type SynthScenario } from '../support/sy
 const FORBIDDEN_ACTIONS = [
   'appconfig:StartConfigurationSession',
   'appconfig:GetLatestConfiguration',
-  'cloudwatch:PutMetricData',
 ].map((action) => action.toLowerCase());
+
+const PUT_METRIC_DATA = 'cloudwatch:putmetricdata';
+const METRIC_NAMESPACE = 'Hecatoncheires';
 
 interface Statement {
   Effect?: string;
   Action?: string | string[];
+  Condition?: { StringEquals?: Record<string, unknown> };
 }
 
 interface PolicyDocument {
@@ -26,14 +29,27 @@ function statementsOf(document: unknown): Statement[] {
 function allowedActions(statements: Statement[]): string[] {
   return statements
     .filter((s) => s.Effect === 'Allow')
-    .flatMap((s) => (Array.isArray(s.Action) ? s.Action : s.Action ? [s.Action] : []))
+    .flatMap((s) => actionsOf(s))
     .filter((a): a is string => typeof a === 'string');
+}
+function actionsOf(s: Statement): string[] {
+  return Array.isArray(s.Action) ? s.Action : s.Action ? [s.Action] : [];
+}
+/** PutMetricData is permitted only in a statement conditioned on the Hecatoncheires namespace. */
+function putMetricDataViolations(statements: Statement[]): string[] {
+  return statements
+    .filter((s) => s.Effect === 'Allow')
+    .filter((s) =>
+      actionsOf(s).some((a) => typeof a === 'string' && a.toLowerCase() === PUT_METRIC_DATA),
+    )
+    .filter((s) => s.Condition?.StringEquals?.['cloudwatch:namespace'] !== METRIC_NAMESPACE)
+    .map(() => 'cloudwatch:PutMetricData');
 }
 
 describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])(
   'IAM scope (%s scenario)',
   (name) => {
-    it('grants no AppConfig read or PutMetricData permission to any role policy', async () => {
+    it('grants no AppConfig read permission and PutMetricData only for the namespace', async () => {
       const assembly = await loadAssembly(
         SYNTH_SCENARIOS[name].stage,
         inject('synthOutdirs')[name],
@@ -57,6 +73,9 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])(
           }
           for (const document of documents) {
             inspectedPolicies += 1;
+            for (const action of putMetricDataViolations(statementsOf(document))) {
+              violations.push(`${stackName}/${logicalId}: unconditioned ${action}`);
+            }
             for (const action of allowedActions(statementsOf(document))) {
               if (FORBIDDEN_ACTIONS.includes(action.toLowerCase())) {
                 violations.push(`${stackName}/${logicalId}: ${action}`);

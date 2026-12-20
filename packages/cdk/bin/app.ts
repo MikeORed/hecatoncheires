@@ -3,10 +3,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { App } from 'aws-cdk-lib';
+import { NamingGenerator } from '@hecaton/core';
 import {
   SUBSCRIBER_CONFIG_CONTEXT_KEY,
   parseSubscriberConfig,
 } from '../lib/config/subscriber-config.js';
+import {
+  TELEMETRY_CONFIG_CONTEXT_KEY,
+  assertAlarmProjections,
+  loadTelemetryConfig,
+} from '../lib/config/telemetry-config.js';
 import { SharedInfraStack } from '../lib/stacks/shared-infra.stack.js';
 import {
   AgentCoreManagedStack,
@@ -64,35 +70,49 @@ const env = {
   region: process.env.CDK_DEFAULT_REGION,
 };
 
+// --- Agent seed configurations (read first: the Telemetry_Config check needs the agent alarms) ---
+const seedsDir = join(__dirname, '..', 'lib', 'config', 'seeds');
+const seedFiles = readdirSync(seedsDir).filter((f) => f.endsWith('.json'));
+const agentSeeds: Array<Record<string, unknown>> = [];
+for (const seedFile of seedFiles) {
+  const filePath = join(seedsDir, seedFile);
+  try {
+    agentSeeds.push(JSON.parse(readFileSync(filePath, 'utf-8')) as Record<string, unknown>);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`Failed to read or parse seed configuration at ${filePath}: ${message}`);
+  }
+}
+const managedSeeds = agentSeeds.filter((seed) => seed.agentType === 'agentcore-managed');
+
+// --- Telemetry_Config: the `telemetryConfig` context value or the default file. An invalid
+// document fails synthesis naming the offending entry. Every agent's observation alarm needs an
+// enabled projection of its metric. ---
+const telemetryConfig = loadTelemetryConfig(app.node.tryGetContext(TELEMETRY_CONFIG_CONTEXT_KEY));
+const alarmNaming = new NamingGenerator(stage);
+assertAlarmProjections(
+  telemetryConfig.value,
+  managedSeeds.flatMap((seed) => {
+    const bindings = (seed.modelBindings as Array<{ label: string }> | undefined) ?? [
+      { label: 'default' },
+    ];
+    return bindings.map(
+      (binding) =>
+        alarmNaming.perProfileAlarmNames(seed.configName as string, binding.label).observation,
+    );
+  }),
+);
 // --- Shared infrastructure — deployed once per stage ---
 const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
   stage,
   manageBedrockLogging,
   notificationSubscribers,
+  telemetryConfig,
   env,
 });
 
 // --- Per-agent stacks from seed configurations ---
-const seedsDir = join(__dirname, '..', 'lib', 'config', 'seeds');
-const seedFiles = readdirSync(seedsDir).filter((f) => f.endsWith('.json'));
-
-for (const seedFile of seedFiles) {
-  const filePath = join(seedsDir, seedFile);
-
-  let seedConfig: Record<string, unknown>;
-  try {
-    const raw = readFileSync(filePath, 'utf-8');
-    seedConfig = JSON.parse(raw) as Record<string, unknown>;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(`Failed to read or parse seed configuration at ${filePath}: ${message}`);
-  }
-
-  // Only process agentcore-managed seeds in this loop
-  if (seedConfig.agentType !== 'agentcore-managed') {
-    continue;
-  }
-
+for (const seedConfig of managedSeeds) {
   const configName = seedConfig.configName as string;
   const stackId = `Hecaton-${capitalize(stage)}-AgentConfig-${toStackSuffix(configName)}`;
 

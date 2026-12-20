@@ -411,50 +411,50 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
-- [ ] 8. Wave 7: CDK pipeline
-  - [ ] 8.1 Add the default Telemetry_Config document
+- [x] 8. Wave 7: CDK pipeline
+  - [x] 8.1 Add the default Telemetry_Config document
     - Create `packages/cdk/lib/config/telemetry-config.default.json` exactly as in the design: only `GuardrailObservedCount` enabled; `GuardrailBlockedCount` disabled with the per-profile dimension; `InputTokens`, `OutputTokens`, `Invocations`, `ModelLatencyMs`, and `ToolUseCount` disabled with `configName` and `stage`
     - Add `packages/cdk/test/config/telemetry-config.default.test.ts` asserting it parses, the enabled set, and that `profileEntityId` appears only on the two guardrail projections
     - _Requirements: 19.7, 34.6_
 
-  - [ ] 8.2 Create the Enrichment_Lambda and its failure destination
+  - [x] 8.2 Create the Enrichment_Lambda and its failure destination
     - Create `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts` with the `NodejsFunction` `hecaton-{stage}-enrich-invocation-log` (runtime constant, timeout from `TELEMETRY_LIMITS`), the failure SQS queue (retention constant, `RemovalPolicy.DESTROY`), `retryAttempts`, `maxEventAge`, and `onFailure`
     - Grant only `events:PutEvents` on the bus, `dynamodb:Query` and `GetItem` on the registry table, `sqs:SendMessage` on the failure queue, `cloudwatch:PutMetricData` with `cloudwatch:namespace = Hecatoncheires`, and `s3:PutObject` on `canonical-archive/*` only when the archive sink is enabled; no other managed policy than basic execution
     - Update `test/synth/iam-scope.test.ts` in the same change to permit `cloudwatch:PutMetricData` only in a statement conditioned on the namespace, still failing on other `PutMetricData` statements and the AppConfig read actions; add `names.test.ts` rules for the new names
     - Wire it into `SharedInfraStack` and add `Template.fromStack()` tests for the role statements, both archive cases, and the async configuration
     - _Requirements: 13.3, 13.4, 14.6, 14.7, 14.8, 14.9, 14.10, 15.5, 15.6, 15.7, 15.8, 15.9, 16.3, 19.3, 19.4, 25.7, 25.8, 25.9, 31.5_
 
-  - [ ] 8.3 Add the subscription filter and invoke permission
+  - [x] 8.3 Add the subscription filter and invoke permission
     - In the telemetry construct, add one Subscription_Filter `hecaton-{stage}-enrich-invocation-log` on the Invocation_Log_Group with an all-events pattern targeting the Lambda, and a permission for `logs.amazonaws.com` scoped to the log group ARN and the stack account; add the name rule to `names.test.ts`
     - Construct tests for one filter, the target, and the permission conditions
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 25.8_
 
-  - [ ] 8.4 Wire the Telemetry_Config into synthesis
+  - [x] 8.4 Wire the Telemetry_Config into synthesis
     - In `packages/cdk/bin/app.ts` and `SharedInfraStack`, read the `telemetryConfig` context value or fall back to the default file, validate it with `parseTelemetryConfig` and fail synthesis naming the entry, run `findMissingAlarmProjections` against the `ALARM_METRICS` entries in the Metric_Namespace when any agent stack exists, and pass the document as `TELEMETRY_CONFIG` with `STAGE`, `AGENT_REGISTRY_TABLE_NAME`, `OPS_BUS_ARN`, and `ARCHIVE_BUCKET_NAME` when enabled
     - Tests for an invalid config, a config with `GuardrailObservedCount` disabled (synthesis fails naming the observation alarm), and the environment variables
     - _Requirements: 34.7, 34.8, 34.9_
 
-  - [ ] 8.5 Grant metric publication to the breaker, grant, and revoke Lambdas
+  - [x] 8.5 Grant metric publication to the breaker, grant, and revoke Lambdas
     - In `shared-infra.stack.ts`, add `cloudwatch:PutMetricData` with the namespace condition and no other `cloudwatch` action to the breaker, grant, and revoke roles; extend the stack tests
     - _Requirements: 19.3, 19.4_
 
-  - [ ] 8.6 Create the Fleet_Dashboard
+  - [x] 8.6 Create the Fleet_Dashboard
     - Create `packages/cdk/lib/constructs/fleet-dashboard.construct.ts` (`hecaton-{stage}-fleet`) with the five widgets of the design: token burn (`SEARCH` on `AWS/Bedrock` by `ModelId`), breaker trips (`BreakerTripCount`, title says trips not state), guardrail interventions (`InvocationsIntervened` by guardrail ARN and `GuardrailObservedCount`), capability state (`ActiveGrantCount`), and pipeline health (processed, skipped, failed, `HandlerDurationMs`, `SubscriptionLagMs`, visible messages of the Failure_Destination and Routing_DLQ)
     - Use metric names from core constants, no agent stack import, and no per-config drill-down; titles state per profile, per guardrail, or per config and account-wide native series
     - Wire into `SharedInfraStack`, add the name rule to `names.test.ts`, and add construct tests for five widgets and their metric names
     - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.10, 25.8, 28.8_
 
-  - [ ] 8.7 Add the S3 lifecycle rule
+  - [x] 8.7 Add the S3 lifecycle rule
     - Add one whole-bucket lifecycle rule to the Overflow_Bucket in `shared-infra.stack.ts`: expire current objects after `overflowRetentionDays` and abort incomplete multipart uploads after `multipartAbortDays`; no Athena, Glue, or full-log delivery
     - Stack tests for both rules and no prefix filter
     - _Requirements: 20.1, 20.2, 20.3, 20.5, 20.6, 31.7_
 
-  - [ ] 8.8 Apply the block alarm fallback if Task 4.11 reported a mismatch
+  - [x] 8.8 Apply the block alarm fallback if Task 4.11 reported a mismatch
     - Run this task only when the Task 4.11 hand-off record states that the `DRAFT` dimension did not match; otherwise mark it complete with a note that the fallback was not needed
     - Set `enabled: true` on `GuardrailBlockedCount` in `telemetry-config.default.json` and change `ALARM_METRICS.block` to `Hecatoncheires`, `GuardrailBlockedCount`, `ConfigName`, `Stage`, `ProfileEntityId`; update the construct, default-config, and alarm-pin tests
     - _Requirements: 27.11, 34.9_
 
-  - [ ] 8.9 Checkpoint: wave 7 verification
+  - [x] 8.9 Checkpoint: wave 7 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 

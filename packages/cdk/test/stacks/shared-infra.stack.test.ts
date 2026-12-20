@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { App } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
-import { NamingGenerator, EnvVar } from '@hecaton/core';
+import { NamingGenerator, EnvVar, METRIC_NAMESPACE, TELEMETRY_LIMITS } from '@hecaton/core';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
 import { DEFAULT_GUARDRAIL_CONFIG } from '../../lib/stacks/shared-infra.stack.js';
@@ -905,6 +905,80 @@ describe('SharedInfraStack manageBedrockLogging', () => {
           Match.objectLike({ Principal: { Service: 'bedrock.amazonaws.com' } }),
         ]),
       },
+    });
+  });
+});
+
+describe('SharedInfraStack overflow bucket lifecycle (Requirements 20.1, 20.2, 20.3)', () => {
+  it('expires objects and aborts multipart uploads with no prefix filter', () => {
+    const bucket = Object.values(template.findResources('AWS::S3::Bucket'))[0];
+    const rules = bucket.Properties.LifecycleConfiguration.Rules as Record<string, unknown>[];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toMatchObject({
+      Status: 'Enabled',
+      ExpirationInDays: TELEMETRY_LIMITS.overflowRetentionDays,
+      AbortIncompleteMultipartUpload: { DaysAfterInitiation: TELEMETRY_LIMITS.multipartAbortDays },
+    });
+    expect(rules[0]).not.toHaveProperty('Prefix');
+    expect(rules[0]).not.toHaveProperty('Filter');
+    expect(rules[0]).not.toHaveProperty('TagFilters');
+  });
+});
+
+describe('SharedInfraStack enrichment Lambda', () => {
+  it('creates the Enrichment_Lambda with the failure queue and async configuration', () => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: naming.enrichmentLambdaName(),
+      Environment: { Variables: Match.objectLike({ [EnvVar.STAGE]: 'test' }) },
+    });
+    template.hasResourceProperties('AWS::SQS::Queue', {
+      QueueName: naming.enrichmentFailureQueueName(),
+    });
+    template.resourceCountIs('AWS::Lambda::EventInvokeConfig', 1);
+  });
+
+  it('grants PutMetricData only with the namespace condition and no S3 write with the default archive-off config', () => {
+    const actions = allowedActionsOfFunctionRole(naming.enrichmentLambdaName());
+    expect(actions).toContain('cloudwatch:PutMetricData');
+    expect(actions.filter((a) => a.startsWith('s3:'))).toEqual([]);
+    expect(actions).not.toContain('sns:Publish');
+  });
+});
+
+describe('SharedInfraStack metric publication (Requirements 19.3, 19.4)', () => {
+  const functionNames = [
+    'hecaton-test-breaker-trip',
+    'hecaton-test-grant-shape',
+    'hecaton-test-revoke-shape',
+  ];
+
+  it.each(functionNames)('%s holds only namespace-conditioned PutMetricData', (functionName) => {
+    const actions = allowedActionsOfFunctionRole(functionName);
+    expect(actions.filter((action) => action.startsWith('cloudwatch:'))).toEqual([
+      'cloudwatch:PutMetricData',
+    ]);
+  });
+
+  it.each(functionNames)('%s PutMetricData is conditioned on the namespace', (functionName) => {
+    const fn = Object.values(
+      template.findResources('AWS::Lambda::Function', {
+        Properties: { FunctionName: functionName },
+      }),
+    )[0];
+    const roleId: string = fn.Properties.Role['Fn::GetAtt'][0];
+    const statements = Object.values(
+      template.findResources('AWS::IAM::Policy', {
+        Properties: { Roles: Match.arrayWith([{ Ref: roleId }]) },
+      }),
+    ).flatMap((policy) =>
+      asList<StatementJson & { Condition?: unknown }>(policy.Properties.PolicyDocument.Statement),
+    );
+    const metric = statements.filter(
+      (statement) => statement.Action === 'cloudwatch:PutMetricData',
+    );
+    expect(metric).toHaveLength(1);
+    expect(metric[0].Condition).toEqual({
+      StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE },
     });
   });
 });
