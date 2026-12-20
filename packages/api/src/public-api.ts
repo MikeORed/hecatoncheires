@@ -1,7 +1,9 @@
 // Port interfaces
-export type { GrantLedgerPort } from './ports/grant-ledger.port.js';
+export type { GrantLedgerPort, PutGrantResult } from './ports/grant-ledger.port.js';
 export type { OperatingPolicyPort } from './ports/operating-policy.port.js';
-export type { BusEmitterPort, BusEvent } from './ports/bus-emitter.port.js';
+export type { BusEmitterPort, BusEntryResult } from './ports/bus-emitter.port.js';
+// The event type that BusEmitterPort accepts, re-exported from @hecaton/core
+export type { OpsEvent } from '@hecaton/core';
 export type { RuntimeTunablesPort } from './ports/runtime-tunables.port.js';
 export type { MetricEmitterPort } from './ports/metric-emitter.port.js';
 // Adapters

@@ -1,7 +1,7 @@
+import { DomainError, createBreakerTrippedEvent } from '@hecaton/core';
 import type { IamPolicyDocument } from '@hecaton/core';
 
 import type { BreakerDependencies } from '../shared/dependencies.js';
-import { toBreakerTrippedEvent } from '../adapters/eventbridge/dto/event.mapper.js';
 
 export interface TripBreakerInput {
   configName: string;
@@ -27,8 +27,13 @@ const DENY_ALL_POLICY: IamPolicyDocument = {
  * Trip-breaker use-case.
  *
  * Writes a deny-all policy to the agent role (emergency path — no ledger query),
- * then updates registry state, emits a breaker-tripped event, and publishes an
- * SNS notification (all best-effort).
+ * then updates registry state and emits a breaker-tripped event (both best-effort).
+ *
+ * The use-case sends no notification itself. Subscribers are notified by the Ops_Bus rule that
+ * routes `BreakerTripped` to the Notification_Topic, so the notification path depends on the
+ * event: when the event is not emitted, no notification is sent for that trip. The use-case then
+ * logs `breaker-event-emit-failed` with the config and alarm names and still returns
+ * `breaker-tripped`, because the deny-all policy, which is the safety action, is already written.
  */
 export async function tripBreaker(
   input: TripBreakerInput,
@@ -50,9 +55,13 @@ export async function tripBreaker(
     // Best-effort — failure is swallowed
   }
 
-  // 3. Emit breaker-tripped event (best-effort)
+  // 3. Emit breaker-tripped event (best-effort). The event is built inside the try, so a
+  //    ValidationError from the factory cannot fail a trip whose deny-all policy is already
+  //    written. No handler input reaches that error. Like an emit failure, it leaves the trip
+  //    without an event and so without a notification, so both log the same entry; the `error`
+  //    field tells them apart.
   try {
-    const event = toBreakerTrippedEvent({
+    const event = createBreakerTrippedEvent({
       configName: input.configName,
       roleName: input.roleName,
       alarmName: input.alarmName,
@@ -60,18 +69,13 @@ export async function tripBreaker(
       timestamp: trippedAt,
     });
     await deps.busEmitter.emit(event);
-  } catch {
-    // Best-effort — failure is swallowed
-  }
-
-  // 4. Publish SNS notification (best-effort)
-  try {
-    await deps.snsNotifier.publish(
-      `Breaker tripped: ${input.configName}`,
-      `Agent ${input.configName} breaker tripped by alarm ${input.alarmName}. Reason: ${input.reason}`,
-    );
-  } catch {
-    // Best-effort — failure is swallowed
+  } catch (err) {
+    // Names only: no alarm reason and no error message or details.
+    console.error('breaker-event-emit-failed', {
+      configName: input.configName,
+      alarmName: input.alarmName,
+      error: describeError(err),
+    });
   }
 
   return {
@@ -80,4 +84,19 @@ export async function tripBreaker(
     operation: 'breaker-tripped',
     trippedAt,
   };
+}
+
+/**
+ * The error's class name and, for a DomainError, its code. No message and no details: the
+ * emitter's error details carry the AWS error message. The shape matches the error fields of the
+ * `grant-rollback-failed` entry in `grant-shape.ts`.
+ */
+function describeError(err: unknown): { name: string; code?: string } {
+  if (err instanceof DomainError) {
+    return { name: err.name, code: err.code };
+  }
+  if (err instanceof Error) {
+    return { name: err.name };
+  }
+  return { name: typeof err };
 }

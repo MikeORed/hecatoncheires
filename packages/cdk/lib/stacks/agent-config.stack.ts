@@ -222,6 +222,8 @@ export abstract class AgentConfigStack extends cdk.Stack {
       agentRole: agentIdentity.outputs.role,
       agentType,
       guardrailId,
+      // Deploy-time token for the block alarm's GuardrailArn dimension.
+      guardrailArn: guardrail.attrGuardrailArn,
       breakerLambda: sharedInfra.breakerLambda,
       agentRegistryTable: sharedInfra.agentRegistryTable,
       stage,

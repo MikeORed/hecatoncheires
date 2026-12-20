@@ -8,9 +8,12 @@
  * the IAM console.
  *
  * This is a validation/operator tool, not part of the deployed system. It runs
- * the same code the deployed grant-shape Lambda runs (validateGrant →
- * assemblePolicy → validatePolicySize → operatingPolicy.writePolicy → emit),
- * just invoked locally with real SDK adapters.
+ * the same code the deployed grant-shape Lambda runs (validateGrant → read the
+ * ledger → assemblePolicy → validatePolicySize → putGrantIfAbsent →
+ * operatingPolicy.writePolicy → emit), just invoked locally with real SDK
+ * adapters. Like the HTTP mapper, it derives the grantId from the
+ * Grant_Identity, so a run for a shape that is already granted writes nothing
+ * and reports the stored grant.
  *
  * Authored against commit: 4b915781edb0b785575de39f89ec2228e2d53233
  *
@@ -37,7 +40,8 @@
 // packages (@hecaton/core, the AWS SDK clients) via the package's own
 // node_modules. It imports the BUILT api output (run `pnpm --filter @hecaton/api
 // build` first) and runs under plain `node` — no TS loader needed.
-import { generateId, EnvVar } from '@hecaton/core';
+import { grantIdentityKey, EnvVar } from '@hecaton/core';
+import { deriveGrantId } from '../dist/adapters/http/dto/mappers/grant-id.js';
 import { grantShape } from '../dist/use-cases/grant-shape.js';
 import { getDependencies, resetDependencies } from '../dist/shared/dependencies.js';
 
@@ -106,11 +110,12 @@ async function main() {
     process.exit(1);
   }
 
+  // The grantId comes from the Grant_Identity, as in the HTTP mapper, so every
+  // run for this shape and these parameters targets the same ledger row.
+  const identity = { configName: agent.configName, shapeName, parameters: {} };
   const grant = {
-    grantId: generateId(),
-    configName: agent.configName,
-    shapeName,
-    parameters: {},
+    grantId: deriveGrantId(grantIdentityKey(identity)),
+    ...identity,
     grantedAt: new Date().toISOString(),
     grantedBy,
   };
@@ -120,7 +125,20 @@ async function main() {
 
   const result = await grantShape(grant, agent.roleName, deps);
 
-  console.log('\nGrant applied. The operating policy has been reassembled and written to IAM.');
+  // grantShape returns the record it was given when it wrote the row, and the
+  // stored row, with nothing written, when the identity was already granted.
+  // This run set grantedAt itself, so a different grantId (a legacy row) or a
+  // different grantedAt means the row already existed.
+  const created = result.grantId === grant.grantId && result.grantedAt === grant.grantedAt;
+  if (created) {
+    console.log('\nGrant applied. The operating policy has been reassembled and written to IAM.');
+  } else {
+    console.log(
+      `\nGrant already exists (grantId ${result.grantId}, granted ${result.grantedAt} ` +
+        `by ${result.grantedBy}). Nothing was written: the ledger, the operating ` +
+        'policy, and the ops bus are unchanged.',
+    );
+  }
   console.log('Verify in the console (or CLI):');
   console.log(
     `  aws iam get-role-policy --role-name ${agent.roleName} ` +

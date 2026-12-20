@@ -1,7 +1,7 @@
+import { createCapabilityChangedEvent } from '@hecaton/core';
 import type { IamPolicyDocument } from '@hecaton/core';
 
 import type { Dependencies } from '../shared/dependencies.js';
-import { toCapabilityChangedEvent } from '../adapters/eventbridge/dto/event.mapper.js';
 
 export interface OnboardAgentInput {
   configName: string;
@@ -21,7 +21,9 @@ const DENY_ALL_POLICY: IamPolicyDocument = {
  * Onboard-agent use-case.
  *
  * Writes the initial deny-all operating policy and emits a capability-changed event.
- * Event emission is CRITICAL — throws on failure (NOT best-effort).
+ * Event emission is CRITICAL — throws on failure (NOT best-effort). Building the event is on the
+ * same path: a ValidationError from the factory propagates, as an emit failure does, after the
+ * deny-all policy is written.
  */
 export async function onboardAgent(
   input: OnboardAgentInput,
@@ -35,7 +37,7 @@ export async function onboardAgent(
   );
 
   // 2. Emit capability-changed event (CRITICAL — throws on failure)
-  const event = toCapabilityChangedEvent({
+  const event = createCapabilityChangedEvent({
     configName: input.configName,
     action: 'onboarded',
     timestamp: new Date().toISOString(),

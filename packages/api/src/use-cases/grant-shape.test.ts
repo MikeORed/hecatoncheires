@@ -16,6 +16,7 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
   return {
     grantLedger: {
       putGrant: vi.fn().mockResolvedValue(undefined),
+      putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
@@ -27,6 +28,7 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
     },
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
+      emitBatch: vi.fn().mockResolvedValue([]),
     },
     agentRegistry: {
       getByAgentId: vi.fn().mockResolvedValue(null),
@@ -74,12 +76,12 @@ const arbInvalidShapeGrant: fc.Arbitrary<GrantRecord> = fc
 
 describe('Feature: phase-1-api-package-setup', () => {
   describe('Property 6: Invalid grant rejection without ledger write', () => {
-    it('for any GrantRecord failing validateGrant, use-case returns error and putGrant is never called', async () => {
+    it('for any GrantRecord failing validateGrant, use-case returns error and putGrantIfAbsent is never called', async () => {
       await fc.assert(
         fc.asyncProperty(arbInvalidShapeGrant, async (grant) => {
           const deps = createMockDeps();
           await expect(grantShape(grant, 'test-role', deps)).rejects.toThrow(ShapeNotFoundError);
-          expect(deps.grantLedger.putGrant).not.toHaveBeenCalled();
+          expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
         }),
         { numRuns: 50 },
       );
@@ -98,7 +100,7 @@ describe('Feature: phase-1-api-package-setup', () => {
       await expect(grantShape(grant, 'test-role', deps)).rejects.toThrow(
         InvalidShapeParametersError,
       );
-      expect(deps.grantLedger.putGrant).not.toHaveBeenCalled();
+      expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
     });
 
     it('rejects grant with expiresAt <= grantedAt without ledger write', async () => {
@@ -113,7 +115,7 @@ describe('Feature: phase-1-api-package-setup', () => {
       };
       const deps = createMockDeps();
       await expect(grantShape(grant, 'test-role', deps)).rejects.toThrow(ValidationError);
-      expect(deps.grantLedger.putGrant).not.toHaveBeenCalled();
+      expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
     });
   });
 
@@ -128,19 +130,35 @@ describe('Feature: phase-1-api-package-setup', () => {
         grantedBy: 'admin@company.com',
       };
       const deps = createMockDeps({
-        grantLedger: {
-          putGrant: vi.fn().mockResolvedValue(undefined),
-          deleteGrant: vi.fn().mockResolvedValue(undefined),
-          queryGrantsByConfig: vi.fn().mockResolvedValue([grant]),
-          scanAllConfigs: vi.fn().mockResolvedValue([]),
-        },
         busEmitter: {
           emit: vi.fn().mockRejectedValue(new Error('EventBridge failure')),
+          emitBatch: vi.fn().mockResolvedValue([]),
         },
       });
 
       const result = await grantShape(grant, 'test-role', deps);
       expect(result).toEqual(grant);
+      expect(deps.busEmitter.emit).toHaveBeenCalled();
+    });
+
+    it('if the GrantChanged event fails validation, grant-shape still completes', async () => {
+      // No grantId: validateGrant accepts the grant, but the GrantChanged detail requires one, so
+      // createGrantChangedEvent throws ValidationError after the policy write.
+      const grant: GrantRecord = {
+        configName: 'test-agent',
+        shapeName: 'core-invocation',
+        parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
+        grantedAt: '2026-07-20T12:00:00.000Z',
+        grantedBy: 'admin@company.com',
+      };
+      const deps = createMockDeps();
+
+      const result = await grantShape(grant, 'test-role', deps);
+
+      expect(result).toEqual(grant);
+      expect(deps.operatingPolicy.writePolicy).toHaveBeenCalledOnce();
+      expect(deps.grantLedger.deleteGrant).not.toHaveBeenCalled();
+      expect(deps.busEmitter.emit).not.toHaveBeenCalled();
     });
   });
 
@@ -154,25 +172,53 @@ describe('Feature: phase-1-api-package-setup', () => {
         grantedAt: '2026-07-20T12:00:00.000Z',
         grantedBy: 'admin@company.com',
       };
-      const deps = createMockDeps({
-        grantLedger: {
-          putGrant: vi.fn().mockResolvedValue(undefined),
-          deleteGrant: vi.fn().mockResolvedValue(undefined),
-          queryGrantsByConfig: vi.fn().mockResolvedValue([grant]),
-          scanAllConfigs: vi.fn().mockResolvedValue([]),
-        },
-      });
+      const deps = createMockDeps();
 
       const result = await grantShape(grant, 'test-role', deps);
       expect(result).toEqual(grant);
-      expect(deps.grantLedger.putGrant).toHaveBeenCalledWith(grant);
+      expect(deps.grantLedger.putGrantIfAbsent).toHaveBeenCalledWith(grant);
       expect(deps.operatingPolicy.writePolicy).toHaveBeenCalled();
       expect(deps.busEmitter.emit).toHaveBeenCalled();
     });
+
+    it('emits GrantChanged with the pre-migration source, detail type, and detail fields', async () => {
+      const grant: GrantRecord = {
+        grantId: '01912345-6789-7abc-8def-0123456789ab',
+        configName: 'test-agent',
+        shapeName: 'core-invocation',
+        parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
+        grantedAt: '2026-07-20T12:00:00.000Z',
+        grantedBy: 'admin@company.com',
+      };
+      const deps = createMockDeps();
+
+      await grantShape(grant, 'test-role', deps);
+
+      expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+      const [event, correlationId] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
+      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      expect(event.source).toBe('hecatoncheires.api');
+      expect(event.detailType).toBe('GrantChanged');
+      // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
+      // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
+      const preMigrationFields = ['configName', 'grantId', 'shapeName', 'action', 'timestamp'];
+      expect(Object.keys(event.detail).sort()).toEqual(
+        [...preMigrationFields, 'envelopeVersion'].sort(),
+      );
+      expect(event.detail).toEqual({
+        envelopeVersion: 1,
+        configName: 'test-agent',
+        grantId: '01912345-6789-7abc-8def-0123456789ab',
+        shapeName: 'core-invocation',
+        action: 'granted',
+        timestamp: '2026-07-20T12:00:00.000Z',
+      });
+      expect(correlationId).toBeUndefined();
+    });
   });
 
-  describe('Policy size rollback (Requirement 2.7)', () => {
-    it('deletes the newly written grant and throws PolicySizeExceededError when assembled policy exceeds 10,240 bytes', async () => {
+  describe('Policy size limit (Requirement 2.7)', () => {
+    it('throws PolicySizeExceededError and writes nothing when assembled policy exceeds 10,240 bytes', async () => {
       // Create a grant with long ARN values that, when accumulated, exceed 10KB
       const longArn = 'arn:aws:s3:::' + 'a'.repeat(200);
       const longPrefix = 'x'.repeat(200) + '/';
@@ -201,13 +247,12 @@ describe('Feature: phase-1-api-package-setup', () => {
         grantedBy: 'admin@company.com',
       }));
 
-      const allGrants = [...existingGrants, newGrant];
-
       const deps = createMockDeps({
         grantLedger: {
           putGrant: vi.fn().mockResolvedValue(undefined),
+          putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
           deleteGrant: vi.fn().mockResolvedValue(undefined),
-          queryGrantsByConfig: vi.fn().mockResolvedValue(allGrants),
+          queryGrantsByConfig: vi.fn().mockResolvedValue(existingGrants),
           scanAllConfigs: vi.fn().mockResolvedValue([]),
         },
       });
@@ -216,13 +261,9 @@ describe('Feature: phase-1-api-package-setup', () => {
         PolicySizeExceededError,
       );
 
-      // Grant was initially written to ledger
-      expect(deps.grantLedger.putGrant).toHaveBeenCalledWith(newGrant);
-      // Grant was rolled back (deleted) after policy size exceeded
-      expect(deps.grantLedger.deleteGrant).toHaveBeenCalledWith(
-        newGrant.configName,
-        newGrant.grantId,
-      );
+      // The size check runs before the ledger write, so there is nothing to roll back
+      expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
+      expect(deps.grantLedger.deleteGrant).not.toHaveBeenCalled();
       // Policy was never written to IAM
       expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
       // Event was never emitted
@@ -238,17 +279,11 @@ describe('Feature: phase-1-api-package-setup', () => {
         grantedAt: '2026-07-20T12:00:00.000Z',
         grantedBy: 'admin@company.com',
       };
-      const deps = createMockDeps({
-        grantLedger: {
-          putGrant: vi.fn().mockResolvedValue(undefined),
-          deleteGrant: vi.fn().mockResolvedValue(undefined),
-          queryGrantsByConfig: vi.fn().mockResolvedValue([grant]),
-          scanAllConfigs: vi.fn().mockResolvedValue([]),
-        },
-      });
+      const deps = createMockDeps();
 
       const result = await grantShape(grant, 'test-role', deps);
       expect(result).toEqual(grant);
+      expect(deps.operatingPolicy.writePolicy).toHaveBeenCalled();
       expect(deps.grantLedger.deleteGrant).not.toHaveBeenCalled();
     });
   });
@@ -278,18 +313,21 @@ describe('Feature: phase-1-api-package-setup', () => {
       const deps = createMockDeps({
         grantLedger: {
           putGrant: vi.fn().mockResolvedValue(undefined),
+          putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
           deleteGrant: vi.fn().mockResolvedValue(undefined),
-          queryGrantsByConfig: vi.fn().mockResolvedValue([corruptGrant, validGrant]),
+          queryGrantsByConfig: vi.fn().mockResolvedValue([corruptGrant]),
           scanAllConfigs: vi.fn().mockResolvedValue([]),
         },
       });
 
       await expect(grantShape(validGrant, 'test-role', deps)).rejects.toThrow(ShapeNotFoundError);
 
-      // Grant was written before assembly was attempted
-      expect(deps.grantLedger.putGrant).toHaveBeenCalledWith(validGrant);
-      // Policy was never written to IAM
+      // Assembly runs before the ledger write, so nothing was written
+      expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
+      expect(deps.grantLedger.deleteGrant).not.toHaveBeenCalled();
+      // Policy was never written to IAM, and no event was emitted
       expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
+      expect(deps.busEmitter.emit).not.toHaveBeenCalled();
     });
   });
 });

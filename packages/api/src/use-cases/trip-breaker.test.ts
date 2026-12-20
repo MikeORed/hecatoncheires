@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { EVENT_SOURCE, EVENT_DETAIL_TYPE } from '@hecaton/core';
+import { afterEach, describe, it, expect, expectTypeOf, vi } from 'vitest';
+import { InternalError } from '@hecaton/core';
 
 import { tripBreaker } from './trip-breaker.js';
 import type { BreakerDependencies } from '../shared/dependencies.js';
@@ -8,6 +8,7 @@ function createMockDeps(overrides?: Partial<BreakerDependencies>): BreakerDepend
   return {
     grantLedger: {
       putGrant: vi.fn().mockResolvedValue(undefined),
+      putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
@@ -19,6 +20,7 @@ function createMockDeps(overrides?: Partial<BreakerDependencies>): BreakerDepend
     },
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
+      emitBatch: vi.fn().mockResolvedValue([]),
     },
     agentRegistry: {
       getByAgentId: vi.fn().mockResolvedValue(null),
@@ -28,9 +30,6 @@ function createMockDeps(overrides?: Partial<BreakerDependencies>): BreakerDepend
       updateBreakerState: vi.fn().mockResolvedValue(undefined),
       registerAgent: vi.fn().mockResolvedValue(undefined),
       listAll: vi.fn().mockResolvedValue([]),
-    },
-    snsNotifier: {
-      publish: vi.fn().mockResolvedValue(undefined),
     },
     ...overrides,
   };
@@ -45,6 +44,10 @@ const DEFAULT_INPUT = {
 };
 
 describe('trip-breaker use-case', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   describe('happy path', () => {
     it('writes deny-all policy with correct document shape', async () => {
       const deps = createMockDeps();
@@ -73,34 +76,52 @@ describe('trip-breaker use-case', () => {
       );
     });
 
-    it('emits BreakerTripped event with correct detail', async () => {
+    it('emits BreakerTripped with the pre-migration source, detail type, and detail fields', async () => {
       const deps = createMockDeps();
 
-      await tripBreaker(DEFAULT_INPUT, deps);
+      const result = await tripBreaker(DEFAULT_INPUT, deps);
 
-      expect(deps.busEmitter.emit).toHaveBeenCalledWith(
-        expect.objectContaining({
-          source: EVENT_SOURCE.API,
-          detailType: EVENT_DETAIL_TYPE.BREAKER_TRIPPED,
-          detail: expect.objectContaining({
-            configName: 'test-agent',
-            roleName: 'test-role',
-            alarmName: 'hecaton-dev-test-agent-token-alarm',
-            reason: 'cost threshold exceeded',
-          }),
-        }),
+      expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+      const [event, correlationId] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
+      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      expect(event.source).toBe('hecatoncheires.api');
+      expect(event.detailType).toBe('BreakerTripped');
+      // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
+      // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
+      const preMigrationFields = ['configName', 'roleName', 'alarmName', 'reason', 'timestamp'];
+      expect(Object.keys(event.detail).sort()).toEqual(
+        [...preMigrationFields, 'envelopeVersion'].sort(),
       );
+      expect(event.detail).toEqual({
+        envelopeVersion: 1,
+        configName: 'test-agent',
+        roleName: 'test-role',
+        alarmName: 'hecaton-dev-test-agent-token-alarm',
+        reason: 'cost threshold exceeded',
+        timestamp: result.trippedAt,
+      });
+      expect(correlationId).toBeUndefined();
     });
 
-    it('publishes SNS notification with configName and alarm context', async () => {
+    it('has no SNS dependency and completes with only the base ports', async () => {
+      // The Ops_Bus rule delivers the notification (Requirement 28.1, 28.2). The build
+      // type-checks this assertion.
+      expectTypeOf<BreakerDependencies>().not.toHaveProperty('snsNotifier');
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
       const deps = createMockDeps();
 
-      await tripBreaker(DEFAULT_INPUT, deps);
+      const result = await tripBreaker(DEFAULT_INPUT, deps);
 
-      expect(deps.snsNotifier.publish).toHaveBeenCalledWith(
-        'Breaker tripped: test-agent',
-        'Agent test-agent breaker tripped by alarm hecaton-dev-test-agent-token-alarm. Reason: cost threshold exceeded',
-      );
+      // createMockDeps returns a BreakerDependencies literal, so these are the type's keys.
+      expect(Object.keys(deps).sort()).toEqual([
+        'agentRegistry',
+        'busEmitter',
+        'grantLedger',
+        'operatingPolicy',
+      ]);
+      expect(result.operation).toBe('breaker-tripped');
+      expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+      expect(consoleError).not.toHaveBeenCalled();
     });
 
     it('returns result with configName, roleName, operation, and trippedAt timestamp', async () => {
@@ -128,19 +149,67 @@ describe('trip-breaker use-case', () => {
   });
 
   describe('best-effort emission independence', () => {
-    it('completes successfully when event emit throws', async () => {
+    it('logs breaker-event-emit-failed and still returns breaker-tripped when the emit fails', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      // The error the Bus_Emitter throws after its retries, with the AWS message in its details.
+      const emitFailure = new InternalError('Failed to emit event after retries', {
+        originalError: 'PutEvents failed: ThrottlingException - Rate exceeded',
+        errorCode: 'ThrottlingException',
+      });
       const deps = createMockDeps({
         busEmitter: {
-          emit: vi.fn().mockRejectedValue(new Error('EventBridge failure')),
+          emit: vi.fn().mockRejectedValue(emitFailure),
+          emitBatch: vi.fn().mockResolvedValue([]),
         },
       });
 
       const result = await tripBreaker(DEFAULT_INPUT, deps);
 
-      expect(result.configName).toBe('test-agent');
-      expect(result.roleName).toBe('test-role');
+      expect(result).toEqual({
+        configName: 'test-agent',
+        roleName: 'test-role',
+        operation: 'breaker-tripped',
+        trippedAt: expect.any(String),
+      });
+      expect(deps.operatingPolicy.writePolicy).toHaveBeenCalledOnce();
+      // Requirement 28.3: no notification is sent for this trip, so the failure is logged.
+      expect(consoleError).toHaveBeenCalledOnce();
+      expect(consoleError).toHaveBeenCalledWith('breaker-event-emit-failed', {
+        configName: 'test-agent',
+        alarmName: 'hecaton-dev-test-agent-token-alarm',
+        error: { name: 'InternalError', code: 'INTERNAL_ERROR' },
+      });
+      // Names only: no alarm reason, no error message, and no error details.
+      const logged = JSON.stringify(consoleError.mock.calls);
+      for (const content of [
+        DEFAULT_INPUT.reason,
+        'Failed to emit event after retries',
+        'Rate exceeded',
+        'ThrottlingException',
+      ]) {
+        expect(logged).not.toContain(content);
+      }
+    });
+
+    it('logs the same entry and completes when the BreakerTripped event fails validation', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const deps = createMockDeps();
+      // No caller passes a non-string alarm name; the cast stands in for any detail value that
+      // createBreakerTrippedEvent rejects after the deny-all write.
+      const input = { ...DEFAULT_INPUT, alarmName: undefined as unknown as string };
+
+      const result = await tripBreaker(input, deps);
+
       expect(result.operation).toBe('breaker-tripped');
-      expect(result.trippedAt).toBeDefined();
+      expect(deps.operatingPolicy.writePolicy).toHaveBeenCalledOnce();
+      expect(deps.busEmitter.emit).not.toHaveBeenCalled();
+      // The trip has no event, as after an emit failure; the error name tells the causes apart.
+      expect(consoleError).toHaveBeenCalledOnce();
+      expect(consoleError).toHaveBeenCalledWith('breaker-event-emit-failed', {
+        configName: 'test-agent',
+        alarmName: undefined,
+        error: { name: 'ValidationError', code: 'VALIDATION_ERROR' },
+      });
     });
 
     it('completes successfully when registry update throws', async () => {
@@ -153,18 +222,6 @@ describe('trip-breaker use-case', () => {
           updateBreakerState: vi.fn().mockRejectedValue(new Error('DynamoDB failure')),
           registerAgent: vi.fn().mockResolvedValue(undefined),
           listAll: vi.fn().mockResolvedValue([]),
-        },
-      });
-
-      const result = await tripBreaker(DEFAULT_INPUT, deps);
-
-      expect(result.operation).toBe('breaker-tripped');
-    });
-
-    it('completes successfully when SNS publish throws', async () => {
-      const deps = createMockDeps({
-        snsNotifier: {
-          publish: vi.fn().mockRejectedValue(new Error('SNS failure')),
         },
       });
 

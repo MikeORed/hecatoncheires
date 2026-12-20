@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { App } from 'aws-cdk-lib';
+import {
+  SUBSCRIBER_CONFIG_CONTEXT_KEY,
+  parseSubscriberConfig,
+} from '../lib/config/subscriber-config.js';
 import { SharedInfraStack } from '../lib/stacks/shared-infra.stack.js';
 import {
   AgentCoreManagedStack,
@@ -44,6 +48,16 @@ const manageBedrockLoggingContext: unknown = app.node.tryGetContext('manageBedro
 const manageBedrockLogging =
   manageBedrockLoggingContext !== false && manageBedrockLoggingContext !== 'false';
 
+// --- Subscriber_Config: Notification_Topic subscriptions (defaults to none) ---
+// A JSON array of { protocol, endpoint } entries, protocol `email` or `https`. CLI
+// `-c notificationSubscribers='[{"protocol":"email","endpoint":"ops@example.com"}]'` arrives as a
+// string; a cdk.json value can be the array itself. Pass every deploy the same value: a deploy
+// without it removes the subscriptions. Webhook URLs that embed credentials must be passed with
+// -c at deploy time and never committed to cdk.json.
+const notificationSubscribers = parseSubscriberConfig(
+  app.node.tryGetContext(SUBSCRIBER_CONFIG_CONTEXT_KEY),
+);
+
 // --- Environment resolution from CDK defaults ---
 const env = {
   account: process.env.CDK_DEFAULT_ACCOUNT,
@@ -54,6 +68,7 @@ const env = {
 const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
   stage,
   manageBedrockLogging,
+  notificationSubscribers,
   env,
 });
 

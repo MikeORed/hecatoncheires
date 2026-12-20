@@ -25,70 +25,70 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Write `spike/spike-report.md` and sanitized fixtures under `spike/fixtures/`
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6_
 
-- [ ] 2. Wave 1: Phase 1 close-out and grant correctness
-  - [ ] 2.1 Close out the Phase 1 checklist against the repository
+- [x] 2. Wave 1: Phase 1 close-out and grant correctness
+  - [x] 2.1 Close out the Phase 1 checklist against the repository
     - Update the Phase 1 checklist and milestone table in `.initial-planning/Hecatoncheires.md`, starting from the preliminary evidence table in the `requirements.md` Verification notes
     - Check an item only with repository evidence and cite at least one file path beside it; for superseded items cite the decision in `decisions.md` and the replacement path; leave others unchecked with the reason (missing from the repository, or needs a deployed run)
     - Set the Phase 1 status symbol to 🟢 only if every item is checked, else 🟡, and state beside the checklist that it was verified against the repository only
     - Change only files under `.initial-planning/`
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8_
 
-  - [ ] 2.2 Implement the Grant_Identity functions in core
+  - [x] 2.2 Implement the Grant_Identity functions in core
     - Create `packages/core/src/domain/capability/grant-identity.ts` with `grantIdentityKey`, `sameGrantIdentity`, `selectGrantsByIdentity`, and `dedupeGrants` (keeps earliest `grantedAt`, then lowest `grantId`) as in the design
     - Change `validateGrantSet` in `packages/core/src/validators/grant-set.validator.ts` to use `grantIdentityKey`
     - Extend `packages/core/src/test-generators/grant-record.arb.ts` with `arbGrantRows`, which produces equal-identity rows with independent random UUIDv7 `grantId` values and distinct `grantedAt` values (legacy duplicates)
     - Export through `packages/core/src/public-api.ts` and add unit tests for key stability under parameter key order
     - _Requirements: 2.9, 2.10, 2.11_
 
-  - [ ] 2.3 Write property test for Grant_Identity
+  - [x] 2.3 Write property test for Grant_Identity
     - Create `packages/core/src/domain/capability/grant-identity.property.test.ts` with at least 100 runs
     - **Property 1: Grant identity equals duplicate detection**
     - **Validates: Requirements 2.9, 2.10**
 
-  - [ ] 2.4 Deduplicate rows and statements in `assemblePolicy`
+  - [x] 2.4 Deduplicate rows and statements in `assemblePolicy`
     - In `packages/core/src/shared/algorithms/assemble-policy.ts`, apply `dedupeGrants`, expand statements, then remove Duplicate_Statement entries by normalized Effect, sorted Action and Resource sets, and key-sorted Condition
     - Update the "without deduplication" docstring and the existing assemble-policy unit tests
     - _Requirements: 2.3, 2.4, 2.5_
 
-  - [ ] 2.5 Write property test for policy deduplication and idempotence
+  - [x] 2.5 Write property test for policy deduplication and idempotence
     - Create `packages/core/src/shared/algorithms/assemble-policy.dedupe.property.test.ts` using `arbGrantRows`, at least 100 runs
     - **Property 2: Assembled policy has no duplicates and is idempotent**
     - **Validates: Requirements 2.3, 2.4, 2.5, 2.11**
 
-  - [ ] 2.6 Write property test for revoke selection and residual policy
+  - [x] 2.6 Write property test for revoke selection and residual policy
     - Create `packages/core/src/domain/capability/revoke-selection.property.test.ts` using `arbGrantRows`, at least 100 runs
     - **Property 3: Revoke selection and residual policy**
     - **Validates: Requirements 3.1, 3.2, 3.3, 3.4**
 
-  - [ ] 2.7 Derive a deterministic grant ID in the HTTP mapper
+  - [x] 2.7 Derive a deterministic grant ID in the HTTP mapper
     - Create `packages/api/src/adapters/http/dto/mappers/grant-id.ts` with `deriveGrantId(identityKey)` (SHA-256, UUIDv7-shaped) as in the design, and use it in `grant-shape.mapper.ts` in place of the random UUIDv7
     - Add a fast-check test (at least 100 runs) that the result is deterministic and matches `IdSchema`, and a unit test that different parameter sets give different IDs
     - _Requirements: 2.2, 2.9_
 
-  - [ ] 2.8 Add the conditional ledger write
+  - [x] 2.8 Add the conditional ledger write
     - Add `putGrantIfAbsent` and `PutGrantResult` to `packages/api/src/ports/grant-ledger.port.ts`
     - Implement it in `packages/api/src/adapters/dynamo/grant-ledger.adapter.ts` with `ConditionExpression: 'attribute_not_exists(grantId)'`, reading the existing row with `GetItem` on `ConditionalCheckFailedException`
     - Add adapter tests with a mocked client for the created path and the conditional-failure path
     - _Requirements: 2.2_
 
-  - [ ] 2.9 Make `grantShape` idempotent
+  - [x] 2.9 Make `grantShape` idempotent
     - In `packages/api/src/use-cases/grant-shape.ts`, query the config rows, return the earliest equal-identity row with no write, no event, and no policy change when one exists, otherwise call `putGrantIfAbsent` and return the existing row on `exists`; keep the size check with rollback of the created row only
     - Emit `GrantChanged` only when a new row was written
     - Tests with an in-memory ledger fake: repeat grant, different `expiresAt` or `grantedBy` (no-op), different parameters (coexist), concurrent identical grants (one row), and the legacy-row scenario: three random-ID `core-invocation` rows give a no-op repeat grant returning the earliest row, and the next grant of a different identity writes a policy with no Duplicate_Statement
     - _Requirements: 2.1, 2.2, 2.3, 2.6, 2.7, 2.8, 2.11, 3.9_
 
-  - [ ] 2.10 Make `revokeShape` remove every equal-identity row
+  - [x] 2.10 Make `revokeShape` remove every equal-identity row
     - In `packages/api/src/use-cases/revoke-shape.ts`, find the row by `grantId`; when absent, return success with no policy write and no event; otherwise delete every row from `selectGrantsByIdentity`, assemble from the remaining rows, write the policy, and emit `GrantChanged` with the chosen row's `shapeName`
     - Keep the revoke request body and response shape unchanged
     - Tests: duplicates removed, unknown `grantId`, last `core-invocation` row leaves no `bedrock:InvokeModel` Allow, event `shapeName`, and the legacy-row scenario: revoking the middle of three random-ID rows deletes all three and keeps an unrelated row
     - _Requirements: 3.1, 3.2, 3.5, 3.6, 3.7, 3.8, 3.9_
 
-  - [ ] 2.11 Checkpoint: wave 1 verification
+  - [x] 2.11 Checkpoint: wave 1 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
 
-- [ ] 3. Wave 2: Telemetry constants, canonical schema, and ops-event envelope
-  - [ ] 3.1 Add telemetry constants, environment variables, and names to core
+- [x] 3. Wave 2: Telemetry constants, canonical schema, and ops-event envelope
+  - [x] 3.1 Add telemetry constants, environment variables, and names to core
     - Create `packages/core/src/constants/telemetry.ts` with `BEDROCK_METRICS`, `ALARM_METRICS` (three alarm triples), `PIPELINE_METRICS`, `STATE_METRICS`, `SKIP_REASONS`, `FAILED_SINK_VALUES`, `TELEMETRY_LIMITS`, the PascalCase dimension names, and the Registry_Index name constants (none queried after Task 4.9)
     - Add `EVENT_SOURCE.ENRICHMENT` (`hecatoncheires.enrichment`) and `EVENT_DETAIL_TYPE.INVOCATION_ENRICHED` to `packages/core/src/constants/events.ts`, keeping every existing value
     - Add `STAGE` (if absent), `TELEMETRY_CONFIG`, and `ARCHIVE_BUCKET_NAME` to `EnvVar`
@@ -96,98 +96,98 @@ Every wave ends with a checkpoint that runs `pnpm build`, `pnpm lint`, `pnpm for
     - Export through `public-api.ts` and add unit tests for the names and constant values
     - _Requirements: 5.3, 11.6, 11.11, 14.7, 14.9, 16.3, 25.7, 25.10, 27.5, 34.10_
 
-  - [ ] 3.2 Implement the Enriched_Invocation schema and reader
+  - [x] 3.2 Implement the Enriched_Invocation schema and reader
     - Create `packages/core/src/schemas/enriched-invocation.schema.ts` with `GuardrailOutcomeSchema`, the strict `EnrichedInvocationSchemaV1`, and `readEnrichedInvocation`, which dispatches on `canonicalVersion`, strips unknown fields, and returns `ok`, `unsupported-version`, or `invalid`
     - Add `arbEnrichedInvocation` to `packages/core/src/test-generators/`
     - Export through `public-api.ts` and add unit tests for the strict producer schema rejecting an extra field and the reader accepting it
     - _Requirements: 29.1, 29.2, 29.5, 32.1, 32.2, 32.4_
 
-  - [ ] 3.3 Implement the ops-event envelope and factories
+  - [x] 3.3 Implement the ops-event envelope and factories
     - Create `packages/core/src/schemas/ops-event.schema.ts` with the five detail schemas, `envelopeVersion: 1`, optional `correlationId`, and the `OpsEventSchema` discriminated union, with no `hecatoncheires.signals` member and no Content_Fields
     - Create one factory per detail type (`createGrantChangedEvent`, `createCapabilityChangedEvent`, `createBreakerTrippedEvent`, `createDriftDetectedEvent`, `createInvocationEnrichedEvent`) that throws `ValidationError` on invalid input
     - Export the schema, types, and factories through `public-api.ts`; add unit tests that each factory's source and detail type equal the Source_Constants pair and that existing field names are preserved
     - _Requirements: 5.1, 5.2, 5.4, 5.5, 5.6, 5.7, 5.10, 6.6, 6.7, 6.8, 31.1_
 
-  - [ ] 3.4 Write property test for the envelope
+  - [x] 3.4 Write property test for the envelope
     - Create `packages/core/src/schemas/ops-event.property.test.ts`, at least 100 runs
     - **Property 4: Ops event envelope round trip and version gate**
     - **Validates: Requirements 5.2, 5.6, 5.8, 5.9, 6.6**
 
-  - [ ] 3.5 Define the Bus_Rule_Contract
+  - [x] 3.5 Define the Bus_Rule_Contract
     - Add `BUS_RULE_CONTRACT` (five patterns) to `packages/core/src/constants/telemetry.ts` and export it
     - Add a unit test that each pattern matches the source and detail type produced by its factory, and that the `invocationEnriched` pattern references only stable v1 fields
     - _Requirements: 17.1, 17.4, 17.6, 32.7_
 
-  - [ ] 3.6 Implement `planPutEventsBatches`
+  - [x] 3.6 Implement `planPutEventsBatches`
     - Create `packages/core/src/domain/telemetry/put-events-batches.ts` that splits entry sizes into batches of at most 10 entries and 1,048,576 bytes in order and lists entries above the 262,144-byte cap as oversize; export it
     - _Requirements: 12.6_
 
-  - [ ] 3.7 Type the Bus_Emitter and add `emitBatch`
+  - [x] 3.7 Type the Bus_Emitter and add `emitBatch`
     - Change `packages/api/src/ports/bus-emitter.port.ts` and `bus-emitter.adapter.ts` to accept only `OpsEvent`, remove `BusEvent`, and export `OpsEvent` from `packages/api/src/public-api.ts`
     - Add `emitBatch` using `planPutEventsBatches`, returning one result per event in input order, not retrying failed entries, and setting `Time` from `occurredAt` for `InvocationEnriched`; keep `emit` retry behavior
     - Adapter tests with a mocked client: chunking at 10 entries, per-entry failure mapping, and unchanged `emit` retries
     - _Requirements: 6.1, 6.9, 12.6, 12.11_
 
-  - [ ] 3.8 Write property test for PutEvents batch planning
+  - [x] 3.8 Write property test for PutEvents batch planning
     - Create `packages/core/src/domain/telemetry/put-events-batches.property.test.ts`, at least 100 runs
     - **Property 13: PutEvents batch planning**
     - **Validates: Requirements 12.6**
 
-  - [ ] 3.9 Migrate the existing emitters to the core factories
+  - [x] 3.9 Migrate the existing emitters to the core factories
     - Build events in `grant-shape.ts`, `revoke-shape.ts`, `onboard-agent.ts`, and `trip-breaker.ts` through the core factories, and in `drift-detect.event.ts` through `createDriftDetectedEvent` with the Source_Constants in place of string literals
     - Delete the builders in `packages/api/src/adapters/eventbridge/dto/event.mapper.ts` and update every test that constructs a `BusEvent`
     - Add tests asserting the unchanged source and detail-type strings per emitter
     - _Requirements: 6.2, 6.3, 6.4, 6.5, 6.7, 6.9_
 
-  - [ ] 3.10 Checkpoint: wave 2 verification
+  - [x] 3.10 Checkpoint: wave 2 verification
     - Ensure all tests pass, ask the user if questions arise.
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, and `pnpm test` and confirm they pass
     - Confirm `git grep -n "Record<string, unknown>" packages/api/src/ports/bus-emitter.port.ts` finds nothing
 
 - [ ] 4. Wave 3: Notification path, alarm correction, and registry fix
-  - [ ] 4.1 Remove the direct SNS publishes from api
+  - [x] 4.1 Remove the direct SNS publishes from api
     - Remove SNS publishing from `trip-breaker.ts` and `drift-detect.event.ts`; on emit failure `tripBreaker` logs `breaker-event-emit-failed` with config and alarm names and still returns `breaker-tripped`; the drift handler still propagates emit failures
     - Remove `snsNotifier` and the `SNS_TOPIC_ARN` requirement from `BreakerDependencies` and `DriftDependencies` in `shared/dependencies.ts`
     - Delete `sns-notifier.port.ts`, `sns-notifier.adapter.ts`, their tests and exports, and the `@aws-sdk/client-sns` dependency of `@hecaton/api`, then update the lockfile
     - Replace the SNS tests as Requirement 28.7 lists and remove the `SNS_TOPIC_ARN` setup in `dependencies.test.ts`
     - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.7_
 
-  - [ ] 4.2 Add the Routing_DLQ and the two notification rules
+  - [x] 4.2 Add the Routing_DLQ and the two notification rules
     - In `packages/cdk/lib/stacks/shared-infra.stack.ts`, remove `sns:Publish` and `SNS_TOPIC_ARN` from the breaker and drift Lambdas
     - Create `packages/cdk/lib/constructs/notification-routing.construct.ts` with the Routing_DLQ and two Ops_Bus rules (`notify-breaker` with `BUS_RULE_CONTRACT.breakerTripped`, `notify-drift` with `driftDetected`), each with an SNS target, its own input transformer using only envelope fields, the Routing_DLQ, and a retry policy (1 hour, 8 attempts)
     - Wire it into `SharedInfraStack`, add `names.test.ts` rules for the new literal names in the same change, and add `Template.fromStack()` tests (two rules, transformers, DLQ, no `sns:Publish` on breaker and drift roles, existing bus and archive assertions unchanged)
     - _Requirements: 8.1, 8.2, 8.3, 17.2, 17.3, 21.1, 21.2, 21.3, 21.11, 25.8, 25.9, 28.2, 28.5, 28.6_
 
-  - [ ] 4.3 Add the Subscriber_Config
+  - [x] 4.3 Add the Subscriber_Config
     - Read the Subscriber_Config from a CDK context value in `packages/cdk/bin/app.ts`, pass it to `SharedInfraStack`, and create one topic subscription per entry in the notification construct
     - Fail synthesis naming the entry for an unsupported protocol (only `email` and `https`) or an empty endpoint; create no subscription for an empty list
     - Add construct tests for zero, one, and invalid entries, and keep secrets out of source and tests
     - _Requirements: 21.4, 21.5, 21.6, 21.7, 21.8, 21.10_
 
-  - [ ] 4.4 Write synth tests for the notification path
+  - [-] 4.4 Write synth tests for the notification path
     - Create `test/synth/notification-routing.test.ts` asserting that exactly two Ops_Bus rules target the Notification_Topic with patterns equal to the `breakerTripped` and `driftDetected` contract entries, that every Ops_Bus rule target has the Routing_DLQ as dead-letter queue, that neither the breaker nor the drift role holds `sns:Publish`, and one subscription for a sample Subscriber_Config
     - _Requirements: 17.5, 21.9, 21.12, 28.7_
 
-  - [ ] 4.5 Correct the breaker alarm metrics
+  - [x] 4.5 Correct the breaker alarm metrics
     - Add `guardrailArn` to `AgentPolicyModulatorProps`, pass `guardrail.attrGuardrailArn` from `AgentConfigStack`, and build the three alarms from `ALARM_METRICS`: token (`AWS/Bedrock`, `OutputTokenCount`, `ModelId`, Sum, 3600 s), block (`AWS/Bedrock/Guardrails`, `InvocationsIntervened`, `GuardrailArn` and `GuardrailVersion = DRAFT`, Sum, 600 s), observation (`Hecatoncheires`, `GuardrailObservedCount`, `ConfigName`, `Stage`, `ProfileEntityId`)
     - Keep alarm names, thresholds, periods, `treatMissingData`, the composite alarm, and the breaker wiring; leave `breaker-trip.alarm.ts` unchanged
     - Replace the assertions in `agent-policy-modulator.construct.test.ts` (lines 100-148, 434-474) and `agent-config.stack.test.ts` (lines 333-346) that pin `InferenceProfileId`, `GuardrailBlocked`, and `GuardrailObserved`
     - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5, 27.7, 27.9, 27.10_
 
-  - [ ] 4.6 Write the synth alarm-metric pin
+  - [x] 4.6 Write the synth alarm-metric pin
     - Create `test/synth/alarm-metrics.test.ts` that iterates every `AWS::CloudWatch::Alarm` in the `default` scenario and asserts its namespace, metric name, and sorted dimension names equal one of the `ALARM_METRICS` triples
     - _Requirements: 27.6_
 
-  - [ ] 4.7 Implement profile entity ID extraction
+  - [x] 4.7 Implement profile entity ID extraction
     - Create `packages/core/src/domain/telemetry/profile-entity-id.ts` with `extractProfileEntityId(modelId)` returning `ok` with the last ARN path segment or `malformed`; export it
     - _Requirements: 11.1, 9.5_
 
-  - [ ] 4.8 Write property test for profile entity ID extraction
+  - [x] 4.8 Write property test for profile entity ID extraction
     - Create `packages/core/src/domain/telemetry/profile-entity-id.property.test.ts`, at least 100 runs
     - **Property 5: Profile entity ID extraction**
     - **Validates: Requirements 11.1**
 
-  - [ ] 4.9 Fix `getByProfileArn` in the registry adapter
+  - [x] 4.9 Fix `getByProfileArn` in the registry adapter
     - In `packages/api/src/adapters/dynamo/agent-registry.adapter.ts`, implement `getByProfileArn` by extracting the entity ID and delegating to `getByProfileEntityId`; replace the test that asserts the `profileArn-index` query
     - Create `packages/cdk/test/stacks/registry-index.test.ts` asserting the registry table defines every Registry_Index constant the adapter queries
     - _Requirements: 11.10, 11.11_

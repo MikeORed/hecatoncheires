@@ -97,22 +97,43 @@ Decisions that closed after these lists were written are recorded in [decisions.
 
 > Harness types are distributed as per-phase keystones, not built as a block in Phase 1. The managed harness is Phase 1's keystone; OpenClaw closes Phase 2 and AgentCore Runtime closes Phase 3. What each later phase gates is the live validation against external infra, not the harness code — the stack subclass and seed for OpenClaw and Runtime are cheap and in-project and can be written ahead of their keystone. See the keystone-sequencing decision in [decisions.md](./decisions.md).
 
-- [ ] `AgentTypeHarness` base construct (must generalize past the managed case; the OpenClaw external-principal trust policy is the real test of this)
-- [ ] `AgentCoreManagedHarness` extension (primary test rig -- built first)
+> [!note] Verified against the repository only
+> On 2026-12-19 this checklist was verified against the repository at commit `6910777`, not against a deployed stage. An item is checked only when source code, automated tests, or synth-tier tests hold evidence for it, and the paths under each item are that evidence. A superseded item is checked when the replacement named in [decisions.md](./decisions.md) exists. The deployed state of any stage, AWS API responses, and live-tier results were not used as evidence. Each unchecked item states whether its evidence is missing from the repository or can only be established by a deployed run.
+
+- [x] `AgentTypeHarness` base construct (must generalize past the managed case; the OpenClaw external-principal trust policy is the real test of this)
+  - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](./decisions.md). Replacement: the abstract `AgentConfigStack` in `packages/cdk/lib/stacks/agent-config.stack.ts`. `packages/cdk/test/stacks/agent-config.stack.test.ts` synthesizes it for all three agent types, including the OpenClaw external-principal trust policy. No OpenClaw stack subclass exists yet (keystone decision of 2026-09-21).
+- [x] `AgentCoreManagedHarness` extension (primary test rig -- built first)
+  - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](./decisions.md). Replacement: `AgentCoreManagedStack` in `packages/cdk/lib/stacks/agentcore-managed.stack.ts`, which extends `AgentConfigStack` and adds the `CfnHarness`. Test: `packages/cdk/test/stacks/agentcore-managed.stack.test.ts`.
 - [ ] IAM roles with condition keys (must use assigned profile + guardrail)
-- [ ] Permission Boundaries on all agent roles
-- [ ] App Inference Profiles (one per config, tagged)
-- [ ] Bedrock Guardrail resources
-- [ ] Three-layer role model (boundary / base config / operating policy)
-- [ ] AppConfig: config store + tunables (thresholds, feature flags)
-- [ ] Grant ledger for live capability-shape state (schema recorded in [decisions.md](./decisions.md))
-- [ ] Capability shape catalog (risk-tier bundles) + core invocation shape
+  - Unchecked, missing from the repository: the guardrail condition on managed-harness roles. The profile condition exists for every agent type. The permission boundary in `packages/cdk/lib/constructs/agent-identity.construct.ts` allows invocation only on the assigned profile ARNs and gates foundation models on `bedrock:InferenceProfileArn`. The `bedrock:GuardrailIdentifier` condition is applied only when `agentType` is `openclaw`; both conditions are tested in `packages/cdk/test/constructs/agent-identity.property.test.ts`. Managed and runtime roles omit the guardrail condition by design, because the harness makes internal model calls without a guardrail identifier and the condition would deny them. `packages/cdk/test/stacks/agent-config.stack.test.ts` asserts its absence. The managed harness attaches the guardrail in its model configuration instead (`packages/cdk/lib/stacks/agentcore-managed.stack.ts`), which is not an IAM condition.
+  - Close-out decision: unchecked, because the item requires both conditions on the role, and the only harness type that `packages/cdk/bin/app.ts` deploys has the profile condition alone. No decision in [decisions.md](./decisions.md) records the change, so the item is not superseded.
+- [x] Permission Boundaries on all agent roles
+  - Evidence: `AgentIdentity` in `packages/cdk/lib/constructs/agent-identity.construct.ts` creates a per-agent managed policy and sets it as the `permissionsBoundary` of the agent role. It is the only code in `packages/cdk/lib` that creates an agent role. Tests: `packages/cdk/test/stacks/agent-config.stack.test.ts` (one boundary per agent stack) and `packages/cdk/test/constructs/agent-identity.property.test.ts` (boundary statements). The boundary is per agent, as decided in "The permission boundary is per agent, not one ceiling for the fleet" (2026-07-22).
+- [x] App Inference Profiles (one per config, tagged)
+  - Evidence: `CfnApplicationInferenceProfile` with the agent tag set in `packages/cdk/lib/stacks/agent-config.stack.ts`; tests in `packages/cdk/test/stacks/agent-config.stack.test.ts`. The stack creates one profile per model binding, so each config has at least one. The example seed has one binding.
+- [x] Bedrock Guardrail resources
+  - Evidence: one `CfnGuardrail` per config in `packages/cdk/lib/stacks/agent-config.stack.ts`, built from the shared default policy merged with the seed overrides; tests in `packages/cdk/test/stacks/agent-config.stack.test.ts`.
+- [x] Three-layer role model (boundary / base config / operating policy)
+  - Evidence: `packages/cdk/lib/constructs/agent-identity.construct.ts` creates the boundary, the `BasePolicy` inline policy, and the `OperatingPolicy` inline policy, whose resting state is the `DenyByDefault` statement. Test: the deny-by-default property in `packages/cdk/test/constructs/agent-identity.property.test.ts`.
+- [x] AppConfig: config store + tunables (thresholds, feature flags)
+  - Evidence: the AppConfig application and environment in `packages/cdk/lib/stacks/shared-infra.stack.ts`, and the per-config configuration profile, hosted version (thresholds and feature flags), and deployment in `packages/cdk/lib/stacks/agent-config.stack.ts`. Tests: `packages/cdk/test/stacks/agent-config.stack.test.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`. The tunables are written at deploy time only, and no handler reads them yet (see [architecture.md](./architecture.md)).
+- [x] Grant ledger for live capability-shape state (schema recorded in [decisions.md](./decisions.md))
+  - Evidence: `GrantLedgerTable` in `packages/cdk/lib/stacks/shared-infra.stack.ts` and `packages/api/src/adapters/dynamo/grant-ledger.adapter.ts`. Tests: `packages/api/src/adapters/dynamo/grant-ledger.adapter.test.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`.
+- [x] Capability shape catalog (risk-tier bundles) + core invocation shape
+  - Evidence: `SHAPE_CATALOG` in `packages/core/src/config/shape-catalog.ts`, four frozen shapes with risk tiers, including `core-invocation`. Test: `packages/core/src/config/shape-catalog.test.ts`.
 - [ ] `AgentPolicyModulator`: operating-policy grant/revoke engine (breaker = revoke invocation shape)
-- [ ] Seed initial configurations via CDK
+  - Unchecked, missing from the repository: a breaker that revokes the invocation shape. Grant and revoke exist in `packages/api/src/use-cases/grant-shape.ts` and `packages/api/src/use-cases/revoke-shape.ts`, deployed as Lambdas in `packages/cdk/lib/stacks/shared-infra.stack.ts`. The construct in `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts` holds the alarms and the registry seed. The breaker in `packages/api/src/use-cases/trip-breaker.ts` writes a deny-all operating policy instead of revoking `core-invocation`, and `packages/api/src/use-cases/trip-breaker.test.ts` asserts the deny-all document.
+- [x] Seed initial configurations via CDK
+  - Evidence: `packages/cdk/lib/config/seeds/example-agentcore-managed.json`, and `packages/cdk/bin/app.ts`, which creates one stack per `agentcore-managed` seed. `test/synth/cross-stack.test.ts` synthesizes the app and asserts that at least one agent stack exists.
 - [ ] SNS notification topic + email subscription
+  - Unchecked, missing from the repository: the subscription. The topic exists (`NotificationTopic` in `packages/cdk/lib/stacks/shared-infra.stack.ts`), but `packages/cdk` defines no subscription of any protocol.
 - [ ] Drift detection Lambda (CloudTrail -> tag check -> alert)
-- [ ] Enable Bedrock Invocation Logs (account-level)
+  - Unchecked, missing from the repository: the tag check. The CloudTrail rule (`DriftDetectionRule` in `packages/cdk/lib/stacks/shared-infra.stack.ts`) matches role-policy and boundary changes on roles named `hecaton-{stage}-*`. `packages/api/src/handlers/drift-detect.event.ts` alerts through the ops bus and SNS when the modifying principal is not in `KNOWN_PRINCIPALS`. Neither reads a role tag.
+  - Close-out decision: unchecked, because the item names a tag check, and the repository filters by role-name prefix and modifying principal instead.
+- [x] Enable Bedrock Invocation Logs (account-level)
+  - Evidence: the `BedrockLoggingConfig` custom resource in `packages/cdk/lib/stacks/shared-infra.stack.ts` calls `PutModelInvocationLoggingConfiguration` with the stage log group and overflow bucket when `manageBedrockLogging` is enabled, which is the default. Test: `test/synth/logging-switch.test.ts`. The effect on the account was not verified, because that needs a deployed run.
 - [ ] Deploy to test account, invoke managed harness, verify governance + grant/revoke fires
+  - Unchecked, can only be established by a deployed run. `test/live/governed-fleet.live.test.ts` scripts the check, but a run result is not repository evidence.
 
 **Phase 2: Telemetry Pipeline + Ops Bus + Dashboard**
 - [ ] Ops EventBridge bus + Archive

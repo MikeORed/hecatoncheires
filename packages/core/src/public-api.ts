@@ -14,6 +14,10 @@ export * from './config/index.js';
 export * from './validators/index.js';
 // Shared algorithms (shape resolution, policy assembly)
 export * from './shared/algorithms/index.js';
+// Capability domain (Grant_Identity, row selection, deduplication)
+export * from './domain/capability/index.js';
+// Telemetry domain (PutEvents batch planning, Profile_Entity_Id extraction)
+export * from './domain/telemetry/index.js';
 // Utilities (ID generator)
 export * from './utilities/index.js';
 // Test generators (fast-check arbitraries). Test-only; "sideEffects": false

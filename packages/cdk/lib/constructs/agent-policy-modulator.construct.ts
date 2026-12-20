@@ -9,7 +9,13 @@ import * as cr from 'aws-cdk-lib/custom-resources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
 import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
-import { NamingGenerator, EnvVar } from '@hecaton/core';
+import {
+  ALARM_METRICS,
+  BEDROCK_METRICS,
+  EnvVar,
+  METRIC_DIMENSIONS,
+  NamingGenerator,
+} from '@hecaton/core';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -30,6 +36,11 @@ export interface AgentPolicyModulatorProps {
   agentRole: iam.IRole;
   agentType: string;
   guardrailId: string;
+  /**
+   * ARN of the agent guardrail, used as the `GuardrailArn` dimension value of the block alarms.
+   * `AgentConfigStack` passes the deploy-time token `CfnGuardrail.attrGuardrailArn`.
+   */
+  guardrailArn: string;
   breakerLambda: lambda.IFunction;
   agentRegistryTable: dynamodb.ITable;
   stage: string;
@@ -57,6 +68,10 @@ export interface AgentPolicyModulatorOutputs {
  * with a single composite alarm that targets the shared Breaker Lambda,
  * and deploys a RegistrySeed custom resource that manages the agent's
  * registry records.
+ *
+ * The namespace, metric name, and dimension names of each alarm come from
+ * `ALARM_METRICS` in `@hecaton/core` (Requirement 27.5); this construct
+ * supplies the dimension values.
  */
 export class AgentPolicyModulator extends Construct {
   readonly outputs: AgentPolicyModulatorOutputs;
@@ -84,12 +99,33 @@ export class AgentPolicyModulator extends Construct {
       const effectiveTokenThreshold =
         binding.thresholds?.outputTokensPerHour ?? props.thresholds.outputTokensPerHour;
 
+      // Dimension values of this profile's alarms, keyed by dimension name. Each alarm takes
+      // the names that its ALARM_METRICS entry lists (see alarmDimensionsMap).
+      const dimensionValues = {
+        // Bedrock reports application inference profile traffic under ModelId = entity ID.
+        [BEDROCK_METRICS.runtime.modelDimension]: binding.profileEntityId,
+        [BEDROCK_METRICS.guardrails.arnDimension]: props.guardrailArn,
+        // DRAFT is the guardrailVersion that the harness guardrailConfig sets in
+        // agentcore-managed.stack.ts. Whether Bedrock publishes InvocationsIntervened under this
+        // GuardrailVersion value is not verified yet (O9); the dev hand-off (Task 4.11) checks it.
+        [BEDROCK_METRICS.guardrails.versionDimension]: BEDROCK_METRICS.guardrails.defaultVersion,
+        // The values that the Enrichment_Lambda metric projection emits: the canonical config
+        // name, the CDK stage name (the Lambda's STAGE variable), and the profile entity ID.
+        [METRIC_DIMENSIONS.configName]: props.configName,
+        [METRIC_DIMENSIONS.stage]: props.stage,
+        [METRIC_DIMENSIONS.profileEntityId]: binding.profileEntityId,
+      };
+
       const tokenAlarm = new cloudwatch.Alarm(this, `TokenAlarm-${binding.label}`, {
         alarmName: names.token,
         metric: new cloudwatch.Metric({
-          namespace: 'AWS/Bedrock',
-          metricName: 'OutputTokenCount',
-          dimensionsMap: { InferenceProfileId: binding.profileEntityId },
+          namespace: ALARM_METRICS.token.namespace,
+          metricName: ALARM_METRICS.token.metricName,
+          dimensionsMap: alarmDimensionsMap(
+            names.token,
+            ALARM_METRICS.token.dimensions,
+            dimensionValues,
+          ),
           statistic: 'Sum',
           period: cdk.Duration.seconds(3600),
         }),
@@ -100,12 +136,18 @@ export class AgentPolicyModulator extends Construct {
         treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
       });
 
+      // Guardrail metrics have no profile dimension. With several profiles, every block alarm of
+      // the agent reads the same series: all interventions of the agent guardrail.
       const blockAlarm = new cloudwatch.Alarm(this, `BlockAlarm-${binding.label}`, {
         alarmName: names.block,
         metric: new cloudwatch.Metric({
-          namespace: 'AWS/Bedrock',
-          metricName: 'GuardrailBlocked',
-          dimensionsMap: { InferenceProfileId: binding.profileEntityId },
+          namespace: ALARM_METRICS.block.namespace,
+          metricName: ALARM_METRICS.block.metricName,
+          dimensionsMap: alarmDimensionsMap(
+            names.block,
+            ALARM_METRICS.block.dimensions,
+            dimensionValues,
+          ),
           statistic: 'Sum',
           period: cdk.Duration.seconds(600),
         }),
@@ -116,12 +158,19 @@ export class AgentPolicyModulator extends Construct {
         treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
       });
 
+      // GuardrailObservedCount is a custom metric that the Enrichment_Lambda metric projection
+      // publishes. Until that Lambda is deployed, this alarm reads no data and stays OK under
+      // notBreaching (Requirement 27.4).
       const observationAlarm = new cloudwatch.Alarm(this, `ObservationAlarm-${binding.label}`, {
         alarmName: names.observation,
         metric: new cloudwatch.Metric({
-          namespace: 'AWS/Bedrock',
-          metricName: 'GuardrailObserved',
-          dimensionsMap: { InferenceProfileId: binding.profileEntityId },
+          namespace: ALARM_METRICS.observation.namespace,
+          metricName: ALARM_METRICS.observation.metricName,
+          dimensionsMap: alarmDimensionsMap(
+            names.observation,
+            ALARM_METRICS.observation.dimensions,
+            dimensionValues,
+          ),
           statistic: 'Sum',
           period: cdk.Duration.seconds(3600),
         }),
@@ -219,4 +268,28 @@ export class AgentPolicyModulator extends Construct {
       }
     }
   }
+}
+
+/**
+ * Builds the dimension map of one breaker alarm metric. The keys are the dimension names that
+ * the alarm's `ALARM_METRICS` entry lists, and `values` supplies the value of each name. The type
+ * of `values` requires a value for every listed name, and synthesis fails when a value is missing
+ * or blank, so a change to `ALARM_METRICS` cannot silently drop a dimension.
+ */
+function alarmDimensionsMap<D extends string>(
+  alarmName: string,
+  dimensionNames: readonly D[],
+  values: Readonly<Record<NoInfer<D>, string>>,
+): Record<string, string> {
+  const dimensionsMap: Record<string, string> = {};
+  for (const name of dimensionNames) {
+    const value: string | undefined = values[name];
+    if (value === undefined || value.trim().length === 0) {
+      throw new Error(
+        `AgentPolicyModulator: alarm ${alarmName} has no value for dimension ${name}`,
+      );
+    }
+    dimensionsMap[name] = value;
+  }
+  return dimensionsMap;
 }

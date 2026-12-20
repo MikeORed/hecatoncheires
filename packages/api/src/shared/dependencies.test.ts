@@ -83,7 +83,6 @@ describe('dependencies container', () => {
       process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
-      process.env[EnvVar.SNS_TOPIC_ARN] = 'arn:aws:sns:us-east-1:123456789012:topic';
 
       const deps = getBreakerDependencies();
       getDriftDependencies();
@@ -100,11 +99,25 @@ describe('dependencies container', () => {
       process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
       process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
       process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
-      process.env[EnvVar.SNS_TOPIC_ARN] = 'arn:aws:sns:us-east-1:123456789012:topic';
 
       expect(() => getDependencies()).not.toThrow();
       expect(() => getBreakerDependencies()).not.toThrow();
       expect(() => getDriftDependencies()).not.toThrow();
+    });
+
+    it('build the breaker and drift dependencies without SNS_TOPIC_ARN and with no SNS notifier', () => {
+      delete process.env[EnvVar.SNS_TOPIC_ARN];
+      process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+
+      expect(Object.keys(getBreakerDependencies()).sort()).toEqual([
+        'agentRegistry',
+        'busEmitter',
+        'grantLedger',
+        'operatingPolicy',
+      ]);
+      expect(Object.keys(getDriftDependencies())).toEqual(['busEmitter']);
     });
   });
 });

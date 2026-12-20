@@ -9,6 +9,7 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
   return {
     grantLedger: {
       putGrant: vi.fn().mockResolvedValue(undefined),
+      putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
@@ -20,6 +21,7 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
     },
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
+      emitBatch: vi.fn().mockResolvedValue([]),
     },
     agentRegistry: {
       getByAgentId: vi.fn().mockResolvedValue(null),
@@ -109,6 +111,7 @@ describe('queryFleetState', () => {
       },
       grantLedger: {
         putGrant: vi.fn().mockResolvedValue(undefined),
+        putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
         deleteGrant: vi.fn().mockResolvedValue(undefined),
         queryGrantsByConfig: vi.fn().mockResolvedValue([]),
         scanAllConfigs: vi.fn().mockResolvedValue([grantA, grantB]),
@@ -176,6 +179,7 @@ describe('queryFleetState', () => {
       },
       grantLedger: {
         putGrant: vi.fn().mockResolvedValue(undefined),
+        putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
         deleteGrant: vi.fn().mockResolvedValue(undefined),
         queryGrantsByConfig: vi.fn().mockResolvedValue([]),
         scanAllConfigs: vi.fn().mockResolvedValue([grant1, grant2]),
@@ -204,6 +208,7 @@ describe('queryFleetState', () => {
       },
       grantLedger: {
         putGrant: vi.fn().mockResolvedValue(undefined),
+        putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
         deleteGrant: vi.fn().mockResolvedValue(undefined),
         queryGrantsByConfig: vi.fn().mockResolvedValue([]),
         scanAllConfigs: vi.fn().mockResolvedValue([orphanGrant]),

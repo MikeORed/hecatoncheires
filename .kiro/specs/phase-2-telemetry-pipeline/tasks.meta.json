@@ -1,5 +1,30 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "2.3 Write property test for Grant_Identity": {
+      "status": "passed",
+      "lastRunTimestamp": 1797725515841
+    },
+    "2.6 Write property test for revoke selection and residual policy": {
+      "status": "passed",
+      "lastRunTimestamp": 1797725517686
+    },
+    "2.5 Write property test for policy deduplication and idempotence": {
+      "status": "passed",
+      "lastRunTimestamp": 1797725517041
+    },
+    "3.4 Write property test for the envelope": {
+      "status": "passed",
+      "lastRunTimestamp": 1797734521620
+    },
+    "3.8 Write property test for PutEvents batch planning": {
+      "status": "passed",
+      "lastRunTimestamp": 1797735987968
+    },
+    "4.8 Write property test for profile entity ID extraction": {
+      "status": "passed",
+      "lastRunTimestamp": 1797740180427
+    }
+  },
   "executionHistory": {
     "1.1 Run the P5 log-sample spike against the dev stage": [
       {
@@ -18,6 +43,962 @@
         "executionId": "4d1fc148-913f-4e5c-aec0-82e82ec8a9b7",
         "chatSessionId": "sess_9a2be6ae-8871-4640-8bd0-35a19bfa481c",
         "timestamp": 1797716626494
+      }
+    ],
+    "2.1 Close out the Phase 1 checklist against the repository": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880591
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718921130
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720061622
+      }
+    ],
+    "2.2 Implement the Grant_Identity functions in core": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880632
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718937520
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720062158
+      }
+    ],
+    "2.3 Write property test for Grant_Identity": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880664
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720105042
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720900730
+      }
+    ],
+    "2.4 Deduplicate rows and statements in `assemblePolicy`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880710
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720128253
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720902133
+      }
+    ],
+    "2.5 Write property test for policy deduplication and idempotence": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880768
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720937426
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797723138869
+      }
+    ],
+    "2.6 Write property test for revoke selection and residual policy": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880802
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720958849
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797723140378
+      }
+    ],
+    "2.7 Derive a deterministic grant ID in the HTTP mapper": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880837
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720148252
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720902739
+      }
+    ],
+    "2.8 Add the conditional ledger write": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880872
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797720980638
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797723140804
+      }
+    ],
+    "2.9 Make `grantShape` idempotent": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880913
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797723207620
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797724264340
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797725736668
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797726607962
+      }
+    ],
+    "2.10 Make `revokeShape` remove every equal-identity row": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880947
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797724313685
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797725009496
+      }
+    ],
+    "2.11 Checkpoint: wave 1 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718880984
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797725036142
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797725625657
+      }
+    ],
+    "3.1 Add telemetry constants, environment variables, and names to core": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881019
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797725830575
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797726608577
+      }
+    ],
+    "3.2 Implement the Enriched_Invocation schema and reader": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881057
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797726650810
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797727618547
+      }
+    ],
+    "3.3 Implement the ops-event envelope and factories": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881087
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797727676491
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797728832322
+      }
+    ],
+    "3.4 Write property test for the envelope": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881137
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797728859380
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797734625441
+      }
+    ],
+    "3.5 Define the Bus_Rule_Contract": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881192
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797728879835
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797729841734
+      }
+    ],
+    "3.6 Implement `planPutEventsBatches`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881233
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797734652326
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797735074623
+      }
+    ],
+    "3.7 Type the Bus_Emitter and add `emitBatch`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881269
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797735144210
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797736113817
+      }
+    ],
+    "3.8 Write property test for PutEvents batch planning": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881303
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797735158249
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797736114327
+      }
+    ],
+    "3.9 Migrate the existing emitters to the core factories": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881346
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797736139765
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797737154662
+      }
+    ],
+    "3.10 Checkpoint: wave 2 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881387
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797737168217
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797737791515
+      }
+    ],
+    "4.1 Remove the direct SNS publishes from api": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881434
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797737848424
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797738818528
+      }
+    ],
+    "4.2 Add the Routing_DLQ and the two notification rules": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881472
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797738887953
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797740232555
+      }
+    ],
+    "4.3 Add the Subscriber_Config": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881503
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797740282855
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797741674204
+      }
+    ],
+    "4.4 Write synth tests for the notification path": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881540
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797741704874
+      }
+    ],
+    "4.5 Correct the breaker alarm metrics": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881578
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797737870858
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797738819409
+      }
+    ],
+    "4.6 Write the synth alarm-metric pin": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881615
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797738905087
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797740234040
+      }
+    ],
+    "4.7 Implement profile entity ID extraction": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881649
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797737886373
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797738820083
+      }
+    ],
+    "4.8 Write property test for profile entity ID extraction": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881685
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797738919236
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797740234417
+      }
+    ],
+    "4.9 Fix `getByProfileArn` in the registry adapter": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881725
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797740301849
+      },
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797741675107
+      }
+    ],
+    "4.10 Checkpoint: wave 3 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881761
+      }
+    ],
+    "4.11 USER HAND-OFF: deploy to dev and verify the corrected alarms (closes O9)": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881794
+      }
+    ],
+    "5.1 Implement the Raw_Record_Reader": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881831
+      }
+    ],
+    "5.2 Implement tool-name extraction": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881865
+      }
+    ],
+    "5.3 Write property test for tool-name extraction": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881900
+      }
+    ],
+    "5.4 Implement guardrail outcome derivation": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881934
+      }
+    ],
+    "5.5 Write property test for guardrail outcome derivation": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718881970
+      }
+    ],
+    "5.6 Implement `deriveEnrichedInvocation` and `deriveInvocationId`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882004
+      }
+    ],
+    "5.7 Write property test for the canonical record": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882039
+      }
+    ],
+    "5.8 Write property test for determinism and event IDs": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882074
+      }
+    ],
+    "5.9 Write property test for unknown-field tolerance": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882115
+      }
+    ],
+    "5.10 Implement `toEnrichedEvent`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882150
+      }
+    ],
+    "5.11 Write property test for the event size cap": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882188
+      }
+    ],
+    "5.12 Implement the Telemetry_Config schema": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882219
+      }
+    ],
+    "5.13 Write property test for config validation": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882253
+      }
+    ],
+    "5.14 Implement `projectMetrics`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882287
+      }
+    ],
+    "5.15 Write property test for projections": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882326
+      }
+    ],
+    "5.16 Implement `buildPipelineMetrics`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882366
+      }
+    ],
+    "5.17 Write property test for pipeline metrics": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882400
+      }
+    ],
+    "5.18 Implement the alarm-to-projection coupling check": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882440
+      }
+    ],
+    "5.19 Write property test for the coupling check": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882478
+      }
+    ],
+    "5.20 Implement `runTelemetryBatch`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882516
+      }
+    ],
+    "5.21 Write property test for batch isolation": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882551
+      }
+    ],
+    "5.22 Write property test for content exclusion": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882585
+      }
+    ],
+    "5.23 Commit golden canonical files": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882620
+      }
+    ],
+    "5.24 Checkpoint: wave 4 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882656
+      }
+    ],
+    "6.1 Define the TelemetrySinkPort": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882690
+      }
+    ],
+    "6.2 Implement the subscription payload decoder": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882726
+      }
+    ],
+    "6.3 Write property test for subscription decoding": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882762
+      }
+    ],
+    "6.4 Implement the profile cache": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882802
+      }
+    ],
+    "6.5 Write property test for the profile cache": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882857
+      }
+    ],
+    "6.6 Implement the ops-event sink": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882927
+      }
+    ],
+    "6.7 Implement the canonical archive sink": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718882962
+      }
+    ],
+    "6.8 Write property test for the archive key": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883000
+      }
+    ],
+    "6.9 Implement the metric projection sink": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883037
+      }
+    ],
+    "6.10 Implement the `enrichInvocationBatch` use-case": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883071
+      }
+    ],
+    "6.11 Write property test for sink fan-out": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883108
+      }
+    ],
+    "6.12 Add the enrichment dependency factory": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883149
+      }
+    ],
+    "6.13 Implement the `.logs` handler": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883184
+      }
+    ],
+    "6.14 Publish the state metrics from the breaker, grant, and revoke paths": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883225
+      }
+    ],
+    "6.15 Checkpoint: wave 5 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883261
+      }
+    ],
+    "7.1 Implement `replay-telemetry.mjs`": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883296
+      }
+    ],
+    "7.2 Write the Replay_Runner test": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883335
+      }
+    ],
+    "7.3 Checkpoint: wave 6 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883365
+      }
+    ],
+    "8.1 Add the default Telemetry_Config document": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883400
+      }
+    ],
+    "8.2 Create the Enrichment_Lambda and its failure destination": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883436
+      }
+    ],
+    "8.3 Add the subscription filter and invoke permission": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883477
+      }
+    ],
+    "8.4 Wire the Telemetry_Config into synthesis": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883511
+      }
+    ],
+    "8.5 Grant metric publication to the breaker, grant, and revoke Lambdas": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883546
+      }
+    ],
+    "8.6 Create the Fleet_Dashboard": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883586
+      }
+    ],
+    "8.7 Add the S3 lifecycle rule": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883622
+      }
+    ],
+    "8.8 Apply the block alarm fallback if Task 4.11 reported a mismatch": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883657
+      }
+    ],
+    "8.9 Checkpoint: wave 7 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883692
+      }
+    ],
+    "9.1 Write the synth tests for the pipeline": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883727
+      }
+    ],
+    "9.2 Implement the live-tier pipeline test": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883761
+      }
+    ],
+    "9.3 Checkpoint: wave 8 verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883796
+      }
+    ],
+    "9.4 USER HAND-OFF: deploy the pipeline to dev and measure subscription delay": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883831
+      }
+    ],
+    "9.5 USER HAND-OFF: run the live tier": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883865
+      }
+    ],
+    "10.1 Update the planning documents for the delivered pipeline": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883912
+      }
+    ],
+    "10.2 Record the decisions and deferred items": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883949
+      }
+    ],
+    "10.3 Final verification": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797718883988
+      }
+    ],
+    "2. Wave 1: Phase 1 close-out and grant correctness": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797725625697
+      }
+    ],
+    "3. Wave 2: Telemetry constants, canonical schema, and ops-event envelope": [
+      {
+        "executionId": "2d8bea76-1f0f-46c7-9e17-73abb9a6b599",
+        "chatSessionId": "sess_533f4c2b-7a23-41dd-ba3b-6df349acb7f2",
+        "timestamp": 1797737791571
       }
     ]
   }

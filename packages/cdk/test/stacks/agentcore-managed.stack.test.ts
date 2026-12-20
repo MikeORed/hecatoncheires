@@ -593,6 +593,25 @@ describe('AgentCoreManagedStack — Governance composition', () => {
     const naming = new NamingGenerator('test');
     expect(defaultManagedStack.harnessName).toBe(naming.harnessName('test-managed'));
   });
+
+  it('keys the block alarm on the guardrail and version that the harness applies', () => {
+    const harnesses = Object.values(
+      defaultTemplate.findResources('AWS::BedrockAgentCore::Harness'),
+    );
+    expect(harnesses).toHaveLength(1);
+    const guardrailConfig =
+      harnesses[0].Properties.Model.BedrockModelConfig.AdditionalParams.guardrailConfig;
+    expect(guardrailConfig.guardrailVersion).toBe('DRAFT');
+    const [guardrailLogicalId] = guardrailConfig.guardrailIdentifier['Fn::GetAtt'];
+
+    defaultTemplate.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      MetricName: 'InvocationsIntervened',
+      Dimensions: [
+        { Name: 'GuardrailArn', Value: { 'Fn::GetAtt': [guardrailLogicalId, 'GuardrailArn'] } },
+        { Name: 'GuardrailVersion', Value: guardrailConfig.guardrailVersion },
+      ],
+    });
+  });
 });
 
 describe('AgentCoreManagedStack — Input validation errors', () => {

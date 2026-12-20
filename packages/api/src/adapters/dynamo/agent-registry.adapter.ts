@@ -6,7 +6,12 @@ import {
   UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb';
 import type { AttributeValue, TransactWriteItem } from '@aws-sdk/client-dynamodb';
-import { InternalError, ProfileExclusivityError } from '@hecaton/core';
+import {
+  InternalError,
+  ProfileExclusivityError,
+  REGISTRY_INDEXES,
+  extractProfileEntityId,
+} from '@hecaton/core';
 
 import type {
   AgentRegistryPort,
@@ -14,6 +19,13 @@ import type {
   RegistryProfileRecord,
 } from '../../ports/agent-registry.port.js';
 
+/**
+ * DynamoDB adapter for the Agent_Registry table.
+ *
+ * Every `IndexName` it sends is a `REGISTRY_INDEXES` value from `@hecaton/core`, and the
+ * `@hecaton/cdk` test `registry-index.test.ts` asserts that the registry table defines each one
+ * (Requirement 11.11).
+ */
 export class AgentRegistryAdapter implements AgentRegistryPort {
   constructor(
     private readonly client: DynamoDBClient,
@@ -37,27 +49,22 @@ export class AgentRegistryAdapter implements AgentRegistryPort {
     }
   }
 
+  /**
+   * Resolves the agent that owns an application inference profile ARN (Requirement 11.10).
+   *
+   * Extracts the Profile_Entity_Id, the last path segment of the ARN, with
+   * `extractProfileEntityId` and delegates to `getByProfileEntityId`, which queries the
+   * `PROFILE#{entityId}` rows that the registry seed writes. No Registry_Index is queried.
+   *
+   * Returns `null`, the not-found value of the port, without calling DynamoDB when the ARN is not
+   * an application inference profile ARN (`extractProfileEntityId` returns `malformed`): the
+   * `PROFILE#` rows are keyed by application inference profile IDs, so such an ARN matches none.
+   * A registry failure throws `InternalError`, as in `getByProfileEntityId`.
+   */
   async getByProfileArn(profileArn: string): Promise<AgentRegistryRecord | null> {
-    try {
-      const result = await this.client.send(
-        new QueryCommand({
-          TableName: this.tableName,
-          IndexName: 'profileArn-index',
-          KeyConditionExpression: 'profileArn = :arn',
-          ExpressionAttributeValues: { ':arn': { S: profileArn } },
-          Limit: 1,
-        }),
-      );
-      if (!result.Items || result.Items.length === 0) return null;
-      const agentId = result.Items[0]['agentId']?.S;
-      if (!agentId) return null;
-      return this.getByAgentId(agentId);
-    } catch (err) {
-      if (err instanceof InternalError) throw err;
-      throw new InternalError('Failed to get agent by profileArn', {
-        originalError: err instanceof Error ? err.message : String(err),
-      });
-    }
+    const extracted = extractProfileEntityId(profileArn);
+    if (extracted.status === 'malformed') return null;
+    return this.getByProfileEntityId(extracted.profileEntityId);
   }
 
   async getByProfileEntityId(profileEntityId: string): Promise<AgentRegistryRecord | null> {
@@ -113,7 +120,7 @@ export class AgentRegistryAdapter implements AgentRegistryPort {
         const result = await this.client.send(
           new QueryCommand({
             TableName: this.tableName,
-            IndexName: 'gsi1',
+            IndexName: REGISTRY_INDEXES.gsi1,
             KeyConditionExpression: 'sk = :sk',
             ExpressionAttributeValues: { ':sk': { S: '#META' } },
             ExclusiveStartKey: lastEvaluatedKey,

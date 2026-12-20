@@ -331,8 +331,8 @@ describe('AgentPolicyModulator integration (via TestAgentConfigStack)', () => {
     it('creates a block alarm with correct threshold', () => {
       defaultTemplate.hasResourceProperties('AWS::CloudWatch::Alarm', {
         Threshold: 5,
-        MetricName: 'GuardrailBlocked',
-        Namespace: 'AWS/Bedrock',
+        MetricName: 'InvocationsIntervened',
+        Namespace: 'AWS/Bedrock/Guardrails',
         Period: 600,
       });
     });
@@ -340,9 +340,53 @@ describe('AgentPolicyModulator integration (via TestAgentConfigStack)', () => {
     it('creates an observation alarm with correct threshold', () => {
       defaultTemplate.hasResourceProperties('AWS::CloudWatch::Alarm', {
         Threshold: 20,
-        MetricName: 'GuardrailObserved',
-        Namespace: 'AWS/Bedrock',
+        MetricName: 'GuardrailObservedCount',
+        Namespace: 'Hecatoncheires',
         Period: 3600,
+      });
+    });
+  });
+
+  describe('Alarm dimensions', () => {
+    // A literal array matches exactly, in order. CDK renders dimensions sorted by name.
+    const logicalIdOf = (type: string): string => {
+      const ids = Object.keys(defaultTemplate.findResources(type));
+      expect(ids).toHaveLength(1);
+      return ids[0];
+    };
+
+    it('keys the block alarm on the stack guardrail ARN and the DRAFT version', () => {
+      const guardrailLogicalId = logicalIdOf('AWS::Bedrock::Guardrail');
+      defaultTemplate.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        Namespace: 'AWS/Bedrock/Guardrails',
+        MetricName: 'InvocationsIntervened',
+        Dimensions: [
+          { Name: 'GuardrailArn', Value: { 'Fn::GetAtt': [guardrailLogicalId, 'GuardrailArn'] } },
+          { Name: 'GuardrailVersion', Value: 'DRAFT' },
+        ],
+      });
+    });
+
+    it('keys the token and observation alarms on the inference profile entity ID', () => {
+      const entityId = {
+        'Fn::GetAtt': [
+          logicalIdOf('AWS::Bedrock::ApplicationInferenceProfile'),
+          'InferenceProfileId',
+        ],
+      };
+      defaultTemplate.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        Namespace: 'AWS/Bedrock',
+        MetricName: 'OutputTokenCount',
+        Dimensions: [{ Name: 'ModelId', Value: entityId }],
+      });
+      defaultTemplate.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        Namespace: 'Hecatoncheires',
+        MetricName: 'GuardrailObservedCount',
+        Dimensions: [
+          { Name: 'ConfigName', Value: 'sre-ops' },
+          { Name: 'ProfileEntityId', Value: entityId },
+          { Name: 'Stage', Value: 'test' },
+        ],
       });
     });
   });

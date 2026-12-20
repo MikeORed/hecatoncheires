@@ -10,3 +10,17 @@ export { IamStatementSchema, IamPolicyDocumentSchema } from './iam-policy.schema
 export { IamStatementTemplateSchema, ShapeTemplateSchema } from './shape-template.schema.js';
 export { GrantRecordSchema } from './grant-record.schema.js';
 export { MetricDatumSchema, MetricUnitSchema } from './metric-datum.schema.js';
+export {
+  GuardrailOutcomeSchema,
+  EnrichedInvocationSchemaV1,
+  readEnrichedInvocation,
+} from './enriched-invocation.schema.js';
+export type { EnrichedInvocationReadResult } from './enriched-invocation.schema.js';
+export {
+  OpsEventSchema,
+  GrantChangedDetailSchema,
+  CapabilityChangedDetailSchema,
+  BreakerTrippedDetailSchema,
+  DriftDetectedDetailSchema,
+  InvocationEnrichedDetailSchema,
+} from './ops-event.schema.js';

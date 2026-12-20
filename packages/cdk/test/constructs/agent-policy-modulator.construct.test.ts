@@ -22,9 +22,12 @@ const defaultBinding: ProfileBinding = {
   label: 'primary',
 };
 
+const TEST_GUARDRAIL_ARN = 'arn:aws:bedrock:us-east-1:123456789012:guardrail/guardrail-abc';
+
 function createTemplate(overrides?: {
   configName?: string;
   profileBindings?: ProfileBinding[];
+  guardrailArn?: string;
   thresholds?: {
     outputTokensPerHour: number;
     guardrailBlocksPer10Min: number;
@@ -57,6 +60,7 @@ function createTemplate(overrides?: {
     agentRole: mockRole,
     agentType: 'AgentCore Managed',
     guardrailId: 'guardrail-abc',
+    guardrailArn: overrides?.guardrailArn ?? TEST_GUARDRAIL_ARN,
     breakerLambda: mockLambda,
     agentRegistryTable: mockTable,
     stage: 'test',
@@ -97,11 +101,11 @@ describe('AgentPolicyModulator construct', () => {
       });
     });
 
-    it('creates a block alarm with GuardrailBlocked metric and 600s period', () => {
+    it('creates a block alarm with InvocationsIntervened metric and 600s period', () => {
       const template = createTemplate();
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
-        MetricName: 'GuardrailBlocked',
-        Namespace: 'AWS/Bedrock',
+        MetricName: 'InvocationsIntervened',
+        Namespace: 'AWS/Bedrock/Guardrails',
         Period: 600,
         Statistic: 'Sum',
         ComparisonOperator: 'GreaterThanOrEqualToThreshold',
@@ -112,11 +116,11 @@ describe('AgentPolicyModulator construct', () => {
       });
     });
 
-    it('creates an observation alarm with GuardrailObserved metric and 3600s period', () => {
+    it('creates an observation alarm with GuardrailObservedCount metric and 3600s period', () => {
       const template = createTemplate();
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
-        MetricName: 'GuardrailObserved',
-        Namespace: 'AWS/Bedrock',
+        MetricName: 'GuardrailObservedCount',
+        Namespace: 'Hecatoncheires',
         Period: 3600,
         Statistic: 'Sum',
         ComparisonOperator: 'GreaterThanOrEqualToThreshold',
@@ -127,23 +131,37 @@ describe('AgentPolicyModulator construct', () => {
       });
     });
 
-    it('filters each alarm on the InferenceProfileId dimension', () => {
+    it('keys each alarm on exactly its corrected namespace, metric, and dimension set', () => {
       const binding: ProfileBinding = {
         ...defaultBinding,
         profileEntityId: 'my-profile-entity',
       };
       const template = createTemplate({ profileBindings: [binding] });
+      // A literal array matches exactly, in order. CDK renders dimensions sorted by name.
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        AlarmName: 'hecaton-test-test-agent-primary-token-alarm',
+        Namespace: 'AWS/Bedrock',
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'my-profile-entity' }]),
+        Dimensions: [{ Name: 'ModelId', Value: 'my-profile-entity' }],
       });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
-        MetricName: 'GuardrailBlocked',
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'my-profile-entity' }]),
+        AlarmName: 'hecaton-test-test-agent-primary-block-alarm',
+        Namespace: 'AWS/Bedrock/Guardrails',
+        MetricName: 'InvocationsIntervened',
+        Dimensions: [
+          { Name: 'GuardrailArn', Value: TEST_GUARDRAIL_ARN },
+          { Name: 'GuardrailVersion', Value: 'DRAFT' },
+        ],
       });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
-        MetricName: 'GuardrailObserved',
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'my-profile-entity' }]),
+        AlarmName: 'hecaton-test-test-agent-primary-observation-alarm',
+        Namespace: 'Hecatoncheires',
+        MetricName: 'GuardrailObservedCount',
+        Dimensions: [
+          { Name: 'ConfigName', Value: 'test-agent' },
+          { Name: 'ProfileEntityId', Value: 'my-profile-entity' },
+          { Name: 'Stage', Value: 'test' },
+        ],
       });
     });
   });
@@ -173,12 +191,39 @@ describe('AgentPolicyModulator construct', () => {
       const template = createTemplate({ profileBindings: twoBindings });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-a-id' }]),
+        Dimensions: [{ Name: 'ModelId', Value: 'profile-a-id' }],
       });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-b-id' }]),
+        Dimensions: [{ Name: 'ModelId', Value: 'profile-b-id' }],
       });
+      template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        MetricName: 'GuardrailObservedCount',
+        Dimensions: Match.arrayWith([{ Name: 'ProfileEntityId', Value: 'profile-a-id' }]),
+      });
+      template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        MetricName: 'GuardrailObservedCount',
+        Dimensions: Match.arrayWith([{ Name: 'ProfileEntityId', Value: 'profile-b-id' }]),
+      });
+    });
+
+    it('points the block alarm of every profile at the same agent guardrail series', () => {
+      const template = createTemplate({ profileBindings: twoBindings });
+      const blockAlarms = Object.values(
+        template.findResources('AWS::CloudWatch::Alarm', {
+          Properties: { MetricName: 'InvocationsIntervened' },
+        }),
+      );
+      expect(blockAlarms.map((alarm) => alarm.Properties.AlarmName).sort()).toEqual([
+        'hecaton-test-test-agent-primary-block-alarm',
+        'hecaton-test-test-agent-secondary-block-alarm',
+      ]);
+      for (const alarm of blockAlarms) {
+        expect(alarm.Properties.Dimensions).toEqual([
+          { Name: 'GuardrailArn', Value: TEST_GUARDRAIL_ARN },
+          { Name: 'GuardrailVersion', Value: 'DRAFT' },
+        ]);
+      }
     });
 
     it('uses per-profile thresholds when provided', () => {
@@ -194,13 +239,13 @@ describe('AgentPolicyModulator construct', () => {
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
         Threshold: 10000,
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-a-id' }]),
+        Dimensions: [{ Name: 'ModelId', Value: 'profile-a-id' }],
       });
       // Secondary profile should fall back to agent-level default (50000)
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         MetricName: 'OutputTokenCount',
         Threshold: 50000,
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'profile-b-id' }]),
+        Dimensions: [{ Name: 'ModelId', Value: 'profile-b-id' }],
       });
     });
   });
@@ -363,6 +408,14 @@ describe('AgentPolicyModulator construct', () => {
       }).toThrow(/profileBindings must be non-empty/);
     });
 
+    it('throws when guardrailArn is empty, naming the alarm and the dimension', () => {
+      expect(() => {
+        createTemplate({ guardrailArn: '' });
+      }).toThrow(
+        /alarm hecaton-test-test-agent-primary-block-alarm has no value for dimension GuardrailArn/,
+      );
+    });
+
     it('throws when a threshold is zero', () => {
       expect(() => {
         createTemplate({
@@ -432,7 +485,8 @@ describe('AgentPolicyModulator construct', () => {
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         Namespace: 'AWS/Bedrock',
         MetricName: 'OutputTokenCount',
-        Dimensions: Match.arrayWith([{ Name: 'InferenceProfileId', Value: 'contract-profile-id' }]),
+        // Exactly one dimension: ModelId carries the profile entity ID (Phase 2 spike).
+        Dimensions: [{ Name: 'ModelId', Value: 'contract-profile-id' }],
         Statistic: 'Sum',
         Period: 3600,
         Threshold: 500,
@@ -460,7 +514,7 @@ describe('AgentPolicyModulator construct', () => {
       const template = createTemplate({ configName: 'test-agent' });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         AlarmName: 'hecaton-test-test-agent-primary-block-alarm',
-        MetricName: 'GuardrailBlocked',
+        MetricName: 'InvocationsIntervened',
       });
     });
 
@@ -468,7 +522,7 @@ describe('AgentPolicyModulator construct', () => {
       const template = createTemplate({ configName: 'test-agent' });
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         AlarmName: 'hecaton-test-test-agent-primary-observation-alarm',
-        MetricName: 'GuardrailObserved',
+        MetricName: 'GuardrailObservedCount',
       });
     });
   });

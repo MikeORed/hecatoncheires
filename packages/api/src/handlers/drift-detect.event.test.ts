@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { EnvVar, EVENT_SOURCE, EVENT_DETAIL_TYPE } from '@hecaton/core';
+import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach } from 'vitest';
+import { EnvVar, InternalError } from '@hecaton/core';
 
 import { handler, isKnownPrincipal } from './drift-detect.event.js';
 import type { DriftDetectEvent } from './drift-detect.event.js';
@@ -10,14 +10,13 @@ vi.mock('../shared/dependencies.js', () => ({
 }));
 
 import { getDriftDependencies } from '../shared/dependencies.js';
+import type { DriftDependencies } from '../shared/dependencies.js';
 
 function createMockDeps() {
   return {
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
-    },
-    snsNotifier: {
-      publish: vi.fn().mockResolvedValue(undefined),
+      emitBatch: vi.fn().mockResolvedValue([]),
     },
   };
 }
@@ -71,7 +70,6 @@ describe('drift-detect.event handler', () => {
       await handler(event);
 
       expect(mockDeps.busEmitter.emit).not.toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).not.toHaveBeenCalled();
     });
 
     it('takes no action when modifier matches via assumed-role ARN', async () => {
@@ -91,7 +89,6 @@ describe('drift-detect.event handler', () => {
       await handler(event);
 
       expect(mockDeps.busEmitter.emit).not.toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).not.toHaveBeenCalled();
     });
 
     it('takes no action when known principals use assumed-role format and modifier uses role format', async () => {
@@ -111,12 +108,11 @@ describe('drift-detect.event handler', () => {
       await handler(event);
 
       expect(mockDeps.busEmitter.emit).not.toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).not.toHaveBeenCalled();
     });
   });
 
   describe('unknown principal — emits alert', () => {
-    it('emits drift.detected event and publishes SNS alert for unknown principal', async () => {
+    it('emits drift.detected event for unknown principal', async () => {
       const mockDeps = createMockDeps();
       vi.mocked(getDriftDependencies).mockReturnValue(mockDeps);
       process.env[EnvVar.KNOWN_PRINCIPALS] = JSON.stringify([
@@ -126,22 +122,32 @@ describe('drift-detect.event handler', () => {
       const event = makeDriftEvent();
       await handler(event);
 
-      expect(mockDeps.busEmitter.emit).toHaveBeenCalledWith({
-        source: EVENT_SOURCE.DRIFT,
-        detailType: EVENT_DETAIL_TYPE.DRIFT_DETECTED,
-        detail: {
-          roleName: 'hecaton-dev-sre-ops-agent-role',
-          modifyingPrincipalArn: 'arn:aws:iam::123456789012:role/unknown-external-role',
-          apiAction: 'PutRolePolicy',
-          timestamp: '2024-03-15T10:30:00Z',
-          policyName: 'sneaky-policy',
-        },
-      });
-
-      expect(mockDeps.snsNotifier.publish).toHaveBeenCalledWith(
-        'Hecatoncheires Drift Alert: hecaton-dev-sre-ops-agent-role',
-        'Unauthorized IAM modification detected.\nRole: hecaton-dev-sre-ops-agent-role\nAction: PutRolePolicy\nPrincipal: arn:aws:iam::123456789012:role/unknown-external-role\nTime: 2024-03-15T10:30:00Z',
+      expect(mockDeps.busEmitter.emit).toHaveBeenCalledOnce();
+      const [emitted, correlationId] = mockDeps.busEmitter.emit.mock.calls[0];
+      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      expect(emitted.source).toBe('hecatoncheires.drift');
+      expect(emitted.detailType).toBe('drift.detected');
+      // The fields of the inline detail before the migration, plus envelopeVersion, with their
+      // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
+      const preMigrationFields = [
+        'roleName',
+        'modifyingPrincipalArn',
+        'apiAction',
+        'timestamp',
+        'policyName',
+      ];
+      expect(Object.keys(emitted.detail).sort()).toEqual(
+        [...preMigrationFields, 'envelopeVersion'].sort(),
       );
+      expect(emitted.detail).toEqual({
+        envelopeVersion: 1,
+        roleName: 'hecaton-dev-sre-ops-agent-role',
+        modifyingPrincipalArn: 'arn:aws:iam::123456789012:role/unknown-external-role',
+        apiAction: 'PutRolePolicy',
+        timestamp: '2024-03-15T10:30:00Z',
+        policyName: 'sneaky-policy',
+      });
+      expect(correlationId).toBeUndefined();
     });
 
     it('includes policyArn in drift event when present', async () => {
@@ -185,6 +191,61 @@ describe('drift-detect.event handler', () => {
       expect(emitCall.detail).not.toHaveProperty('policyName');
       expect(emitCall.detail).not.toHaveProperty('policyArn');
     });
+
+    it('omits empty policyName and policyArn from detail', async () => {
+      const mockDeps = createMockDeps();
+      vi.mocked(getDriftDependencies).mockReturnValue(mockDeps);
+      process.env[EnvVar.KNOWN_PRINCIPALS] = '[]';
+
+      const event = makeDriftEvent({
+        requestParameters: {
+          roleName: 'hecaton-dev-sre-ops-agent-role',
+          policyName: '',
+          policyArn: '',
+        },
+      });
+
+      await handler(event);
+
+      const emitCall = mockDeps.busEmitter.emit.mock.calls[0][0];
+      expect(emitCall.detail).not.toHaveProperty('policyName');
+      expect(emitCall.detail).not.toHaveProperty('policyArn');
+    });
+  });
+
+  describe('missing or non-string required fields — skips with a warning', () => {
+    // Only a direct invocation can carry these events: the deployed rule requires a roleName with
+    // the stage prefix.
+    it.each([
+      {
+        scenario: 'requestParameters has no roleName',
+        detail: { requestParameters: { policyName: 'sneaky-policy' } },
+        fields: ['requestParameters.roleName'],
+      },
+      {
+        scenario: 'requestParameters is missing',
+        detail: { requestParameters: undefined },
+        fields: ['requestParameters.roleName'],
+      },
+      { scenario: 'eventName is not a string', detail: { eventName: 42 }, fields: ['eventName'] },
+      { scenario: 'eventTime is missing', detail: { eventTime: undefined }, fields: ['eventTime'] },
+    ])('logs the field names and sends no alert when $scenario', async ({ detail, fields }) => {
+      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const mockDeps = createMockDeps();
+      vi.mocked(getDriftDependencies).mockReturnValue(mockDeps);
+      process.env[EnvVar.KNOWN_PRINCIPALS] = '[]';
+      const event = makeDriftEvent(detail as unknown as Partial<DriftDetectEvent['detail']>);
+
+      await expect(handler(event)).resolves.toBeUndefined();
+
+      expect(mockDeps.busEmitter.emit).not.toHaveBeenCalled();
+      // The exact arguments: field names only, with no request content and no principal ARN.
+      expect(consoleSpy).toHaveBeenCalledOnce();
+      expect(consoleSpy).toHaveBeenCalledWith(
+        'Skipping drift event: missing or non-string fields',
+        { fields },
+      );
+    });
   });
 
   describe('missing userIdentity.arn — skips gracefully', () => {
@@ -209,7 +270,6 @@ describe('drift-detect.event handler', () => {
       await handler(event);
 
       expect(mockDeps.busEmitter.emit).not.toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).not.toHaveBeenCalled();
       expect(consoleSpy).toHaveBeenCalled();
       consoleSpy.mockRestore();
     });
@@ -224,7 +284,6 @@ describe('drift-detect.event handler', () => {
       await handler(makeDriftEvent());
 
       expect(mockDeps.busEmitter.emit).toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).toHaveBeenCalled();
     });
 
     it('treats invalid JSON KNOWN_PRINCIPALS as empty list — alerts on everything', async () => {
@@ -236,7 +295,6 @@ describe('drift-detect.event handler', () => {
       await handler(makeDriftEvent());
 
       expect(mockDeps.busEmitter.emit).toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).toHaveBeenCalled();
       expect(consoleSpy).toHaveBeenCalled();
       consoleSpy.mockRestore();
     });
@@ -250,29 +308,43 @@ describe('drift-detect.event handler', () => {
       await handler(makeDriftEvent());
 
       expect(mockDeps.busEmitter.emit).toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).toHaveBeenCalled();
       expect(consoleSpy).toHaveBeenCalled();
       consoleSpy.mockRestore();
+    });
+  });
+
+  describe('notification path (Requirement 28)', () => {
+    it('has no SNS dependency: emits drift.detected with only the bus emitter', async () => {
+      // The Ops_Bus rule delivers the notification. The build type-checks this assertion.
+      expectTypeOf<DriftDependencies>().not.toHaveProperty('snsNotifier');
+      const deps: DriftDependencies = {
+        busEmitter: {
+          emit: vi.fn().mockResolvedValue(undefined),
+          emitBatch: vi.fn().mockResolvedValue([]),
+        },
+      };
+      vi.mocked(getDriftDependencies).mockReturnValue(deps);
+      process.env[EnvVar.KNOWN_PRINCIPALS] = '[]';
+
+      await expect(handler(makeDriftEvent())).resolves.toBeUndefined();
+
+      expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
     });
   });
 
   describe('error propagation', () => {
     it('propagates bus emitter failure for Lambda retry', async () => {
       const mockDeps = createMockDeps();
-      mockDeps.busEmitter.emit.mockRejectedValue(new Error('EventBridge failure'));
+      // The error the Bus_Emitter throws after its retries; the handler rethrows it unchanged.
+      const emitFailure = new InternalError('Failed to emit event after retries', {
+        originalError: 'PutEvents failed: ThrottlingException - Rate exceeded',
+      });
+      mockDeps.busEmitter.emit.mockRejectedValue(emitFailure);
       vi.mocked(getDriftDependencies).mockReturnValue(mockDeps);
       process.env[EnvVar.KNOWN_PRINCIPALS] = '[]';
 
-      await expect(handler(makeDriftEvent())).rejects.toThrow('EventBridge failure');
-    });
-
-    it('propagates SNS publish failure for Lambda retry', async () => {
-      const mockDeps = createMockDeps();
-      mockDeps.snsNotifier.publish.mockRejectedValue(new Error('SNS failure'));
-      vi.mocked(getDriftDependencies).mockReturnValue(mockDeps);
-      process.env[EnvVar.KNOWN_PRINCIPALS] = '[]';
-
-      await expect(handler(makeDriftEvent())).rejects.toThrow('SNS failure');
+      await expect(handler(makeDriftEvent())).rejects.toBe(emitFailure);
+      expect(mockDeps.busEmitter.emit).toHaveBeenCalledOnce();
     });
   });
 });

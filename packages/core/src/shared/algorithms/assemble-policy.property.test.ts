@@ -1,5 +1,5 @@
 // Feature: core-foundation, Property 7: Shape resolution rejects unknown shape names
-// Feature: core-foundation, Property 8: Policy assembly preserves all resolved statements without deduplication
+// Feature: core-foundation, Property 8: Policy assembly preserves every resolved statement once (updated by phase-2-telemetry-pipeline Requirement 2.4)
 // Feature: core-foundation, Property 9: Policy assembly always produces a valid IAM policy structure
 // Feature: multi-profile-identity, Property 4: Policy assembly resolves core-invocation from profile context
 
@@ -10,7 +10,7 @@ import type { PolicyAssemblyContext } from './assemble-policy.js';
 import { resolveShape } from './resolve-shape.js';
 import { ShapeNotFoundError } from '../../errors/index.js';
 import { IamPolicyDocumentSchema } from '../../schemas/index.js';
-import type { GrantRecord } from '../../types/index.js';
+import type { GrantRecord, IamStatement, ShapeTemplate } from '../../types/index.js';
 import { SHAPE_CATALOG } from '../../config/index.js';
 
 // --- Arbitrary Generators ---
@@ -87,6 +87,58 @@ const defaultContext: PolicyAssemblyContext = {
   profileArns: ['arn:aws:bedrock:us-east-1:123456789012:inference-profile/test-profile'],
 };
 
+/**
+ * The statements one core-invocation grant resolves to under `defaultContext`: each template
+ * statement on the profile ARN, and on the foundation models reached through that profile.
+ */
+function resolveCoreInvocationForDefaultContext(template: ShapeTemplate): IamStatement[] {
+  const [profileArn] = defaultContext.profileArns;
+  return template.statements.flatMap((stmt): IamStatement[] => [
+    { Effect: stmt.Effect, Action: stmt.Action, Resource: profileArn },
+    {
+      Effect: stmt.Effect,
+      Action: stmt.Action,
+      Resource: 'arn:aws:bedrock:*::foundation-model/*',
+      Condition: { StringEquals: { 'bedrock:InferenceProfileArn': profileArn } },
+    },
+  ]);
+}
+
+/**
+ * Oracle for the Duplicate_Statement normalization: Effect, Action and Resource as sorted sets,
+ * and Condition with sorted operator and condition keys.
+ */
+function normalizedStatement(statement: IamStatement): string {
+  const asSortedSet = (value: string | string[]) => [...new Set([value].flat())].sort();
+  const condition = statement.Condition;
+  return JSON.stringify([
+    statement.Effect,
+    asSortedSet(statement.Action),
+    asSortedSet(statement.Resource),
+    condition === undefined
+      ? null
+      : Object.keys(condition)
+          .sort()
+          .map((operator) => [
+            operator,
+            Object.keys(condition[operator])
+              .sort()
+              .map((key) => [key, condition[operator][key]]),
+          ]),
+  ]);
+}
+
+/** Keeps the first statement of each normalized form, in input order. */
+function withoutLaterDuplicates(statements: IamStatement[]): IamStatement[] {
+  const seen = new Set<string>();
+  return statements.filter((statement) => {
+    const key = normalizedStatement(statement);
+    const isFirst = !seen.has(key);
+    seen.add(key);
+    return isFirst;
+  });
+}
+
 describe('assemblePolicy property tests', () => {
   // **Validates: Requirements 5.2, 5.3, 5.4, 3.7**
 
@@ -117,26 +169,25 @@ describe('assemblePolicy property tests', () => {
     });
   });
 
-  describe('Property 8: Policy assembly preserves all resolved statements without deduplication', () => {
-    it('assembled policy Statement count equals sum of individually resolved statement counts', () => {
+  // phase-2-telemetry-pipeline Requirement 2.4 replaces the "without deduplication" rule of
+  // core-foundation Requirement 5.4: equal statements now appear once, at their first position.
+  describe('Property 8: Policy assembly preserves every resolved statement once', () => {
+    it('assembled policy equals the individually resolved statements with later duplicates removed', () => {
       fc.assert(
         fc.property(fc.array(arbValidGrant, { minLength: 1, maxLength: 5 }), (grants) => {
           const policy = assemblePolicy(grants, SHAPE_CATALOG, defaultContext);
 
-          // Manually resolve each grant and count the total statements
-          const expectedCount = grants.reduce((sum, grant) => {
+          // Manually resolve each grant in input order, keeping rows with equal identity.
+          // core-invocation produces TWO statements per template statement: one for the
+          // profile resource and one for the backing foundation models.
+          const resolved = grants.flatMap((grant) => {
             const template = SHAPE_CATALOG.find((t) => t.shapeName === grant.shapeName)!;
-            if (grant.shapeName === 'core-invocation') {
-              // core-invocation now produces TWO statements per template
-              // statement: one for the profile resource and one for the
-              // backing foundation models (gated by aws:InferenceProfileArn).
-              return sum + template.statements.length * 2;
-            }
-            const resolved = resolveShape(template, grant.parameters);
-            return sum + resolved.length;
-          }, 0);
+            return grant.shapeName === 'core-invocation'
+              ? resolveCoreInvocationForDefaultContext(template)
+              : resolveShape(template, grant.parameters);
+          });
 
-          expect(policy.Statement).toHaveLength(expectedCount);
+          expect(policy.Statement).toEqual(withoutLaterDuplicates(resolved));
         }),
         { numRuns: 100 },
       );

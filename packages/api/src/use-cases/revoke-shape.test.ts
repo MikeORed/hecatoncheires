@@ -1,14 +1,26 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import type { GrantRecord } from '@hecaton/core';
 
 import { revokeShape } from './revoke-shape.js';
 import type { Dependencies } from '../shared/dependencies.js';
+
+/** The ledger row that the revoke names. */
+const STORED_GRANT: GrantRecord = {
+  grantId: 'grant-123',
+  configName: 'test-agent',
+  shapeName: 'core-invocation',
+  parameters: {},
+  grantedAt: '2026-07-20T12:00:00.000Z',
+  grantedBy: 'admin@company.com',
+};
 
 function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
   return {
     grantLedger: {
       putGrant: vi.fn().mockResolvedValue(undefined),
+      putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
       deleteGrant: vi.fn().mockResolvedValue(undefined),
-      queryGrantsByConfig: vi.fn().mockResolvedValue([]),
+      queryGrantsByConfig: vi.fn().mockResolvedValue([STORED_GRANT]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
     },
     operatingPolicy: {
@@ -18,6 +30,7 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
     },
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
+      emitBatch: vi.fn().mockResolvedValue([]),
     },
     agentRegistry: {
       getByAgentId: vi.fn().mockResolvedValue(null),
@@ -38,6 +51,7 @@ describe('Feature: phase-1-api-package-setup', () => {
       const deps = createMockDeps({
         busEmitter: {
           emit: vi.fn().mockRejectedValue(new Error('EventBridge failure')),
+          emitBatch: vi.fn().mockResolvedValue([]),
         },
       });
 
@@ -50,10 +64,44 @@ describe('Feature: phase-1-api-package-setup', () => {
         grantId: 'grant-123',
         operation: 'revoked',
       });
+      expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+    });
+
+    it('if the GrantChanged event fails validation, revoke-shape still completes', async () => {
+      // No ledger row holds a non-string shapeName; the cast stands in for any detail value that
+      // createGrantChangedEvent rejects after the policy write.
+      const row: GrantRecord = { ...STORED_GRANT, shapeName: 42 as unknown as string };
+      const deps = createMockDeps({
+        grantLedger: {
+          putGrant: vi.fn().mockResolvedValue(undefined),
+          putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
+          deleteGrant: vi.fn().mockResolvedValue(undefined),
+          queryGrantsByConfig: vi.fn().mockResolvedValue([row]),
+          scanAllConfigs: vi.fn().mockResolvedValue([]),
+        },
+      });
+
+      const result = await revokeShape(
+        { configName: 'test-agent', roleName: 'test-role', grantId: 'grant-123' },
+        deps,
+      );
+
+      expect(result).toEqual({
+        configName: 'test-agent',
+        grantId: 'grant-123',
+        operation: 'revoked',
+      });
+      expect(deps.operatingPolicy.writePolicy).toHaveBeenCalledOnce();
+      expect(deps.grantLedger.deleteGrant).toHaveBeenCalledWith('test-agent', 'grant-123');
+      expect(deps.busEmitter.emit).not.toHaveBeenCalled();
     });
   });
 
   describe('revoke-shape happy path', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('deletes grant, reassembles policy, writes policy, and returns confirmation', async () => {
       const deps = createMockDeps();
 
@@ -63,9 +111,44 @@ describe('Feature: phase-1-api-package-setup', () => {
       );
 
       expect(deps.grantLedger.deleteGrant).toHaveBeenCalledWith('test-agent', 'grant-123');
+      // One read: the policy is assembled from the rows read before the delete.
+      expect(deps.grantLedger.queryGrantsByConfig).toHaveBeenCalledOnce();
       expect(deps.grantLedger.queryGrantsByConfig).toHaveBeenCalledWith('test-agent');
       expect(deps.operatingPolicy.writePolicy).toHaveBeenCalled();
       expect(result.operation).toBe('revoked');
+    });
+
+    it('emits GrantChanged with the pre-migration source, detail type, and detail fields', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-07-21T08:30:00.000Z'));
+      const deps = createMockDeps();
+
+      await revokeShape(
+        { configName: 'test-agent', roleName: 'test-role', grantId: 'grant-123' },
+        deps,
+      );
+
+      expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+      const [event, correlationId] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
+      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      expect(event.source).toBe('hecatoncheires.api');
+      expect(event.detailType).toBe('GrantChanged');
+      // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
+      // values; timestamp is the revoke time. No correlationId is supplied, so the detail has none
+      // (Requirement 6.7).
+      const preMigrationFields = ['configName', 'grantId', 'shapeName', 'action', 'timestamp'];
+      expect(Object.keys(event.detail).sort()).toEqual(
+        [...preMigrationFields, 'envelopeVersion'].sort(),
+      );
+      expect(event.detail).toEqual({
+        envelopeVersion: 1,
+        configName: 'test-agent',
+        grantId: 'grant-123',
+        shapeName: 'core-invocation',
+        action: 'revoked',
+        timestamp: '2026-07-21T08:30:00.000Z',
+      });
+      expect(correlationId).toBeUndefined();
     });
   });
 });

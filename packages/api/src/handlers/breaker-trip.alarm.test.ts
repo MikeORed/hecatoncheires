@@ -14,6 +14,7 @@ function createMockDeps() {
   return {
     grantLedger: {
       putGrant: vi.fn().mockResolvedValue(undefined),
+      putGrantIfAbsent: vi.fn().mockResolvedValue({ status: 'created' }),
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
@@ -25,6 +26,7 @@ function createMockDeps() {
     },
     busEmitter: {
       emit: vi.fn().mockResolvedValue(undefined),
+      emitBatch: vi.fn().mockResolvedValue([]),
     },
     agentRegistry: {
       getByAgentId: vi.fn().mockResolvedValue(null),
@@ -34,9 +36,6 @@ function createMockDeps() {
       updateBreakerState: vi.fn().mockResolvedValue(undefined),
       registerAgent: vi.fn().mockResolvedValue(undefined),
       listAll: vi.fn().mockResolvedValue([]),
-    },
-    snsNotifier: {
-      publish: vi.fn().mockResolvedValue(undefined),
     },
   };
 }
@@ -165,10 +164,15 @@ describe('breaker-trip.alarm handler', () => {
         'tripped',
         'breaker-tripped',
       );
-      expect(mockDeps.busEmitter.emit).toHaveBeenCalled();
-      expect(mockDeps.snsNotifier.publish).toHaveBeenCalledWith(
-        'Breaker tripped: test-managed',
-        expect.stringContaining('test-managed'),
+      // The Ops_Bus rule builds the notification from this event, so it carries the names.
+      expect(mockDeps.busEmitter.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          detailType: 'BreakerTripped',
+          detail: expect.objectContaining({
+            configName: 'test-managed',
+            alarmName: 'hecaton-dev-test-managed-composite',
+          }),
+        }),
       );
     });
 

@@ -1,4 +1,4 @@
-import { EnvVar } from '@hecaton/core';
+import { EnvVar, createDriftDetectedEvent } from '@hecaton/core';
 import { getDriftDependencies } from '../shared/dependencies.js';
 
 /**
@@ -94,6 +94,20 @@ function parseKnownPrincipals(): string[] {
   }
 }
 
+/**
+ * Paths of the fields that the `drift.detected` detail requires and that are missing from the
+ * event or are not strings. The CloudTrail events that the deployed rule delivers hold all three as
+ * strings; a direct invocation may not, and may also omit `requestParameters`.
+ */
+function invalidRequiredFields(detail: DriftDetectEvent['detail']): string[] {
+  const required: Record<string, unknown> = {
+    'requestParameters.roleName': detail.requestParameters?.roleName,
+    eventName: detail.eventName,
+    eventTime: detail.eventTime,
+  };
+  return Object.keys(required).filter((path) => typeof required[path] !== 'string');
+}
+
 export async function handler(event: DriftDetectEvent): Promise<void> {
   // 1. Gracefully handle missing userIdentity.arn
   const modifierArn = event.detail?.userIdentity?.arn;
@@ -102,40 +116,42 @@ export async function handler(event: DriftDetectEvent): Promise<void> {
     return;
   }
 
-  // 2. Parse known principals from environment
+  // 2. Skip, as step 1 does, an event without the string fields that the drift.detected detail
+  //    requires, so the factory below does not reject it. Only a direct invocation gets here: the
+  //    deployed rule matches only events whose roleName has the stage prefix. The warning lists the
+  //    field names and holds no request content.
+  const invalidFields = invalidRequiredFields(event.detail);
+  if (invalidFields.length > 0) {
+    console.warn('Skipping drift event: missing or non-string fields', { fields: invalidFields });
+    return;
+  }
+
+  // 3. Parse known principals from environment
   const knownPrincipals = parseKnownPrincipals();
 
-  // 3. If modifier is a known platform principal, take no action
+  // 4. If modifier is a known platform principal, take no action
   if (isKnownPrincipal(modifierArn, knownPrincipals)) {
     return;
   }
 
-  // 4. Unknown principal — emit drift.detected event and publish SNS alert
+  // 5. Unknown principal — emit drift.detected event. The handler sends no notification itself:
+  //    the Ops_Bus rule for drift.detected delivers it. An emit failure propagates so that the
+  //    asynchronous invocation retries.
   const deps = getDriftDependencies();
   const { eventName, eventTime, requestParameters } = event.detail;
   const roleName = requestParameters.roleName;
 
-  await deps.busEmitter.emit({
-    source: 'hecatoncheires.drift',
-    detailType: 'drift.detected',
-    detail: {
+  // The factory takes the source and detail type from the Source_Constants. Step 2 checked the
+  // fields it requires; a policyName or policyArn that is present but not a string still makes it
+  // throw ValidationError. Empty policy fields stay out of the detail.
+  await deps.busEmitter.emit(
+    createDriftDetectedEvent({
       roleName,
       modifyingPrincipalArn: modifierArn,
       apiAction: eventName,
       timestamp: eventTime,
       ...(requestParameters.policyName && { policyName: requestParameters.policyName }),
       ...(requestParameters.policyArn && { policyArn: requestParameters.policyArn }),
-    },
-  });
-
-  const subject = `Hecatoncheires Drift Alert: ${roleName}`;
-  const message = [
-    'Unauthorized IAM modification detected.',
-    `Role: ${roleName}`,
-    `Action: ${eventName}`,
-    `Principal: ${modifierArn}`,
-    `Time: ${eventTime}`,
-  ].join('\n');
-
-  await deps.snsNotifier.publish(subject, message);
+    }),
+  );
 }

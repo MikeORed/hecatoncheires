@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { InternalError, ProfileExclusivityError } from '@hecaton/core';
+import { DynamoDBClient, GetItemCommand, QueryCommand } from '@aws-sdk/client-dynamodb';
+import { InternalError, ProfileExclusivityError, REGISTRY_INDEXES } from '@hecaton/core';
 
+import type { AgentRegistryPort } from '../../ports/agent-registry.port.js';
 import { AgentRegistryAdapter } from './agent-registry.adapter.js';
+
+/** An application inference profile ARN in the form of the spike fixtures. */
+const PROFILE_ENTITY_ID = 'a1b2c3d4e5f6';
+const PROFILE_ARN = `arn:aws:bedrock:us-east-1:111111111111:application-inference-profile/${PROFILE_ENTITY_ID}`;
 
 describe('AgentRegistryAdapter', () => {
   let mockClient: { send: ReturnType<typeof vi.fn> };
@@ -115,62 +120,69 @@ describe('AgentRegistryAdapter', () => {
     });
   });
 
+  // Requirement 11.10: the lookup reads the PROFILE#{entityId} rows and queries no index.
   describe('getByProfileArn', () => {
-    it('performs two-step lookup: GSI query then GetItemCommand', async () => {
+    it('sends the getByProfileEntityId commands for the entity ID in the ARN, with no index', async () => {
       mockClient.send
         .mockResolvedValueOnce({
           Items: [{ agentId: { S: 'agent-001' } }],
         })
         .mockResolvedValueOnce({ Item: testAgentItem });
 
-      const result = await adapter.getByProfileArn(
-        'arn:aws:bedrock:us-east-1:123:inference-profile/test-primary',
-      );
+      const result = await adapter.getByProfileArn(PROFILE_ARN);
 
       expect(mockClient.send).toHaveBeenCalledTimes(2);
 
-      // First call: QueryCommand against profileArn-index
+      // First call: QueryCommand on the table's own key, PROFILE#{entityId}
       const queryCommand = mockClient.send.mock.calls[0][0];
-      expect(queryCommand.input.TableName).toBe('test-table');
-      expect(queryCommand.input.IndexName).toBe('profileArn-index');
-      expect(queryCommand.input.KeyConditionExpression).toBe('profileArn = :arn');
-      expect(queryCommand.input.ExpressionAttributeValues).toEqual({
-        ':arn': { S: 'arn:aws:bedrock:us-east-1:123:inference-profile/test-primary' },
+      expect(queryCommand).toBeInstanceOf(QueryCommand);
+      expect(queryCommand.input).toStrictEqual({
+        TableName: 'test-table',
+        KeyConditionExpression: 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': { S: `PROFILE#${PROFILE_ENTITY_ID}` } },
+        Limit: 1,
       });
-      expect(queryCommand.input.Limit).toBe(1);
 
       // Second call: GetItemCommand with resolved agentId
       const getCommand = mockClient.send.mock.calls[1][0];
-      expect(getCommand.input.TableName).toBe('test-table');
-      expect(getCommand.input.Key).toEqual({
-        pk: { S: 'AGENT#agent-001' },
-        sk: { S: '#META' },
+      expect(getCommand).toBeInstanceOf(GetItemCommand);
+      expect(getCommand.input).toStrictEqual({
+        TableName: 'test-table',
+        Key: { pk: { S: 'AGENT#agent-001' }, sk: { S: '#META' } },
       });
 
       expect(result).toEqual(expectedRecord);
     });
 
-    it('returns null when GSI query returns empty', async () => {
-      mockClient.send.mockResolvedValue({ Items: [] });
+    it.each([
+      {
+        kind: 'a system-defined inference profile ARN',
+        arn: 'arn:aws:bedrock:us-east-1:123:inference-profile/test-primary',
+      },
+      { kind: 'a foundation-model ID', arn: 'anthropic.claude-3-sonnet' },
+      { kind: 'an empty string', arn: '' },
+    ])('returns null for $kind without calling DynamoDB', async ({ arn }) => {
+      const result = await adapter.getByProfileArn(arn);
 
-      const result = await adapter.getByProfileArn('arn:nonexistent');
       expect(result).toBeNull();
-      expect(mockClient.send).toHaveBeenCalledOnce();
+      expect(mockClient.send).not.toHaveBeenCalled();
     });
 
-    it('returns null when GSI query result has no agentId field', async () => {
-      mockClient.send.mockResolvedValue({
-        Items: [{ someOtherField: { S: 'value' } }],
-      });
+    it('returns null when no PROFILE# row exists for the entity ID', async () => {
+      mockClient.send.mockResolvedValue({ Items: [] });
 
-      const result = await adapter.getByProfileArn('arn:some-profile');
+      const result = await adapter.getByProfileArn(PROFILE_ARN);
+
       expect(result).toBeNull();
       expect(mockClient.send).toHaveBeenCalledOnce();
+      expect(mockClient.send.mock.calls[0][0].input.ExpressionAttributeValues).toEqual({
+        ':pk': { S: `PROFILE#${PROFILE_ENTITY_ID}` },
+      });
     });
 
     it('wraps SDK errors in InternalError', async () => {
       mockClient.send.mockRejectedValue(new Error('Throttled'));
-      await expect(adapter.getByProfileArn('arn:test')).rejects.toThrow(InternalError);
+      await expect(adapter.getByProfileArn(PROFILE_ARN)).rejects.toThrow(InternalError);
     });
   });
 
@@ -540,6 +552,43 @@ describe('AgentRegistryAdapter', () => {
       const firstLock = command.input.TransactItems[0].Put;
       expect(firstLock.ConditionExpression).toBe('attribute_not_exists(pk) OR agentId = :aid');
       expect(firstLock.ExpressionAttributeValues[':aid']).toEqual({ S: testRecord.agentId });
+    });
+  });
+
+  // Requirement 11.11: the adapter queries only the Registry_Index names in @hecaton/core. The
+  // @hecaton/cdk test registry-index.test.ts asserts that the registry table defines each of them.
+  describe('Registry_Index names', () => {
+    it('sends only IndexName values from REGISTRY_INDEXES across every port method', async () => {
+      mockClient.send.mockImplementation(async (command: unknown) => {
+        if (command instanceof GetItemCommand) return { Item: testAgentItem };
+        if (command instanceof QueryCommand) return { Items: [testAgentItem] };
+        return {};
+      });
+
+      // Typed against the port, so a new port method does not compile until it is driven here.
+      const driveOnce: Record<keyof AgentRegistryPort, () => Promise<unknown>> = {
+        getByAgentId: () => adapter.getByAgentId('agent-001'),
+        getByProfileArn: () => adapter.getByProfileArn(PROFILE_ARN),
+        getByProfileEntityId: () => adapter.getByProfileEntityId(PROFILE_ENTITY_ID),
+        getByConfigName: () => adapter.getByConfigName('test-agent'),
+        registerAgent: () => adapter.registerAgent(expectedRecord),
+        updateBreakerState: () =>
+          adapter.updateBreakerState('agent-001', 'tripped', 'breaker-tripped'),
+        listAll: () => adapter.listAll(),
+      };
+      for (const drive of Object.values(driveOnce)) {
+        await drive();
+      }
+
+      const indexNames: unknown[] = mockClient.send.mock.calls
+        .map(([command]) => command.input.IndexName)
+        .filter((indexName) => indexName !== undefined);
+
+      // listAll reads the #META rows through gsi1, so at least one name is recorded.
+      expect(indexNames).toContain(REGISTRY_INDEXES.gsi1);
+      for (const indexName of indexNames) {
+        expect(Object.values(REGISTRY_INDEXES)).toContain(indexName);
+      }
     });
   });
 });

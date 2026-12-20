@@ -187,6 +187,54 @@ describe('NamingGenerator', () => {
     });
   });
 
+  describe('telemetry pipeline and notification routing names', () => {
+    it.each([
+      {
+        stage: 'dev',
+        lambda: 'hecaton-dev-enrich-invocation-log',
+        subscriptionFilter: 'hecaton-dev-enrich-invocation-log',
+        failureQueue: 'hecaton-dev-enrich-failures',
+        routingDlq: 'hecaton-dev-routing-dlq',
+        rules: { breaker: 'hecaton-dev-notify-breaker', drift: 'hecaton-dev-notify-drift' },
+        dashboard: 'hecaton-dev-fleet',
+      },
+      {
+        stage: 'itest',
+        lambda: 'hecaton-itest-enrich-invocation-log',
+        subscriptionFilter: 'hecaton-itest-enrich-invocation-log',
+        failureQueue: 'hecaton-itest-enrich-failures',
+        routingDlq: 'hecaton-itest-routing-dlq',
+        rules: { breaker: 'hecaton-itest-notify-breaker', drift: 'hecaton-itest-notify-drift' },
+        dashboard: 'hecaton-itest-fleet',
+      },
+    ])('follow hecaton-{stage}-{purpose} for stage $stage', (expected) => {
+      const naming = new NamingGenerator(expected.stage);
+      expect(naming.enrichmentLambdaName()).toBe(expected.lambda);
+      expect(naming.enrichmentSubscriptionFilterName()).toBe(expected.subscriptionFilter);
+      expect(naming.enrichmentFailureQueueName()).toBe(expected.failureQueue);
+      expect(naming.routingDlqName()).toBe(expected.routingDlq);
+      expect(naming.notificationRuleNames()).toEqual(expected.rules);
+      expect(naming.fleetDashboardName()).toBe(expected.dashboard);
+    });
+
+    it.each(['dev', 'itest', 'staging'])('fit the AWS name limits for stage "%s"', (stage) => {
+      const naming = new NamingGenerator(stage);
+      // Lambda function name: up to 64 characters of [A-Za-z0-9_-].
+      expect(naming.enrichmentLambdaName()).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+      // CloudWatch Logs subscription filter name: up to 512 characters, no ':' or '*'.
+      expect(naming.enrichmentSubscriptionFilterName()).toMatch(/^[^:*]{1,512}$/);
+      // SQS standard queue name: up to 80 characters of [A-Za-z0-9_-].
+      expect(naming.enrichmentFailureQueueName()).toMatch(/^[A-Za-z0-9_-]{1,80}$/);
+      expect(naming.routingDlqName()).toMatch(/^[A-Za-z0-9_-]{1,80}$/);
+      // EventBridge rule name: up to 64 characters of [.\-_A-Za-z0-9].
+      for (const rule of Object.values(naming.notificationRuleNames())) {
+        expect(rule).toMatch(/^[.\-_A-Za-z0-9]{1,64}$/);
+      }
+      // CloudWatch dashboard name: up to 255 characters of [A-Za-z0-9_-].
+      expect(naming.fleetDashboardName()).toMatch(/^[A-Za-z0-9_-]{1,255}$/);
+    });
+  });
+
   describe('infrastructure naming across stages', () => {
     it.each([
       { stage: 'prod', expected: 'hecaton-prod-ops-bus' },

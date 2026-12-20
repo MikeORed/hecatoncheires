@@ -23,7 +23,6 @@
     "@aws-sdk/client-dynamodb": "3.1194.0",
     "@aws-sdk/client-eventbridge": "3.1194.0",
     "@aws-sdk/client-iam": "3.1194.0",
-    "@aws-sdk/client-sns": "3.1194.0",
     "@hecaton/core": "workspace:*",
     "esbuild": "^0.28",
     "zod": "^3.23"

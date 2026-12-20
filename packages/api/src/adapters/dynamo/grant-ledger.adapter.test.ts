@@ -1,9 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { InternalError } from '@hecaton/core';
+import {
+  ConditionalCheckFailedException,
+  DynamoDBClient,
+  GetItemCommand,
+  ProvisionedThroughputExceededException,
+  PutItemCommand,
+} from '@aws-sdk/client-dynamodb';
+import { GrantConflictError, InternalError } from '@hecaton/core';
 
 import { GrantLedgerAdapter } from './grant-ledger.adapter.js';
+import { toPersistence } from './dto/grant-record.mapper.js';
 import type { GrantRecord } from '@hecaton/core';
+
+function conditionalCheckFailed(): ConditionalCheckFailedException {
+  return new ConditionalCheckFailedException({
+    message: 'The conditional request failed',
+    $metadata: {},
+  });
+}
 
 describe('GrantLedgerAdapter', () => {
   let mockClient: { send: ReturnType<typeof vi.fn> };
@@ -38,6 +52,90 @@ describe('GrantLedgerAdapter', () => {
     it('wraps SDK errors in InternalError', async () => {
       mockClient.send.mockRejectedValue(new Error('DynamoDB timeout'));
       await expect(adapter.putGrant(testGrant)).rejects.toThrow(InternalError);
+    });
+  });
+
+  describe('putGrantIfAbsent', () => {
+    it('sends a conditional PutItemCommand with the mapped item and returns created', async () => {
+      mockClient.send.mockResolvedValueOnce({});
+
+      const result = await adapter.putGrantIfAbsent(testGrant);
+
+      expect(result).toEqual({ status: 'created' });
+      expect(mockClient.send).toHaveBeenCalledOnce();
+      const command = mockClient.send.mock.calls[0][0] as PutItemCommand;
+      expect(command).toBeInstanceOf(PutItemCommand);
+      expect(command.input).toEqual({
+        TableName: 'test-table',
+        Item: toPersistence(testGrant),
+        ConditionExpression: 'attribute_not_exists(grantId)',
+      });
+    });
+
+    it('returns the stored row from a consistent GetItem when the condition fails', async () => {
+      const storedGrant: GrantRecord = {
+        ...testGrant,
+        grantedAt: '2026-07-19T08:30:00.000Z',
+        grantedBy: 'first-operator@company.com',
+      };
+      mockClient.send
+        .mockRejectedValueOnce(conditionalCheckFailed())
+        .mockResolvedValueOnce({ Item: toPersistence(storedGrant) });
+
+      const result = await adapter.putGrantIfAbsent(testGrant);
+
+      expect(result).toEqual({ status: 'exists', existing: storedGrant });
+      expect(mockClient.send).toHaveBeenCalledTimes(2);
+      const command = mockClient.send.mock.calls[1][0] as GetItemCommand;
+      expect(command).toBeInstanceOf(GetItemCommand);
+      expect(command.input).toEqual({
+        TableName: 'test-table',
+        Key: {
+          configName: { S: 'test-agent' },
+          grantId: { S: '01912345-6789-7abc-8def-0123456789ab' },
+        },
+        ConsistentRead: true,
+      });
+    });
+
+    it('wraps any other PutItem error in InternalError and sends no GetItem', async () => {
+      mockClient.send.mockRejectedValueOnce(
+        new ProvisionedThroughputExceededException({ message: 'Rate exceeded', $metadata: {} }),
+      );
+
+      const attempt = adapter.putGrantIfAbsent(testGrant);
+
+      await expect(attempt).rejects.toThrow(InternalError);
+      await expect(attempt).rejects.toMatchObject({ details: { originalError: 'Rate exceeded' } });
+      expect(mockClient.send).toHaveBeenCalledOnce();
+    });
+
+    it('throws GrantConflictError when the row is gone by the time it is read', async () => {
+      mockClient.send.mockRejectedValueOnce(conditionalCheckFailed()).mockResolvedValueOnce({});
+
+      const attempt = adapter.putGrantIfAbsent(testGrant);
+
+      await expect(attempt).rejects.toThrow(GrantConflictError);
+      await expect(attempt).rejects.toMatchObject({
+        code: 'GRANT_CONFLICT',
+        details: { configName: 'test-agent', grantId: '01912345-6789-7abc-8def-0123456789ab' },
+      });
+      expect(mockClient.send).toHaveBeenCalledTimes(2);
+    });
+
+    it('wraps a GetItem error in InternalError', async () => {
+      mockClient.send
+        .mockRejectedValueOnce(conditionalCheckFailed())
+        .mockRejectedValueOnce(new Error('Service unavailable'));
+
+      await expect(adapter.putGrantIfAbsent(testGrant)).rejects.toThrow(InternalError);
+    });
+
+    it('throws InternalError without calling DynamoDB when grantId is missing', async () => {
+      const { grantId: _grantId, ...grantWithoutId } = testGrant;
+
+      await expect(adapter.putGrantIfAbsent(grantWithoutId)).rejects.toThrow(InternalError);
+      expect(mockClient.send).not.toHaveBeenCalled();
     });
   });
 

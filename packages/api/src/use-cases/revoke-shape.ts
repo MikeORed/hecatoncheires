@@ -1,8 +1,13 @@
-import { assemblePolicy, SHAPE_CATALOG } from '@hecaton/core';
+import {
+  assemblePolicy,
+  createGrantChangedEvent,
+  sameGrantIdentity,
+  selectGrantsByIdentity,
+  SHAPE_CATALOG,
+} from '@hecaton/core';
 import type { PolicyAssemblyContext } from '@hecaton/core';
 
 import type { Dependencies } from '../shared/dependencies.js';
-import { toGrantChangedEvent } from '../adapters/eventbridge/dto/event.mapper.js';
 
 export interface RevokeShapeInput {
   configName: string;
@@ -17,26 +22,56 @@ export interface RevokeShapeResult {
 }
 
 /**
- * Revoke-shape use-case.
+ * Revoke-shape use-case. Removes a capability completely: the row named by `grantId` and every
+ * other row of the config with the same Grant_Identity (legacy duplicates with random IDs).
  *
- * Deletes the grant from the ledger, reassembles the operating policy from
- * remaining grants, writes the policy to IAM, and emits an event (best-effort).
+ * Reads the config's rows once. When no row has `grantId`, returns the confirmation and changes
+ * nothing: no ledger delete, no policy write, and no event. Otherwise assembles the operating
+ * policy from the rows of the other identities, deletes the duplicates, writes the policy to IAM,
+ * deletes the named row, and emits `GrantChanged` with the named row's `shapeName` (best-effort).
+ *
+ * The policy comes from the rows already read, not from a second query: DynamoDB queries are
+ * eventually consistent, so a query right after the deletes can still return the deleted rows.
  */
 export async function revokeShape(
   input: RevokeShapeInput,
   deps: Dependencies,
 ): Promise<RevokeShapeResult> {
-  // 1. Delete the grant from the ledger
-  await deps.grantLedger.deleteGrant(input.configName, input.grantId);
+  const result: RevokeShapeResult = {
+    configName: input.configName,
+    grantId: input.grantId,
+    operation: 'revoked',
+  };
 
-  // 2. Query remaining grants
-  const remainingGrants = await deps.grantLedger.queryGrantsByConfig(input.configName);
+  // 1. Find the named row. An unknown grantId changes nothing.
+  const rows = await deps.grantLedger.queryGrantsByConfig(input.configName);
+  const chosen = rows.find((row) => row.grantId === input.grantId);
+  if (chosen === undefined) {
+    return result;
+  }
 
-  // 3. Assemble the operating policy from remaining grants
+  // 2. Assemble the operating policy from the rows of every other identity, before any delete,
+  //    so a failed registry read or assembly changes nothing
+  const remaining = rows.filter((row) => !sameGrantIdentity(row, chosen));
   const agentRecord = await deps.agentRegistry.getByConfigName(input.configName);
   const profileArns = agentRecord?.profiles.map((p) => p.profileArn) ?? [];
   const context: PolicyAssemblyContext = { profileArns };
-  const policyDocument = assemblePolicy(remainingGrants, SHAPE_CATALOG, context);
+  const policyDocument = assemblePolicy(remaining, SHAPE_CATALOG, context);
+
+  // Steps 3-5 delete the named row last. A revoke of an unknown grantId writes no policy, so if
+  // the named row went first and a later step failed, a retry would find nothing to revoke and
+  // leave the capability in IAM. Keeping the row until the policy is written lets a retry repeat
+  // the steps, which are idempotent. Duplicates go before the policy write, so a failed delete
+  // leaves IAM and the ledger in step; only a failed final delete leaves the policy revoked while
+  // the ledger holds the row, and the caller gets the error to retry.
+
+  // 3. Delete the other rows with the named row's Grant_Identity
+  const duplicateIds = selectGrantsByIdentity(rows, chosen)
+    .map((row) => row.grantId)
+    .filter((grantId): grantId is string => grantId !== undefined && grantId !== input.grantId);
+  for (const grantId of duplicateIds) {
+    await deps.grantLedger.deleteGrant(input.configName, grantId);
+  }
 
   // 4. Write the assembled policy to IAM
   await deps.operatingPolicy.writePolicy(
@@ -45,12 +80,17 @@ export async function revokeShape(
     policyDocument,
   );
 
-  // 5. Emit grant-changed event (best-effort)
+  // 5. Delete the named row
+  await deps.grantLedger.deleteGrant(input.configName, input.grantId);
+
+  // 6. Emit grant-changed event (best-effort). The event is built inside the try, so a
+  //    ValidationError from the factory is swallowed like an emit failure and cannot fail a revoke
+  //    whose policy is already written.
   try {
-    const event = toGrantChangedEvent({
+    const event = createGrantChangedEvent({
       configName: input.configName,
       grantId: input.grantId,
-      shapeName: '',
+      shapeName: chosen.shapeName,
       action: 'revoked',
       timestamp: new Date().toISOString(),
     });
@@ -59,9 +99,5 @@ export async function revokeShape(
     // Best-effort — failure is swallowed
   }
 
-  return {
-    configName: input.configName,
-    grantId: input.grantId,
-    operation: 'revoked',
-  };
+  return result;
 }

@@ -87,6 +87,11 @@ const CHECKS: Record<string, Check> = {
   'AWS::Logs::ResourcePolicy.PolicyName': (v) => generatedPolicyName(v),
   'AWS::Events::EventBus.Name': (v, c) => v === c.naming.busName(),
   'AWS::Events::Archive.ArchiveName': (v, c) => v === `${c.naming.busName()}-archive`,
+  'AWS::Events::Rule.Name': (v, c) => {
+    const rules = c.naming.notificationRuleNames();
+    return v === rules.breaker || v === rules.drift;
+  },
+  'AWS::SQS::Queue.QueueName': (v, c) => v === c.naming.routingDlqName(),
   'AWS::SNS::Topic.TopicName': (v, c) => v === c.naming.snsTopicName(),
   'AWS::DynamoDB::Table.TableName': (v, c) =>
     v === c.naming.tableName() || v === c.naming.agentRegistryTableName(),
