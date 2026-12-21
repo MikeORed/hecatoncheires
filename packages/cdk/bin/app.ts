@@ -141,7 +141,7 @@ for (const seedConfig of managedSeeds) {
     env,
   } as AgentCoreManagedStackProps);
 
-  managedStack.addDependency(sharedInfra);
+  managedStack.addStackDependency(sharedInfra);
 }
 
 app.synth();

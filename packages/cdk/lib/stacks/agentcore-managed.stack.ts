@@ -235,7 +235,7 @@ export class AgentCoreManagedStack extends AgentConfigStack {
 
     // Add DependsOn to the AgentIdentity role (ensures role is fully created before harness)
     const roleCfnResource = this.identity.role.node.defaultChild as cdk.CfnResource;
-    harness.addDependency(roleCfnResource);
+    harness.addResourceDependency(roleCfnResource);
 
     // Create CfnOutput for harnessArn
     new cdk.CfnOutput(this, 'HarnessArn', {

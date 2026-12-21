@@ -187,6 +187,8 @@ export class AgentIdentity extends Construct {
         // memory. A managed harness persists/loads conversation state in
         // AgentCore Memory every turn, so without this the harness cannot
         // complete an invocation (observed: AccessDenied on ListEvents).
+        // When a guardrail blocks a request, the managed harness rewrites the
+        // blocked message in memory and calls DeleteEvent (DEF-P2-02).
         // Scoped to this stage's memory resources by naming convention.
         new iam.PolicyStatement({
           sid: 'AgentCoreMemory',
@@ -197,6 +199,7 @@ export class AgentIdentity extends Construct {
             'bedrock-agentcore:GetEvent',
             'bedrock-agentcore:ListSessions',
             'bedrock-agentcore:RetrieveMemories',
+            'bedrock-agentcore:DeleteEvent',
           ],
           resources: [`arn:aws:bedrock-agentcore:*:*:memory/${naming.projectPrefix}_${stage}_*`],
         }),
@@ -245,6 +248,7 @@ export class AgentIdentity extends Construct {
               'bedrock-agentcore:GetEvent',
               'bedrock-agentcore:ListSessions',
               'bedrock-agentcore:RetrieveMemories',
+              'bedrock-agentcore:DeleteEvent',
             ],
             resources: [`arn:aws:bedrock-agentcore:*:*:memory/${naming.projectPrefix}_${stage}_*`],
           }),

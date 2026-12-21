@@ -127,7 +127,7 @@ export class TelemetryPipeline extends Construct {
       filterPattern: '',
       destinationArn: fn.functionArn,
     });
-    filter.addDependency(invokePermission);
+    filter.addResourceDependency(invokePermission);
 
     this.enrichmentLambda = fn;
     this.failureQueue = failureQueue;

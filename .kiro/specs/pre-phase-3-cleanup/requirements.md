@@ -88,7 +88,7 @@ The breaker re-arm fix itself is not built here. Neither is any adoption of a pr
 1. THE CDK_App SHALL configure point-in-time recovery on the grant ledger table and the agent registry table through `pointInTimeRecoverySpecification`, with recovery enabled.
 2. THE CDK_App SHALL declare each agent stack's dependency on the shared infrastructure stack with the stack dependency API that replaces `Stack#addDependency`.
 3. THE CDK_App SHALL declare resource-to-resource dependencies with the API that replaces `CfnResource#addDependency`.
-4. THE Bedrock_Logging_Resource SHALL set `installLatestAwsSdk` to `true` explicitly.
+4. THE Bedrock_Logging_Resource SHALL leave `installLatestAwsSdk` unset, so that it resolves to `true`, and SHALL acknowledge the `@aws-cdk/custom-resources:installLatestAwsSdkNotSpecified` warning.
 5. THE CDK_App SHALL set the cross-stack reference strength to `strong` explicitly.
 6. WHEN the CDK_App is synthesized, THE CDK_App SHALL print none of the Recorded_Warnings.
 7. WHEN the CDK_App is synthesized after Requirements 3 and 4 are implemented, THE templates SHALL equal the Baseline_Templates except for the `bedrock-agentcore:DeleteEvent` action added by Requirement 3.

@@ -53,14 +53,14 @@ The spec closes with a final verification.
     - Ask the user if questions arise.
     - _Requirements: 2.6_
 
-- [ ] 2. Workstream B: `DeleteEvent` floor fix and CDK deprecation cleanup
-  - [ ] 2.1 Capture the Baseline_Templates
+- [x] 2. Workstream B: `DeleteEvent` floor fix and CDK deprecation cleanup
+  - [x] 2.1 Capture the Baseline_Templates
     - Before any CDK edit, synthesize the CDK_App into a scratch directory outside the repository. Use the context values the Phase 2 synth scenarios use; see `test/support/synth.ts`.
     - Record the five Recorded_Warnings as they appear in the synth output.
     - Commit nothing from this step.
     - _Requirements: 4.7_
 
-  - [ ] 2.2 Add `bedrock-agentcore:DeleteEvent` to both Memory_Statements
+  - [x] 2.2 Add `bedrock-agentcore:DeleteEvent` to both Memory_Statements
     - In `packages/cdk/lib/constructs/agent-identity.construct.ts`, add the action to the `AgentCoreMemory` statement in the permission boundary and in the base policy. Leave the resources unchanged.
     - Add one sentence to the boundary comment: when a guardrail blocks a request, the harness rewrites the message in memory and calls `DeleteEvent`.
     - Create `packages/cdk/test/constructs/agent-identity.construct.test.ts` with `Template.fromStack()` assertions. For both statements, assert:
@@ -69,7 +69,7 @@ The spec closes with a final verification.
       - that no other statement in either policy allows `bedrock-agentcore:DeleteEvent`
     - _Requirements: 3.1, 3.2, 3.3, 3.4_
 
-  - [ ] 2.3 Fix the CDK deprecation and annotation sites
+  - [x] 2.3 Fix the CDK deprecation and annotation sites
     - Before editing, confirm each replacement API name against the installed `aws-cdk-lib` typings.
     - In `shared-infra.stack.ts`, use `pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true }` on the grant ledger table and the agent registry table.
     - In `bin/app.ts`, replace `managedStack.addDependency(sharedInfra)` with the stack dependency API that replaces it.
@@ -79,7 +79,7 @@ The spec closes with a final verification.
     - If `shared-infra.stack.test.ts` doesn't already assert `PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled: true` on both tables, add that assertion.
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
 
-  - [ ] 2.4 Compare against the Baseline_Templates
+  - [x] 2.4 Compare against the Baseline_Templates
     - Synthesize again with the same context into a second scratch directory.
     - Compare every template JSON with the Baseline_Templates. The only allowed difference is the added `bedrock-agentcore:DeleteEvent` in the two `AgentCoreMemory` statements. Asset hashes must match.
     - Confirm that the `BedrockLoggingConfig` resource properties are byte-identical.
@@ -87,12 +87,12 @@ The spec closes with a final verification.
     - Record the comparison result in this task's notes.
     - _Requirements: 4.6, 4.7_
 
-  - [ ] 2.5 Checkpoint: workstream B offline
+  - [x] 2.5 Checkpoint: workstream B offline
     - Run `pnpm build`, `pnpm lint`, `pnpm typecheck:test` and `pnpm test`, and confirm they pass.
     - Ask the user if questions arise.
     - _Requirements: 3.1, 3.2, 4.6_
 
-  - [ ] 2.6 USER HAND-OFF: diff, deploy and blocked-prompt check on dev
+  - [x] 2.6 USER HAND-OFF: diff, deploy and blocked-prompt check on dev
     - Run `pnpm --filter @hecaton/cdk exec cdk diff --all -c notificationSubscribers='[{"protocol":"email","endpoint":"flanaganpic+hecatoncheires@gmail.com"}]'`.
       - Confirm the diff changes only the agent role's permission boundary and base policy, and nothing in `BedrockLoggingConfig`.
       - If it shows anything else, stop.

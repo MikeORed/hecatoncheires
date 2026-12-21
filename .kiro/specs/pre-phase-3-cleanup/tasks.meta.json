@@ -55,6 +55,85 @@
         "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
         "timestamp": 1797804992920
       }
+    ],
+    "2.1 Capture the Baseline_Templates": [
+      {
+        "executionId": "415e464f-66a4-46cf-acbe-bac3997c75db",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797806124817
+      },
+      {
+        "executionId": "415e464f-66a4-46cf-acbe-bac3997c75db",
+        "chatSessionId": "sess_87ccf84d-d116-443c-9c64-1712b7913c8b",
+        "timestamp": 1797807110634
+      }
+    ],
+    "2.2 Add `bedrock-agentcore:DeleteEvent` to both Memory_Statements": [
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797807818171
+      },
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797809210304
+      }
+    ],
+    "2.3 Fix the CDK deprecation and annotation sites": [
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797807836358
+      },
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797809210860
+      }
+    ],
+    "2.4 Compare against the Baseline_Templates": [
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797809282365
+      },
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797809922880
+      }
+    ],
+    "2.5 Checkpoint: workstream B offline": [
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797809940274
+      },
+      {
+        "executionId": "e390ee7a-63fa-460e-9a51-2b3a0beef930",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797810911035
+      }
+    ],
+    "2.6 USER HAND-OFF: diff, deploy and blocked-prompt check on dev": [
+      {
+        "executionId": "55593d68-30e2-40b1-b930-03d33078c7dd",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797820910066
+      },
+      {
+        "executionId": "76c89454-45f3-4d55-92df-7553f66b8ff2",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797821807303
+      }
+    ],
+    "2. Workstream B: `DeleteEvent` floor fix and CDK deprecation cleanup": [
+      {
+        "executionId": "76c89454-45f3-4d55-92df-7553f66b8ff2",
+        "chatSessionId": "sess_db0df923-7e00-4029-acc9-240352d57664",
+        "timestamp": 1797821807333
+      }
     ]
   }
 }
