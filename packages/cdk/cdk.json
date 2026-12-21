@@ -4,6 +4,7 @@
     "include": ["bin/**", "lib/**"]
   },
   "context": {
-    "@aws-cdk/core:stackRelativeExports": true
+    "@aws-cdk/core:stackRelativeExports": true,
+    "@aws-cdk/core:defaultCrossStackReferences": "strong"
   }
 }

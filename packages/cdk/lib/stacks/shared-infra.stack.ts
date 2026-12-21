@@ -147,7 +147,7 @@ export class SharedInfraStack extends cdk.Stack {
       partitionKey: { name: 'configName', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'grantId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      pointInTimeRecovery: true,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       timeToLiveAttribute: 'expiresAt',
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
@@ -160,7 +160,7 @@ export class SharedInfraStack extends cdk.Stack {
       partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      pointInTimeRecovery: true,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -640,6 +640,16 @@ export class SharedInfraStack extends cdk.Stack {
       // PutModelInvocationLoggingConfiguration before the role's policy has
       // propagated, producing a "Failed to validate permissions" error.
       bedrockLoggingConfig.node.addDependency(bedrockLoggingRole);
+
+      // installLatestAwsSdk stays unset and resolves to true, the deployed value. Setting it to
+      // true explicitly also raises the provider Lambda's memory to 512 MB. A change to the
+      // resource's InstallLatestAwsSdk property reruns PutModelInvocationLoggingConfiguration on
+      // the account-level singleton, so the @aws-cdk/customresources:installLatestAwsSdkDefault
+      // context flag must stay unset as well.
+      cdk.Annotations.of(bedrockLoggingConfig).acknowledgeWarning(
+        '@aws-cdk/custom-resources:installLatestAwsSdkNotSpecified',
+        'Kept at its default of true so the deployed custom resource does not change',
+      );
     }
 
     this.bedrockLogGroup = bedrockLogGroup;

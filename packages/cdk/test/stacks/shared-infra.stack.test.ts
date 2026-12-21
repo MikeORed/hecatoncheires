@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { App } from 'aws-cdk-lib';
-import { Template, Match } from 'aws-cdk-lib/assertions';
+import { Annotations, Template, Match } from 'aws-cdk-lib/assertions';
 import { NamingGenerator, EnvVar, METRIC_NAMESPACE, TELEMETRY_LIMITS } from '@hecaton/core';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
@@ -175,6 +175,7 @@ describe('SharedInfraStack', () => {
 
     it('has point-in-time recovery enabled', () => {
       template.hasResourceProperties('AWS::DynamoDB::Table', {
+        TableName: 'hecaton-test-grant-ledger',
         PointInTimeRecoverySpecification: {
           PointInTimeRecoveryEnabled: true,
         },
@@ -875,6 +876,15 @@ describe('SharedInfraStack manageBedrockLogging', () => {
 
   it('creates the BedrockLoggingConfig custom resource by default', () => {
     expect(loggingCustomResources(template)).toHaveLength(1);
+  });
+
+  it('keeps InstallLatestAwsSdk true and the provider memory unset, with the warning acknowledged', () => {
+    const [resource] = loggingCustomResources(template);
+    expect(resource.Properties.InstallLatestAwsSdk).toBe(true);
+    const providerId: string = resource.Properties.ServiceToken['Fn::GetAtt'][0];
+    const provider = template.findResources('AWS::Lambda::Function')[providerId];
+    expect(provider.Properties).not.toHaveProperty('MemorySize');
+    Annotations.fromStack(stack).hasNoWarning('*', Match.stringLikeRegexp('installLatestAwsSdk'));
   });
 
   it('creates the custom resource when manageBedrockLogging is true', () => {

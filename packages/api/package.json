@@ -1,6 +1,7 @@
 {
   "name": "@hecaton/api",
   "version": "0.0.1",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/public-api.js",
   "types": "./dist/public-api.d.ts",

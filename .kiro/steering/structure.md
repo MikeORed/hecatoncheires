@@ -60,8 +60,7 @@ src/
     ├── iam/             Operating policy writer
     ├── eventbridge/dto/ Event DTOs + mappers
     ├── appconfig/       Runtime tunables reader
-    ├── cloudwatch/      Metric emitter
-    └── sns/             Notification emitter
+    └── cloudwatch/      Metric emitter
 ```
 
 **Handler naming convention**: `{what-it-does}.{trigger-type}.ts`

@@ -162,6 +162,7 @@ Not delivered, or delivered in part:
   - Partly delivered. The `https` protocol covers a plain webhook. No Slack or PagerDuty integration was built or tested.
 - [ ] Re-arm of a tripped breaker in the registry
   - Defect found on 2026-12-20. Nothing writes `breakerState='armed'` after a trip. Dev was re-armed with a one-off conditional DynamoDB update.
+  - Scheduled: Phase 3, breaker re-arm path.
 
 Other deferrals are listed with their reasons in the Deferred_Items_Record in [architecture.md](./architecture.md): sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the multi-profile condition fix, the armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config.
 
@@ -170,6 +171,12 @@ Keystone:
   - External hand-off. The live validation against a running OpenClaw instance is outside the Phase 2 telemetry spec and is not done.
   - The OpenClaw harness code (the stack subclass and its seed) is delivered by a separate spec. The Phase 2 telemetry spec added no OpenClaw stack and no seed.
 **Phase 3: Advanced Control + Hardening**
+- [ ] Evaluate adjacent AWS services before design
+  - The Phase 3 spec evaluates the services recorded in the "Adjacent AWS services (snapshot 2026-12-20)" section of [architecture.md](./architecture.md) before it designs the cost breaker, sensitive-tool detection, the enriched-record query store and the agent registry work.
+  - The section is a dated snapshot. The Phase 3 spec may override it.
+- [ ] Breaker re-arm path
+  - Closes the Phase 2 defect where nothing writes `breakerState='armed'` after a trip.
+  - Its spec decides whether the breaker revokes everything (deny-all) or invocation only, and how granted shapes are restored after a re-arm.
 - [ ] Time-boxed capability grants with auto-revocation (grant ledger + expiry sweep)
 - [ ] Sensitive-tool detection in enrichment Lambda (audit + breaker trigger, post-hoc)
 - [ ] Pipeline-speed circuit breaker (supplements Phase 1 alarms)
