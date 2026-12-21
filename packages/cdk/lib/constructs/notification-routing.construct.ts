@@ -8,6 +8,7 @@ import { Construct } from 'constructs';
 import {
   BUS_RULE_CONTRACT,
   NamingGenerator,
+  type BreakerRearmedDetail,
   type BreakerTrippedDetail,
   type BusRulePattern,
   type DriftDetectedDetail,
@@ -43,6 +44,8 @@ export interface NotificationRoutingOutputs {
   breakerRule: events.IRule;
   /** Rule `hecaton-{stage}-notify-drift`, which routes `drift.detected` events. */
   driftRule: events.IRule;
+  /** Rule `hecaton-{stage}-notify-rearm`, which routes `BreakerRearmed` events. */
+  rearmRule: events.IRule;
 }
 
 /** Target retry policy: a delivery older than 1 hour or retried 8 times goes to the DLQ. */
@@ -64,8 +67,9 @@ const SNS_PROTOCOL: Record<SubscriberProtocol, sns.SubscriptionProtocol> = {
  * Creates:
  * 1. The Routing_DLQ, an SQS queue with SQS-managed encryption, TLS-only access, and 14-day
  *    retention. Its queue policy lets EventBridge send messages only from these rules.
- * 2. One Ops_Bus rule per routed detail type, `notify-breaker` and `notify-drift`, because each
- *    rule target carries one input transformer and the two message templates differ. The event
+ * 2. One Ops_Bus rule per routed detail type, `notify-breaker`, `notify-drift` and
+ *    `notify-rearm`, because each rule target carries one input transformer and the message
+ *    templates differ. The event
  *    patterns are the `BUS_RULE_CONTRACT` entries from `@hecaton/core`.
  * 3. One SNS target per rule, with an input transformer that reads only fields of the
  *    Ops_Event_Envelope detail for that type and no Content_Fields, the Routing_DLQ, and a retry
@@ -136,6 +140,27 @@ export class NotificationRouting extends Construct {
       }),
     );
 
+    // notify-rearm: BreakerRearmed events to the Notification_Topic. The message carries the
+    // operator text (requestedBy, reason) and nothing else from the request.
+    const rearmRule = new events.Rule(this, 'NotifyRearmRule', {
+      ruleName: ruleNames.rearm,
+      eventBus: props.opsBus,
+      eventPattern: toEventPattern(BUS_RULE_CONTRACT.breakerRearmed),
+    });
+    rearmRule.addTarget(
+      new targets.SnsTopic(props.notificationTopic, {
+        message: events.RuleTargetInput.fromText(
+          `Breaker re-armed for ${detailField<BreakerRearmedDetail>('configName')}` +
+            ` by ${detailField<BreakerRearmedDetail>('requestedBy')}.` +
+            ` Reason: ${detailField<BreakerRearmedDetail>('reason')}.` +
+            ` Time: ${detailField<BreakerRearmedDetail>('timestamp')}`,
+        ),
+        deadLetterQueue: routingDlq,
+        retryAttempts: TARGET_RETRY_ATTEMPTS,
+        maxEventAge: TARGET_MAX_EVENT_AGE,
+      }),
+    );
+
     // Subscriber_Config: one subscription per entry, none for an empty list (Requirements 21.4,
     // 21.8). Parsed here as well as in bin/app.ts, so an invalid entry fails synthesis whoever
     // constructs the stack (Requirement 21.7).
@@ -147,7 +172,7 @@ export class NotificationRouting extends Construct {
       });
     }
 
-    this.outputs = { routingDlq, breakerRule, driftRule };
+    this.outputs = { routingDlq, breakerRule, driftRule, rearmRule };
   }
 }
 

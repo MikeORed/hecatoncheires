@@ -19,6 +19,8 @@ export {
   arbGrantRows,
 } from './grant-record.arb.js';
 
+export { arbGrantsAroundInstant } from './grant-expiry.arb.js';
+
 export {
   arbIamStatementTemplate,
   arbShapeTemplate,

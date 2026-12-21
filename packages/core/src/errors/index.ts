@@ -7,3 +7,5 @@ export { ConfigNotFoundError } from './config-not-found-error.js';
 export { InternalError } from './internal-error.js';
 export { PolicySizeExceededError } from './policy-size-exceeded-error.js';
 export { ProfileExclusivityError } from './profile-exclusivity-error.js';
+export { BreakerAlarmActiveError } from './breaker-alarm-active-error.js';
+export { BreakerTrippedError } from './breaker-tripped-error.js';

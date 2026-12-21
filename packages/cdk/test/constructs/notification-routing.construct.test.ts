@@ -5,6 +5,7 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import {
   BUS_RULE_CONTRACT,
+  BreakerRearmedDetailSchema,
   BreakerTrippedDetailSchema,
   DriftDetectedDetailSchema,
   NamingGenerator,
@@ -14,7 +15,7 @@ import { NotificationRouting } from '../../lib/constructs/notification-routing.c
 
 // ---------------------------------------------------------------------------
 // NotificationRouting construct assertion tests
-// Validates: Requirements 17.2, 21.1, 21.2, 21.3, 21.4, 21.7, 21.8, 28.5, 28.6
+// Validates: Requirements 9.4, 17.2, 21.1, 21.2, 21.3, 21.4, 21.7, 21.8, 28.5, 28.6
 // ---------------------------------------------------------------------------
 
 const STAGE = 'test';
@@ -78,12 +79,18 @@ const RULES = [
     pattern: BUS_RULE_CONTRACT.driftDetected,
     detailFields: Object.keys(DriftDetectedDetailSchema.shape),
   },
+  {
+    label: 'notify-rearm',
+    name: ruleNames.rearm,
+    pattern: BUS_RULE_CONTRACT.breakerRearmed,
+    detailFields: Object.keys(BreakerRearmedDetailSchema.shape),
+  },
 ];
 
 describe('NotificationRouting construct', () => {
   describe('Ops_Bus rules', () => {
-    it('creates exactly two rules, both on the Ops_Bus', () => {
-      template.resourceCountIs('AWS::Events::Rule', 2);
+    it('creates exactly three rules, both on the Ops_Bus', () => {
+      template.resourceCountIs('AWS::Events::Rule', 3);
       const rules = Object.values(template.findResources('AWS::Events::Rule'));
       for (const rule of rules) {
         expect(rule.Properties.EventBusName).toEqual({ Ref: busId });
@@ -94,8 +101,12 @@ describe('NotificationRouting construct', () => {
       const names = Object.values(template.findResources('AWS::Events::Rule'))
         .map((rule) => rule.Properties.Name as string)
         .sort();
-      expect(names).toEqual([ruleNames.breaker, ruleNames.drift].sort());
-      expect(names).toEqual(['hecaton-test-notify-breaker', 'hecaton-test-notify-drift']);
+      expect(names).toEqual([ruleNames.breaker, ruleNames.drift, ruleNames.rearm].sort());
+      expect(names).toEqual([
+        'hecaton-test-notify-breaker',
+        'hecaton-test-notify-drift',
+        'hecaton-test-notify-rearm',
+      ]);
     });
 
     it.each(RULES)('$label uses its Bus_Rule_Contract pattern exactly', ({ name, pattern }) => {
@@ -146,6 +157,20 @@ describe('NotificationRouting construct', () => {
       });
     });
 
+    it('formats the re-arm notification from configName, requestedBy, reason, and timestamp', () => {
+      expect(transformerOf(ruleNames.rearm)).toEqual({
+        InputPathsMap: {
+          'detail-configName': '$.detail.configName',
+          'detail-requestedBy': '$.detail.requestedBy',
+          'detail-reason': '$.detail.reason',
+          'detail-timestamp': '$.detail.timestamp',
+        },
+        InputTemplate:
+          '"Breaker re-armed for <detail-configName> by <detail-requestedBy>.' +
+          ' Reason: <detail-reason>. Time: <detail-timestamp>"',
+      });
+    });
+
     it.each(RULES)(
       '$label reads only top-level fields of its Ops_Event_Envelope detail schema',
       ({ name, detailFields }) => {
@@ -175,7 +200,7 @@ describe('NotificationRouting construct', () => {
       expect(dlq.UpdateReplacePolicy).toBe('Delete');
     });
 
-    it('lets EventBridge send messages only from the two notification rules', () => {
+    it('lets EventBridge send messages only from the three notification rules', () => {
       const policies = Object.values(template.findResources('AWS::SQS::QueuePolicy'));
       expect(policies).toHaveLength(1);
       expect(policies[0].Properties.Queues).toEqual([{ Ref: dlqId }]);
@@ -184,7 +209,7 @@ describe('NotificationRouting construct', () => {
         Effect: string;
       }[];
       const allows = statements.filter((s) => s.Effect === 'Allow');
-      expect(allows).toHaveLength(2);
+      expect(allows).toHaveLength(3);
       for (const { name } of RULES) {
         expect(allows).toContainEqual(
           expect.objectContaining({

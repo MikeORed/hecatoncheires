@@ -41,6 +41,7 @@ export {
   GrantChangedDetailSchema,
   CapabilityChangedDetailSchema,
   BreakerTrippedDetailSchema,
+  BreakerRearmedDetailSchema,
   DriftDetectedDetailSchema,
   InvocationEnrichedDetailSchema,
 } from './ops-event.schema.js';

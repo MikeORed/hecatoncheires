@@ -16,6 +16,7 @@ import {
   GrantChangedDetailSchema,
   CapabilityChangedDetailSchema,
   BreakerTrippedDetailSchema,
+  BreakerRearmedDetailSchema,
   DriftDetectedDetailSchema,
   InvocationEnrichedDetailSchema,
 } from '../schemas/index.js';
@@ -40,6 +41,7 @@ export type OpsEventOf<T extends OpsEvent['detailType']> = Extract<OpsEvent, { d
 export type GrantChangedDetail = z.infer<typeof GrantChangedDetailSchema>;
 export type CapabilityChangedDetail = z.infer<typeof CapabilityChangedDetailSchema>;
 export type BreakerTrippedDetail = z.infer<typeof BreakerTrippedDetailSchema>;
+export type BreakerRearmedDetail = z.infer<typeof BreakerRearmedDetailSchema>;
 export type DriftDetectedDetail = z.infer<typeof DriftDetectedDetailSchema>;
 export type InvocationEnrichedDetail = z.infer<typeof InvocationEnrichedDetailSchema>;
 
@@ -51,4 +53,5 @@ type OpsEventFactoryInput<S extends z.ZodTypeAny> = Omit<
 export type GrantChangedInput = OpsEventFactoryInput<typeof GrantChangedDetailSchema>;
 export type CapabilityChangedInput = OpsEventFactoryInput<typeof CapabilityChangedDetailSchema>;
 export type BreakerTrippedInput = OpsEventFactoryInput<typeof BreakerTrippedDetailSchema>;
+export type BreakerRearmedInput = OpsEventFactoryInput<typeof BreakerRearmedDetailSchema>;
 export type DriftDetectedInput = OpsEventFactoryInput<typeof DriftDetectedDetailSchema>;

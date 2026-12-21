@@ -1,6 +1,7 @@
 import {
   assemblePolicy,
   createGrantChangedEvent,
+  partitionGrantsByExpiry,
   sameGrantIdentity,
   selectGrantsByIdentity,
   SHAPE_CATALOG,
@@ -14,6 +15,8 @@ export interface RevokeShapeInput {
   configName: string;
   roleName: string;
   grantId: string;
+  /** The instant that decides which rows are expired. Defaults to `new Date()`. */
+  now?: Date;
 }
 
 export interface RevokeShapeResult {
@@ -51,10 +54,14 @@ export async function revokeShape(
     return result;
   }
 
-  // 2. Assemble the operating policy from the rows of every other identity, before any delete,
-  //    so a failed registry read or assembly changes nothing
-  const remaining = rows.filter((row) => !sameGrantIdentity(row, chosen));
+  // 2. Assemble the operating policy from the Active_Grants of every other identity, before any
+  //    delete, so a failed registry read or assembly changes nothing. Expired rows never reach
+  //    the policy. The named row is found among all rows, so an expired row can still be revoked.
+  const now = input.now ?? new Date();
+  const { active } = partitionGrantsByExpiry(rows, now);
+  const remaining = active.filter((row) => !sameGrantIdentity(row, chosen));
   const agentRecord = await deps.agentRegistry.getByConfigName(input.configName);
+  const tripped = agentRecord?.breakerState === 'tripped';
   const profileArns = agentRecord?.profiles.map((p) => p.profileArn) ?? [];
   const context: PolicyAssemblyContext = { profileArns };
   const policyDocument = assemblePolicy(remaining, SHAPE_CATALOG, context);
@@ -74,12 +81,15 @@ export async function revokeShape(
     await deps.grantLedger.deleteGrant(input.configName, grantId);
   }
 
-  // 4. Write the assembled policy to IAM
-  await deps.operatingPolicy.writePolicy(
-    input.roleName,
-    deps.operatingPolicy.getDefaultPolicyName(),
-    policyDocument,
-  );
+  // 4. Write the assembled policy to IAM, unless the breaker is tripped: the deny-all policy
+  //    stays until an operator re-arms
+  if (!tripped) {
+    await deps.operatingPolicy.writePolicy(
+      input.roleName,
+      deps.operatingPolicy.getDefaultPolicyName(),
+      policyDocument,
+    );
+  }
 
   // 5. Delete the named row
   await deps.grantLedger.deleteGrant(input.configName, input.grantId);

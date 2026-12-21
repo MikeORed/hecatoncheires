@@ -11,7 +11,7 @@ import {
 } from '../support/synth.js';
 
 /**
- * Notification path (Requirements 17.5, 21.9, 21.12, 28.7): two Ops_Bus rules deliver to the
+ * Notification path (Requirements 17.5, 21.9, 21.12, 28.7): three Ops_Bus rules deliver to the
  * Notification_Topic, every Ops_Bus rule target dead-letters to the Routing_DLQ, no Lambda role
  * holds `sns:Publish`, and a Subscriber_Config entry becomes one subscription.
  */
@@ -109,20 +109,21 @@ describe('notification path (default scenario)', () => {
     return (rule.Properties?.Targets as RuleTarget[] | undefined) ?? [];
   }
 
-  it('routes the breakerTripped and driftDetected contract patterns to the Notification_Topic', () => {
+  it('routes the breakerTripped, driftDetected and breakerRearmed contract patterns to the Notification_Topic', () => {
     const topicIds = entriesOfType(resources, 'AWS::SNS::Topic').map(([id]) => id);
     expect(topicIds).toHaveLength(1);
 
     const toTopic = opsBusRules().filter(([, rule]) =>
       targetsOf(rule).some((target) => refOf(target.Arn) === topicIds[0]),
     );
-    expect(toTopic).toHaveLength(2);
+    expect(toTopic).toHaveLength(3);
     const patterns = toTopic.map(([, rule]) => rule.Properties?.EventPattern);
-    expect(patterns).toHaveLength(2);
+    expect(patterns).toHaveLength(3);
     expect(patterns).toEqual(
       expect.arrayContaining([
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.breakerTripped)),
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.driftDetected)),
+        JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.breakerRearmed)),
       ]),
     );
   });
@@ -145,10 +146,13 @@ describe('notification path (default scenario)', () => {
     }
   });
 
-  it('grants neither the breaker nor the drift role sns:Publish', () => {
+  it('grants none of the breaker, drift, re-arm, state and sweep roles sns:Publish', () => {
     for (const functionName of [
       NAMING.lambdaName('breaker-trip'),
       NAMING.driftDetectionLambdaName(),
+      NAMING.lambdaName('rearm-breaker'),
+      NAMING.lambdaName('query-breaker-state'),
+      NAMING.lambdaName('expire-grants'),
     ]) {
       const actions = roleActions(resources, lambdaRoleId(resources, functionName));
       // Guard against a vacuous pass if the role policies stop being found.

@@ -21,9 +21,13 @@ import { CloudWatchMetricEmitterAdapter } from '../adapters/cloudwatch/metric-em
 import { OpsEventSinkAdapter } from '../adapters/eventbridge/ops-event-sink.adapter.js';
 import { CanonicalArchiveSinkAdapter } from '../adapters/s3/canonical-archive-sink.adapter.js';
 import { MetricProjectionSink } from '../adapters/cloudwatch/metric-projection-sink.adapter.js';
+import { CloudWatchAlarmStateAdapter } from '../adapters/cloudwatch/alarm-state.adapter.js';
 import { CachingAgentRegistry } from './caching-agent-registry.js';
 import { createLogger } from './logger.js';
 import type { EnrichmentDependencies } from '../use-cases/enrich-invocation-batch.js';
+import type { RearmDependencies } from '../use-cases/rearm-breaker.js';
+import type { QueryBreakerStateDependencies } from '../use-cases/query-breaker-state.js';
+import type { AlarmStatePort } from '../ports/alarm-state.port.js';
 import type { TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
 import type { RuntimeTunablesPort } from '../ports/runtime-tunables.port.js';
@@ -86,6 +90,9 @@ function requireEnv(name: string): string {
 export function resetDependencies(): void {
   cached = undefined;
   cachedDrift = undefined;
+  cachedRearm = undefined;
+  cachedAlarmState = undefined;
+  cachedBreakerState = undefined;
   cachedRuntimeTunablesReader = undefined;
   cachedMetricEmitter = undefined;
   cachedEnrichment = undefined;
@@ -104,6 +111,48 @@ export type BreakerDependencies = Dependencies;
  */
 export function getBreakerDependencies(): BreakerDependencies {
   return getDependencies();
+}
+
+export type { RearmDependencies };
+
+let cachedRearm: RearmDependencies | undefined;
+let cachedAlarmState: AlarmStatePort | undefined;
+let cachedBreakerState: QueryBreakerStateDependencies | undefined;
+
+/** Lazy-evaluated CloudWatch alarm state reader, shared by the re-arm and state factories. */
+function getAlarmState(): AlarmStatePort {
+  if (cachedAlarmState) return cachedAlarmState;
+  cachedAlarmState = new CloudWatchAlarmStateAdapter(new CloudWatchClient({}));
+  return cachedAlarmState;
+}
+
+/**
+ * Lazy-evaluated factory for the re-arm handler: the base set plus the alarm state adapter.
+ * `getDependencies()` is unchanged, so other handlers need no alarm adapter.
+ * Throws InternalError if required environment variables are missing.
+ */
+export function getRearmDependencies(): RearmDependencies {
+  if (cachedRearm) return cachedRearm;
+  cachedRearm = { ...getDependencies(), alarmState: getAlarmState() };
+  return cachedRearm;
+}
+
+/**
+ * Lazy-evaluated factory for the breaker state handler: agent registry, alarm state and stage.
+ * Needs AGENT_REGISTRY_TABLE_NAME and STAGE only.
+ */
+export function getBreakerStateDependencies(): QueryBreakerStateDependencies {
+  if (cachedBreakerState) return cachedBreakerState;
+
+  const registryTableName = requireEnv(EnvVar.AGENT_REGISTRY_TABLE_NAME);
+  const stage = requireEnv(EnvVar.STAGE);
+
+  cachedBreakerState = {
+    agentRegistry: new AgentRegistryAdapter(new DynamoDBClient({}), registryTableName),
+    alarmState: getAlarmState(),
+    stage,
+  };
+  return cachedBreakerState;
 }
 
 export interface DriftDependencies {

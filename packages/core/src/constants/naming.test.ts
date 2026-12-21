@@ -195,7 +195,11 @@ describe('NamingGenerator', () => {
         subscriptionFilter: 'hecaton-dev-enrich-invocation-log',
         failureQueue: 'hecaton-dev-enrich-failures',
         routingDlq: 'hecaton-dev-routing-dlq',
-        rules: { breaker: 'hecaton-dev-notify-breaker', drift: 'hecaton-dev-notify-drift' },
+        rules: {
+          breaker: 'hecaton-dev-notify-breaker',
+          drift: 'hecaton-dev-notify-drift',
+          rearm: 'hecaton-dev-notify-rearm',
+        },
         dashboard: 'hecaton-dev-fleet',
       },
       {
@@ -204,7 +208,11 @@ describe('NamingGenerator', () => {
         subscriptionFilter: 'hecaton-itest-enrich-invocation-log',
         failureQueue: 'hecaton-itest-enrich-failures',
         routingDlq: 'hecaton-itest-routing-dlq',
-        rules: { breaker: 'hecaton-itest-notify-breaker', drift: 'hecaton-itest-notify-drift' },
+        rules: {
+          breaker: 'hecaton-itest-notify-breaker',
+          drift: 'hecaton-itest-notify-drift',
+          rearm: 'hecaton-itest-notify-rearm',
+        },
         dashboard: 'hecaton-itest-fleet',
       },
     ])('follow hecaton-{stage}-{purpose} for stage $stage', (expected) => {

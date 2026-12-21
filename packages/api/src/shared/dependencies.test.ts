@@ -7,6 +7,8 @@ import {
   getDriftDependencies,
   getEnrichmentDependencies,
   getMetricEmitter,
+  getRearmDependencies,
+  getBreakerStateDependencies,
   getRuntimeTunablesReader,
   resetDependencies,
 } from './dependencies.js';
@@ -133,6 +135,66 @@ describe('dependencies container', () => {
         'stage',
       ]);
       expect(Object.keys(getDriftDependencies())).toEqual(['busEmitter']);
+    });
+  });
+
+  describe('getRearmDependencies and getBreakerStateDependencies', () => {
+    function setBaseEnv(): void {
+      process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
+    }
+
+    it('re-arm dependencies add only alarmState, are cached, and leave getDependencies unchanged', () => {
+      setBaseEnv();
+      const deps = getRearmDependencies();
+      expect(Object.keys(deps).sort()).toEqual([
+        'agentRegistry',
+        'alarmState',
+        'busEmitter',
+        'grantLedger',
+        'metricEmitter',
+        'operatingPolicy',
+        'stage',
+      ]);
+      expect(typeof deps.alarmState.getCompositeAlarmStates).toBe('function');
+      expect(getRearmDependencies()).toBe(deps);
+      expect(Object.keys(getDependencies())).not.toContain('alarmState');
+    });
+
+    it('re-arm dependencies fail fast when STAGE is missing', () => {
+      setBaseEnv();
+      delete process.env[EnvVar.STAGE];
+      expect(() => getRearmDependencies()).toThrow(EnvVar.STAGE);
+    });
+
+    it('breaker state dependencies need only the registry table and STAGE', () => {
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.STAGE] = 'dev';
+      const deps = getBreakerStateDependencies();
+      expect(Object.keys(deps).sort()).toEqual(['agentRegistry', 'alarmState', 'stage']);
+      expect(deps.stage).toBe('dev');
+      expect(getBreakerStateDependencies()).toBe(deps);
+    });
+
+    it.each([EnvVar.AGENT_REGISTRY_TABLE_NAME, EnvVar.STAGE])(
+      'breaker state dependencies throw InternalError naming %s when it is missing',
+      (missing) => {
+        process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+        process.env[EnvVar.STAGE] = 'dev';
+        delete process.env[missing];
+        expect(() => getBreakerStateDependencies()).toThrow(missing);
+      },
+    );
+
+    it('rebuilds both after resetDependencies', () => {
+      setBaseEnv();
+      const rearm = getRearmDependencies();
+      const state = getBreakerStateDependencies();
+      resetDependencies();
+      expect(getRearmDependencies()).not.toBe(rearm);
+      expect(getBreakerStateDependencies()).not.toBe(state);
     });
   });
 

@@ -89,7 +89,7 @@ const CHECKS: Record<string, Check> = {
   'AWS::Events::Archive.ArchiveName': (v, c) => v === `${c.naming.busName()}-archive`,
   'AWS::Events::Rule.Name': (v, c) => {
     const rules = c.naming.notificationRuleNames();
-    return v === rules.breaker || v === rules.drift;
+    return v === rules.breaker || v === rules.drift || v === rules.rearm;
   },
   'AWS::SQS::Queue.QueueName': (v, c) =>
     v === c.naming.routingDlqName() || v === c.naming.enrichmentFailureQueueName(),

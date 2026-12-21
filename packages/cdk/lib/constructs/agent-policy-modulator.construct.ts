@@ -187,7 +187,7 @@ export class AgentPolicyModulator extends Construct {
 
     // --- Composite Alarm → Breaker Lambda ---
     const compositeAlarm = new cloudwatch.CompositeAlarm(this, 'CompositeAlarm', {
-      compositeAlarmName: `${naming.projectPrefix}-${props.stage}-${props.configName}-composite`,
+      compositeAlarmName: naming.compositeAlarmName(props.configName),
       alarmRule: cloudwatch.AlarmRule.anyOf(...allAlarms),
     });
 

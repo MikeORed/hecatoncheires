@@ -194,6 +194,69 @@ describe('GrantLedgerAdapter', () => {
     });
   });
 
+  describe('queryExpiredGrants', () => {
+    const expiredItem = (grantId: string) => ({
+      configName: { S: 'test-agent' },
+      grantId: { S: grantId },
+      shapeName: { S: 'core-invocation' },
+      parameters: { S: '{}' },
+      grantedAt: { S: '2026-07-20T12:00:00.000Z' },
+      grantedBy: { S: 'admin@company.com' },
+      expiresAt: { S: '2026-07-20T12:30:00Z' },
+      expiryScope: { S: 'GRANT' },
+      expiryAt: { S: '2026-07-20T12:30:00.000Z' },
+    });
+
+    it('queries expiry-index and follows LastEvaluatedKey across two pages', async () => {
+      const lastKey = {
+        configName: { S: 'test-agent' },
+        grantId: { S: 'g1' },
+        expiryScope: { S: 'GRANT' },
+        expiryAt: { S: '2026-07-20T12:30:00.000Z' },
+      };
+      mockClient.send
+        .mockResolvedValueOnce({ Items: [expiredItem('g1')], LastEvaluatedKey: lastKey })
+        .mockResolvedValueOnce({ Items: [expiredItem('g2')] });
+
+      const results = await adapter.queryExpiredGrants('2026-07-20T13:00:00Z');
+
+      expect(results.map((g) => g.grantId)).toEqual(['g1', 'g2']);
+      expect(results[0]).not.toHaveProperty('expiryScope');
+      expect(results[0]).not.toHaveProperty('expiryAt');
+      expect(mockClient.send).toHaveBeenCalledTimes(2);
+      const first = mockClient.send.mock.calls[0][0];
+      const second = mockClient.send.mock.calls[1][0];
+      expect(first.input).toMatchObject({
+        TableName: 'test-table',
+        IndexName: 'expiry-index',
+        KeyConditionExpression: 'expiryScope = :scope AND expiryAt <= :at',
+        ExpressionAttributeValues: {
+          ':scope': { S: 'GRANT' },
+          ':at': { S: '2026-07-20T13:00:00.000Z' },
+        },
+      });
+      expect(first.input.ExclusiveStartKey).toBeUndefined();
+      expect(second.input.ExclusiveStartKey).toEqual(lastKey);
+    });
+
+    it('returns an empty array when no items', async () => {
+      mockClient.send.mockResolvedValue({});
+      expect(await adapter.queryExpiredGrants('2026-07-20T13:00:00.000Z')).toEqual([]);
+    });
+
+    it('wraps SDK errors from a later page in InternalError', async () => {
+      mockClient.send
+        .mockResolvedValueOnce({
+          Items: [expiredItem('g1')],
+          LastEvaluatedKey: { grantId: { S: 'g1' } },
+        })
+        .mockRejectedValueOnce(new Error('Throttled'));
+      await expect(adapter.queryExpiredGrants('2026-07-20T13:00:00.000Z')).rejects.toThrow(
+        InternalError,
+      );
+    });
+  });
+
   describe('scanAllConfigs', () => {
     it('sends ScanCommand and maps items', async () => {
       mockClient.send.mockResolvedValue({

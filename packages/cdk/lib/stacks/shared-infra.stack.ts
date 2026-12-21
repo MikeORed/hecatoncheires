@@ -148,8 +148,15 @@ export class SharedInfraStack extends cdk.Stack {
       sortKey: { name: 'grantId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
-      timeToLiveAttribute: 'expiresAt',
       removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    // Sparse index for the expiry sweep: only rows with expiryScope/expiryAt appear.
+    table.addGlobalSecondaryIndex({
+      indexName: 'expiry-index',
+      partitionKey: { name: 'expiryScope', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'expiryAt', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
     });
 
     this.grantLedgerTable = table;
@@ -368,7 +375,130 @@ export class SharedInfraStack extends cdk.Stack {
     );
     bus.grantPutEventsTo(fleetLambda);
 
+    // --- Breaker re-arm, breaker state and grant expiry Lambdas ---
+    const agentRolePattern = `arn:aws:iam::${this.account}:role/hecaton-${stage}-*-agent-role`;
+    const handlerEntry = (file: string): string =>
+      join(__dirname, '..', '..', '..', 'api', 'src', 'handlers', file);
+    // getDependencies() needs the ledger, registry, bus and stage variables, and the re-arm and
+    // sweep use-cases run through it. The state handler needs the registry and stage only.
+    const sharedEnvironment = {
+      [EnvVar.GRANT_LEDGER_TABLE_NAME]: table.tableName,
+      [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
+      [EnvVar.OPS_BUS_ARN]: bus.eventBusArn,
+      [EnvVar.STAGE]: stage,
+      [EnvVar.OPERATING_POLICY_NAME]: naming.operatingPolicyName(),
+    };
+    const newFunction = (
+      constructId: string,
+      handlerName: string,
+      file: string,
+      environment: Record<string, string>,
+    ): NodejsFunction =>
+      new NodejsFunction(this, constructId, {
+        functionName: naming.lambdaName(handlerName),
+        entry: handlerEntry(file),
+        runtime: LAMBDA_RUNTIME,
+        architecture: lambda.Architecture.ARM_64,
+        memorySize: 256,
+        timeout: cdk.Duration.seconds(30),
+        bundling: {
+          externalModules: ['@aws-sdk/*'],
+          target: ESBUILD_TARGET,
+        },
+        environment,
+      });
+
+    const expireGrantsLambda = newFunction(
+      'ExpireGrantsLambda',
+      'expire-grants',
+      'expire-grants.schedule.ts',
+      sharedEnvironment,
+    );
+    const rearmLambda = newFunction(
+      'RearmBreakerLambda',
+      'rearm-breaker',
+      'rearm-breaker.http.ts',
+      sharedEnvironment,
+    );
+    const breakerStateLambda = newFunction(
+      'QueryBreakerStateLambda',
+      'query-breaker-state',
+      'query-breaker-state.http.ts',
+      {
+        [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
+        [EnvVar.STAGE]: stage,
+      },
+    );
+
+    const registryIndexQuery = () =>
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query'],
+        resources: [`${registryTable.tableArn}/index/*`],
+      });
+    const putAgentRolePolicy = () =>
+      new iam.PolicyStatement({
+        actions: ['iam:PutRolePolicy'],
+        resources: [agentRolePattern],
+      });
+    // Reading composite alarms requires DescribeAlarms on '*'; no other CloudWatch read.
+    const describeAlarms = () =>
+      new iam.PolicyStatement({
+        actions: ['cloudwatch:DescribeAlarms'],
+        resources: ['*'],
+      });
+
+    // expire-grants: Query (table and expiry-index) and DeleteItem on the ledger; registry read;
+    // PutRolePolicy; PutEvents; PutMetricData in the platform namespace.
+    table.grant(expireGrantsLambda, 'dynamodb:Query', 'dynamodb:DeleteItem');
+    expireGrantsLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query'],
+        resources: [`${table.tableArn}/index/expiry-index`],
+      }),
+    );
+    registryTable.grant(expireGrantsLambda, 'dynamodb:Query', 'dynamodb:GetItem');
+    expireGrantsLambda.addToRolePolicy(registryIndexQuery());
+    expireGrantsLambda.addToRolePolicy(putAgentRolePolicy());
+    bus.grantPutEventsTo(expireGrantsLambda);
+    expireGrantsLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['cloudwatch:PutMetricData'],
+        resources: ['*'],
+        conditions: { StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE } },
+      }),
+    );
+
+    // rearm-breaker: ledger Query; registry Query, GetItem, UpdateItem; PutRolePolicy; PutEvents;
+    // DescribeAlarms.
+    table.grant(rearmLambda, 'dynamodb:Query');
+    registryTable.grant(rearmLambda, 'dynamodb:Query', 'dynamodb:GetItem', 'dynamodb:UpdateItem');
+    rearmLambda.addToRolePolicy(registryIndexQuery());
+    rearmLambda.addToRolePolicy(putAgentRolePolicy());
+    bus.grantPutEventsTo(rearmLambda);
+    rearmLambda.addToRolePolicy(describeAlarms());
+
+    // query-breaker-state: registry read; DescribeAlarms. No ledger, IAM write or bus access.
+    registryTable.grant(breakerStateLambda, 'dynamodb:Query', 'dynamodb:GetItem');
+    breakerStateLambda.addToRolePolicy(registryIndexQuery());
+    breakerStateLambda.addToRolePolicy(describeAlarms());
+
+    // Sweep schedule: once per minute.
+    const expireGrantsRule = new events.Rule(this, 'ExpireGrantsScheduleRule', {
+      schedule: events.Schedule.rate(cdk.Duration.minutes(1)),
+    });
+    expireGrantsRule.addTarget(new targets.LambdaFunction(expireGrantsLambda));
+
     // --- Method integrations ---
+    const breakersResource = api.root.addResource('breakers');
+    breakersResource.addMethod('GET', new apigateway.LambdaIntegration(breakerStateLambda), {
+      apiKeyRequired: true,
+    });
+    breakersResource
+      .addResource('rearm')
+      .addMethod('POST', new apigateway.LambdaIntegration(rearmLambda), {
+        apiKeyRequired: true,
+      });
+
     grantsResource.addMethod('POST', new apigateway.LambdaIntegration(grantLambda), {
       apiKeyRequired: true,
     });
@@ -421,6 +551,9 @@ export class SharedInfraStack extends cdk.Stack {
           breakerLambda.role!.roleArn,
           grantLambda.role!.roleArn,
           revokeLambda.role!.roleArn,
+          expireGrantsLambda.role!.roleArn,
+          rearmLambda.role!.roleArn,
+          breakerStateLambda.role!.roleArn,
         ]),
       },
     });

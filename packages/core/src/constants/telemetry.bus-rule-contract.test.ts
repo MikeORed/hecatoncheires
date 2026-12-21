@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  createBreakerRearmedEvent,
   createBreakerTrippedEvent,
   createCapabilityChangedEvent,
   createDriftDetectedEvent,
@@ -35,6 +36,16 @@ const FACTORY_EVENTS: Readonly<Record<BusRuleName, OpsEvent>> = {
     roleName: 'hecaton-dev-test-managed-agent-role',
     alarmName: 'hecaton-dev-test-managed-token-alarm',
     reason: 'cost threshold exceeded',
+    timestamp: TIMESTAMP,
+  }),
+  breakerRearmed: createBreakerRearmedEvent({
+    configName: 'test-managed',
+    roleName: 'hecaton-dev-test-managed-agent-role',
+    requestedBy: 'operator',
+    reason: 'false alarm',
+    previousState: 'tripped',
+    restoredGrantCount: 2,
+    skippedExpiredCount: 1,
     timestamp: TIMESTAMP,
   }),
   capabilityChanged: createCapabilityChangedEvent({
@@ -160,13 +171,14 @@ function objectShape(schema: z.ZodTypeAny): z.ZodRawShape | undefined {
 }
 
 describe('BUS_RULE_CONTRACT', () => {
-  it('pins the five patterns', () => {
+  it('pins the six patterns', () => {
     expect(BUS_RULE_CONTRACT).toStrictEqual({
       invocationEnriched: {
         source: ['hecatoncheires.enrichment'],
         'detail-type': ['InvocationEnriched'],
       },
       breakerTripped: { source: ['hecatoncheires.api'], 'detail-type': ['BreakerTripped'] },
+      breakerRearmed: { source: ['hecatoncheires.api'], 'detail-type': ['BreakerRearmed'] },
       capabilityChanged: { source: ['hecatoncheires.api'], 'detail-type': ['CapabilityChanged'] },
       grantChanged: { source: ['hecatoncheires.api'], 'detail-type': ['GrantChanged'] },
       driftDetected: { source: ['hecatoncheires.drift'], 'detail-type': ['drift.detected'] },
@@ -177,7 +189,7 @@ describe('BUS_RULE_CONTRACT', () => {
     expect(matchesPattern(BUS_RULE_CONTRACT[name], FACTORY_EVENTS[name])).toBe(true);
   });
 
-  it.each(RULE_NAMES)('%s matches no event of the other four detail types', (name) => {
+  it.each(RULE_NAMES)('%s matches no event of the other five detail types', (name) => {
     for (const other of RULE_NAMES.filter((candidate) => candidate !== name)) {
       expect(matchesPattern(BUS_RULE_CONTRACT[name], FACTORY_EVENTS[other]), other).toBe(false);
     }

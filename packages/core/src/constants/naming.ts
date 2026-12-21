@@ -62,6 +62,21 @@ export class NamingGenerator {
     };
   }
 
+  /** Per-agent composite alarm wired to the breaker. Pattern: hecaton-{stage}-{configName}-composite */
+  compositeAlarmName(configName: string): string {
+    return `${this.projectPrefix}-${this.stage}-${configName}-composite`;
+  }
+
+  /**
+   * Inverse of `compositeAlarmName`: returns the configName embedded in a composite alarm
+   * name, or undefined when the name does not match. Stage-agnostic (the stage segment is
+   * any run of non-hyphen characters), so it does not depend on this instance's stage.
+   */
+  parseCompositeAlarmName(alarmName: string): string | undefined {
+    const m = new RegExp(`^${this.projectPrefix}-[^-]+-(.+)-composite$`).exec(alarmName);
+    return m ? m[1] : undefined;
+  }
+
   /** Pattern: hecaton-{stage}-{configName}-guardrail */
   guardrailName(configName: string): string {
     return `${this.projectPrefix}-${this.stage}-${configName}-guardrail`;
@@ -206,13 +221,15 @@ export class NamingGenerator {
 
   /**
    * Ops-bus notification rules, one per routed detail type.
-   * Patterns: hecaton-{stage}-notify-breaker, hecaton-{stage}-notify-drift
+   * Patterns: hecaton-{stage}-notify-breaker, hecaton-{stage}-notify-drift,
+   * hecaton-{stage}-notify-rearm
    */
-  notificationRuleNames(): { breaker: string; drift: string } {
+  notificationRuleNames(): { breaker: string; drift: string; rearm: string } {
     const prefix = `${this.projectPrefix}-${this.stage}`;
     return {
       breaker: `${prefix}-notify-breaker`,
       drift: `${prefix}-notify-drift`,
+      rearm: `${prefix}-notify-rearm`,
     };
   }
 

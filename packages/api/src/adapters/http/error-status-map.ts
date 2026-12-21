@@ -6,5 +6,7 @@ export const errorStatusMap: Record<string, number> = {
   CONFIG_NOT_FOUND: 404,
   AGENT_NOT_FOUND: 404,
   GRANT_CONFLICT: 409,
+  BREAKER_ALARM_ACTIVE: 409,
+  BREAKER_TRIPPED: 409,
   INTERNAL_ERROR: 500,
 };

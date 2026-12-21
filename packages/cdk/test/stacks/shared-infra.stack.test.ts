@@ -127,11 +127,11 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('the only Ops_Bus rules are notify-breaker and notify-drift (Requirement 8.3)', () => {
+    it('the only Ops_Bus rules are notify-breaker, notify-drift and notify-rearm (Requirement 8.3)', () => {
       const names = opsBusRules()
         .map((rule) => rule.Properties.Name as string)
         .sort();
-      expect(names).toEqual([ruleNames.breaker, ruleNames.drift].sort());
+      expect(names).toEqual([ruleNames.breaker, ruleNames.drift, ruleNames.rearm].sort());
     });
 
     it('each Ops_Bus rule has one target, the topic, with the Routing_DLQ (Requirements 17.3, 21.1, 21.2)', () => {
@@ -141,7 +141,7 @@ describe('SharedInfraStack', () => {
         }),
       )[0];
       const rules = opsBusRules();
-      expect(rules).toHaveLength(2);
+      expect(rules).toHaveLength(3);
       for (const rule of rules) {
         expect(rule.Properties.Targets).toEqual([
           expect.objectContaining({
@@ -182,12 +182,31 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has TTL attribute expiresAt', () => {
+    it('has no TTL specification (Requirement 5.3)', () => {
+      const tables = template.findResources('AWS::DynamoDB::Table', {
+        Properties: { TableName: 'hecaton-test-grant-ledger' },
+      });
+      const props = Object.values(tables)[0].Properties;
+      expect(props.TimeToLiveSpecification).toBeUndefined();
+    });
+
+    it('has expiry-index GSI: expiryScope HASH, expiryAt RANGE, projection ALL (Requirement 3.1)', () => {
       template.hasResourceProperties('AWS::DynamoDB::Table', {
-        TimeToLiveSpecification: {
-          AttributeName: 'expiresAt',
-          Enabled: true,
-        },
+        TableName: 'hecaton-test-grant-ledger',
+        GlobalSecondaryIndexes: [
+          {
+            IndexName: 'expiry-index',
+            KeySchema: [
+              { AttributeName: 'expiryScope', KeyType: 'HASH' },
+              { AttributeName: 'expiryAt', KeyType: 'RANGE' },
+            ],
+            Projection: { ProjectionType: 'ALL' },
+          },
+        ],
+        AttributeDefinitions: Match.arrayWith([
+          { AttributeName: 'expiryScope', AttributeType: 'S' },
+          { AttributeName: 'expiryAt', AttributeType: 'S' },
+        ]),
       });
     });
 
@@ -990,5 +1009,173 @@ describe('SharedInfraStack metric publication (Requirements 19.3, 19.4)', () => 
     expect(metric[0].Condition).toEqual({
       StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE },
     });
+  });
+});
+
+describe('SharedInfraStack breaker re-arm, breaker state and grant expiry (Requirements 5.1, 5.2, 8.1, 8.7, 10.7)', () => {
+  const sweep = 'hecaton-test-expire-grants';
+  const rearm = 'hecaton-test-rearm-breaker';
+  const state = 'hecaton-test-query-breaker-state';
+
+  function statementsOf(functionName: string): Array<StatementJson & { Resource?: unknown }> {
+    const fn = Object.values(
+      template.findResources('AWS::Lambda::Function', {
+        Properties: { FunctionName: functionName },
+      }),
+    )[0];
+    const roleId: string = fn.Properties.Role['Fn::GetAtt'][0];
+    return Object.values(
+      template.findResources('AWS::IAM::Policy', {
+        Properties: { Roles: Match.arrayWith([{ Ref: roleId }]) },
+      }),
+    ).flatMap((policy) =>
+      asList<StatementJson & { Resource?: unknown }>(policy.Properties.PolicyDocument.Statement),
+    );
+  }
+
+  it.each([sweep, rearm, state])('creates the %s Lambda with STAGE set', (functionName) => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: functionName,
+      Environment: { Variables: Match.objectLike({ [EnvVar.STAGE]: 'test' }) },
+    });
+  });
+
+  it.each([sweep, rearm])('%s has the variables getDependencies() requires', (functionName) => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: functionName,
+      Environment: {
+        Variables: Match.objectLike({
+          [EnvVar.GRANT_LEDGER_TABLE_NAME]: Match.anyValue(),
+          [EnvVar.AGENT_REGISTRY_TABLE_NAME]: Match.anyValue(),
+          [EnvVar.OPS_BUS_ARN]: Match.anyValue(),
+        }),
+      },
+    });
+  });
+
+  it('query-breaker-state has the registry table variable', () => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: state,
+      Environment: {
+        Variables: Match.objectLike({ [EnvVar.AGENT_REGISTRY_TABLE_NAME]: Match.anyValue() }),
+      },
+    });
+  });
+
+  it('grants DescribeAlarms on * to the re-arm and state roles only', () => {
+    for (const name of [rearm, state]) {
+      const describe = statementsOf(name).filter((s) => s.Action === 'cloudwatch:DescribeAlarms');
+      expect(describe, name).toHaveLength(1);
+      expect(describe[0].Resource).toBe('*');
+    }
+    expect(allowedActionsOfFunctionRole(sweep)).not.toContain('cloudwatch:DescribeAlarms');
+    for (const name of [
+      'hecaton-test-breaker-trip',
+      'hecaton-test-grant-shape',
+      'hecaton-test-revoke-shape',
+      'hecaton-test-query-fleet-state',
+    ]) {
+      expect(allowedActionsOfFunctionRole(name), name).not.toContain('cloudwatch:DescribeAlarms');
+    }
+  });
+
+  it('holds no cloudwatch action other than the one each role needs', () => {
+    const cw = (name: string) =>
+      allowedActionsOfFunctionRole(name).filter((a) => a.startsWith('cloudwatch:'));
+    expect(cw(sweep)).toEqual(['cloudwatch:PutMetricData']);
+    expect(cw(rearm)).toEqual(['cloudwatch:DescribeAlarms']);
+    expect(cw(state)).toEqual(['cloudwatch:DescribeAlarms']);
+  });
+
+  it('grants PutRolePolicy on the agent role pattern to the sweep and re-arm roles, not the state role', () => {
+    for (const name of [sweep, rearm]) {
+      const put = statementsOf(name).filter((s) => s.Action === 'iam:PutRolePolicy');
+      expect(put, name).toHaveLength(1);
+      expect(JSON.stringify(put[0].Resource)).toContain('role/hecaton-test-*-agent-role');
+    }
+    expect(allowedActionsOfFunctionRole(state)).not.toContain('iam:PutRolePolicy');
+  });
+
+  it('grants the sweep Query on expiry-index and DeleteItem on the ledger', () => {
+    const actions = allowedActionsOfFunctionRole(sweep);
+    expect(actions).toContain('dynamodb:DeleteItem');
+    expect(JSON.stringify(statementsOf(sweep))).toContain('/index/expiry-index');
+  });
+
+  it('grants the sweep and re-arm roles PutEvents, and the state role none', () => {
+    expect(allowedActionsOfFunctionRole(sweep)).toContain('events:PutEvents');
+    expect(allowedActionsOfFunctionRole(rearm)).toContain('events:PutEvents');
+    expect(allowedActionsOfFunctionRole(state)).not.toContain('events:PutEvents');
+  });
+
+  it('conditions the sweep PutMetricData on the platform namespace', () => {
+    const metric = statementsOf(sweep).filter((s) => s.Action === 'cloudwatch:PutMetricData');
+    expect(metric).toHaveLength(1);
+    expect((metric[0] as { Condition?: unknown }).Condition).toEqual({
+      StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE },
+    });
+  });
+
+  it('gives the re-arm role UpdateItem on the registry and only Query on the ledger', () => {
+    const actions = allowedActionsOfFunctionRole(rearm);
+    expect(actions).toContain('dynamodb:UpdateItem');
+    expect(actions).not.toContain('dynamodb:DeleteItem');
+    expect(actions).not.toContain('dynamodb:PutItem');
+    expect(allowedActionsOfFunctionRole(state)).not.toContain('dynamodb:UpdateItem');
+  });
+
+  it('creates a breakers resource with GET and a rearm child with POST, both requiring an API key', () => {
+    const resources = Object.entries(template.findResources('AWS::ApiGateway::Resource'));
+    const breakers = resources.find(([, r]) => r.Properties.PathPart === 'breakers');
+    expect(breakers).toBeDefined();
+    const rearmRes = resources.find(
+      ([, r]) => r.Properties.PathPart === 'rearm' && r.Properties.ParentId?.Ref === breakers![0],
+    );
+    expect(rearmRes).toBeDefined();
+    template.hasResourceProperties('AWS::ApiGateway::Method', {
+      HttpMethod: 'GET',
+      ResourceId: { Ref: breakers![0] },
+      ApiKeyRequired: true,
+    });
+    template.hasResourceProperties('AWS::ApiGateway::Method', {
+      HttpMethod: 'POST',
+      ResourceId: { Ref: rearmRes![0] },
+      ApiKeyRequired: true,
+    });
+  });
+
+  it('schedules the sweep Lambda once per minute', () => {
+    const rules = Object.values(
+      template.findResources('AWS::Events::Rule', {
+        Properties: { ScheduleExpression: 'rate(1 minute)' },
+      }),
+    );
+    expect(rules).toHaveLength(1);
+    const fn = Object.keys(
+      template.findResources('AWS::Lambda::Function', { Properties: { FunctionName: sweep } }),
+    )[0];
+    expect(rules[0].Properties.Targets[0].Arn['Fn::GetAtt'][0]).toBe(fn);
+    template.hasResourceProperties('AWS::Lambda::Permission', {
+      Action: 'lambda:InvokeFunction',
+      Principal: 'events.amazonaws.com',
+      FunctionName: { 'Fn::GetAtt': [fn, 'Arn'] },
+    });
+  });
+
+  it('lists the three new role ARNs in KNOWN_PRINCIPALS', () => {
+    const drift = Object.values(
+      template.findResources('AWS::Lambda::Function', {
+        Properties: { FunctionName: 'hecaton-test-drift-detection' },
+      }),
+    )[0];
+    const serialized = JSON.stringify(
+      drift.Properties.Environment.Variables[EnvVar.KNOWN_PRINCIPALS],
+    );
+    for (const name of [sweep, rearm, state]) {
+      const fn = Object.values(
+        template.findResources('AWS::Lambda::Function', { Properties: { FunctionName: name } }),
+      )[0];
+      expect(serialized).toContain(fn.Properties.Role['Fn::GetAtt'][0]);
+    }
   });
 });

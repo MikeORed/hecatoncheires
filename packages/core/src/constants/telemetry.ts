@@ -219,6 +219,10 @@ export const BUS_RULE_CONTRACT = {
     source: [EVENT_SOURCE.API],
     'detail-type': [EVENT_DETAIL_TYPE.BREAKER_TRIPPED],
   },
+  breakerRearmed: {
+    source: [EVENT_SOURCE.API],
+    'detail-type': [EVENT_DETAIL_TYPE.BREAKER_REARMED],
+  },
   capabilityChanged: {
     source: [EVENT_SOURCE.API],
     'detail-type': [EVENT_DETAIL_TYPE.CAPABILITY_CHANGED],

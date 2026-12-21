@@ -1,3 +1,4 @@
+import { NamingGenerator } from '@hecaton/core';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   loadAssembly,
@@ -80,5 +81,36 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])('tags (%s scenari
 
     expect(checked).toBeGreaterThan(0);
     expect(failures).toEqual([]);
+  });
+  it('tags the expire-grants, rearm-breaker and query-breaker-state roles and the sweep schedule rule', () => {
+    const naming = new NamingGenerator(stage);
+    const template = assembly.templates[naming.stackName('SharedInfra')];
+    const resources = Object.values(template?.Resources ?? {});
+    const roleIds = ['expire-grants', 'rearm-breaker', 'query-breaker-state'].map((handler) => {
+      const fn = resources.find(
+        (r) =>
+          r.Type === 'AWS::Lambda::Function' &&
+          r.Properties?.FunctionName === naming.lambdaName(handler),
+      );
+      const id = (fn?.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+        'Fn::GetAtt'
+      ]?.[0];
+      if (!id) throw new Error('No role for ' + handler);
+      return id;
+    });
+    const targets = [
+      ...roleIds.map((id) => template?.Resources?.[id]),
+      ...resources.filter(
+        (r) =>
+          r.Type === 'AWS::Events::Rule' &&
+          (r.Properties?.ScheduleExpression as string | undefined)?.includes('rate(1 minute)'),
+      ),
+    ];
+    expect(targets).toHaveLength(4);
+    for (const resource of targets) {
+      const tags = tagMap(resource?.Properties?.Tags);
+      expect(tags[MANAGED_TAG], resource?.Type).toBe('true');
+      expect(tags[STAGE_TAG], resource?.Type).toBe(stage);
+    }
   });
 });

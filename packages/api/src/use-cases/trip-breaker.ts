@@ -54,8 +54,13 @@ export async function tripBreaker(
   // 2. Update registry breaker state (best-effort)
   try {
     await deps.agentRegistry.updateBreakerState(input.agentId, 'tripped', 'breaker-tripped');
-  } catch {
-    // Best-effort — failure is swallowed
+  } catch (err) {
+    // Best-effort, but visible: the registry now says `armed` while IAM holds deny-all.
+    // Config name and error class/code only: no message and no details.
+    console.error('breaker-state-write-failed', {
+      configName: input.configName,
+      error: describeError(err),
+    });
   }
 
   // 3. Emit breaker-tripped event (best-effort). The event is built inside the try, so a
