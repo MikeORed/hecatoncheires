@@ -1,6 +1,14 @@
 import { z } from 'zod';
 
 /**
+ * Schema for a single IAM condition value.
+ *
+ * Accepts a scalar string or a non-empty array of strings (IAM multi-value
+ * condition semantics).
+ */
+export const IamConditionValueSchema = z.union([z.string(), z.array(z.string()).min(1)]);
+
+/**
  * Schema for a single IAM policy statement.
  *
  * Validates Effect (Allow/Deny), Action, and Resource fields.
@@ -11,7 +19,7 @@ export const IamStatementSchema = z.object({
   Effect: z.enum(['Allow', 'Deny']),
   Action: z.union([z.string(), z.array(z.string())]),
   Resource: z.union([z.string(), z.array(z.string())]),
-  Condition: z.record(z.string(), z.record(z.string(), z.string())).optional(),
+  Condition: z.record(z.string(), z.record(z.string(), IamConditionValueSchema)).optional(),
 });
 
 /**

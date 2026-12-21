@@ -10,6 +10,7 @@ import {
 import type { GrantRecord } from '@hecaton/core';
 
 import { grantShape } from './grant-shape.js';
+import type { AgentRegistryRecord } from '../ports/index.js';
 import type { Dependencies } from '../shared/dependencies.js';
 
 function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
@@ -333,6 +334,49 @@ describe('Feature: phase-1-api-package-setup', () => {
       expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
       expect(deps.busEmitter.emit).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Profile_Condition for a two-profile agent (grant-shape)', () => {
+  const PROFILE_A = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/aaa111';
+  const PROFILE_B = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/bbb222';
+  const TWO_PROFILE_AGENT: AgentRegistryRecord = {
+    agentId: '01912345-6789-7abc-8def-0123456789ab',
+    configName: 'test-agent',
+    roleName: 'test-role',
+    profiles: [
+      { profileArn: PROFILE_A, profileEntityId: 'aaa111', modelId: 'm-a', label: 'primary' },
+      { profileArn: PROFILE_B, profileEntityId: 'bbb222', modelId: 'm-b', label: 'secondary' },
+    ],
+    agentType: 'AgentCore Managed',
+    guardrailId: 'gr-123',
+    status: 'active',
+    breakerState: 'armed',
+  };
+  const grant: GrantRecord = {
+    grantId: '01912345-6789-7abc-8def-0123456789ab',
+    configName: 'test-agent',
+    shapeName: 'core-invocation',
+    parameters: { inferenceProfileArn: PROFILE_A },
+    grantedAt: '2026-07-20T12:00:00.000Z',
+    grantedBy: 'admin@company.com',
+  };
+
+  it('writes a policy whose Profile_Condition holds both profile ARNs', async () => {
+    const deps = createMockDeps();
+    vi.mocked(deps.agentRegistry.getByConfigName).mockResolvedValue(TWO_PROFILE_AGENT);
+
+    await grantShape(grant, 'test-role', deps);
+
+    const [, , policy] = vi.mocked(deps.operatingPolicy.writePolicy).mock.calls[0];
+    const conditioned = policy.Statement.filter(
+      (s) => s.Condition?.StringEquals?.['bedrock:InferenceProfileArn'] !== undefined,
+    );
+    expect(conditioned).toHaveLength(1);
+    expect(conditioned[0].Condition?.StringEquals?.['bedrock:InferenceProfileArn']).toEqual([
+      PROFILE_A,
+      PROFILE_B,
+    ]);
   });
 });
 

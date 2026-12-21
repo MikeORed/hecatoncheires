@@ -8,6 +8,7 @@ export {
   arbInvalidAgentConfiguration,
 } from './agent-configuration.arb.js';
 
+export { arbInferenceProfileArn, arbProfileArns } from './profile-arns.arb.js';
 export { arbRuntimeTunables, arbInvalidRuntimeTunables } from './runtime-tunables.arb.js';
 
 export {

@@ -1,0 +1,425 @@
+{
+  "pbtResults": {
+    "1.8 Write property test for Property 3": {
+      "status": "passed",
+      "lastRunTimestamp": 1797862159308
+    },
+    "1.6 Write property test for Property 1": {
+      "status": "passed",
+      "lastRunTimestamp": 1797862170118
+    },
+    "1.7 Write property test for Property 2": {
+      "status": "passed",
+      "lastRunTimestamp": 1797862179624
+    },
+    "1.9 Write property test for Property 4": {
+      "status": "passed",
+      "lastRunTimestamp": 1797862316161
+    },
+    "1.10 Write property test for Property 5": {
+      "status": "passed",
+      "lastRunTimestamp": 1797862324322
+    }
+  },
+  "executionHistory": {
+    "1.1 Widen the condition value schema": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861558113
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861568117
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861822471
+      }
+    ],
+    "1.2 Emit and compare condition value lists in `assemblePolicy`": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861558279
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861828227
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861998448
+      }
+    ],
+    "1.3 Update the test oracles that assume scalar condition values": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861558424
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861831274
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861999124
+      }
+    ],
+    "1.4 Add a multi-profile arbitrary": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861558573
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861832971
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861999813
+      }
+    ],
+    "1.5 Add example tests for assembly and schemas": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861558726
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862006937
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862255192
+      }
+    ],
+    "1.6 Write property test for Property 1": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861558929
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862010191
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862255783
+      }
+    ],
+    "1.7 Write property test for Property 2": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861559066
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862012524
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862256491
+      }
+    ],
+    "1.8 Write property test for Property 3": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861559220
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862014832
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862257167
+      }
+    ],
+    "1.9 Write property test for Property 4": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861559352
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862262037
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862334122
+      }
+    ],
+    "1.10 Write property test for Property 5": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861559497
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862264783
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862334798
+      }
+    ],
+    "1.11 Add use-case tests for a two-profile agent": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861559636
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862266629
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862335266
+      }
+    ],
+    "1.12 Run the package checks for A": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861559766
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862339767
+      }
+    ],
+    "2. Checkpoint: workstream A": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861559897
+      }
+    ],
+    "3.1 Prepare the evaluation": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560028
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861570694
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861823121
+      }
+    ],
+    "3.2 Evaluate Amazon Bedrock Gateway, smart routing, AgentCore cost visibility, AWS Agent Registry and AWS IAM for agents": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560155
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861836240
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862000461
+      }
+    ],
+    "3.3 Evaluate AWS Greenlight, Strands Box, stateful guardrails, third-party guardrails in AgentCore policy, external tool integration for the harness, and Athena powered by DuckDB": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560273
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862017549
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862257896
+      }
+    ],
+    "3.4 Evaluate the Phase 3 build items": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560407
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862342458
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797864781065
+      }
+    ],
+    "3.5 Answer the open questions": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560538
+      }
+    ],
+    "3.6 Finish the section and extract the Verdict summary": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560661
+      }
+    ],
+    "3.7 Verify workstream B": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560782
+      }
+    ],
+    "4. Checkpoint: workstream B": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861560909
+      }
+    ],
+    "5.1 Audit the Superseded_Spec": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561036
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861571909
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861823573
+      }
+    ],
+    "5.2 Add the supersession notice": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561161
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861837777
+      },
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797862001280
+      }
+    ],
+    "5.3 Update status, milestones and progress in `Hecatoncheires.md`": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561285
+      }
+    ],
+    "5.4 Reconcile the Phase 1 checklist": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561405
+      }
+    ],
+    "5.5 Rebuild the Phase 3 list in `Hecatoncheires.md`": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561517
+      }
+    ],
+    "5.6 Update `architecture.md` structure sections": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561646
+      }
+    ],
+    "5.7 Add the Phase_3_Register and update the Deferral_Table": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561777
+      }
+    ],
+    "5.8 Append the decision sections": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861561909
+      }
+    ],
+    "5.9 Update the README and Product_Steering": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861562026
+      }
+    ],
+    "5.10 Run the consistency sweep": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861562154
+      }
+    ],
+    "6.1 Run the full check set and confirm the Definition of Done": [
+      {
+        "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797861562267
+      }
+    ]
+  }
+}
