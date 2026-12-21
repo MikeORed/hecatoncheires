@@ -1,7 +1,7 @@
 ---
 tags: [core/project, topic/ai, topic/aws, topic/cdk, topic/architecture]
 created: 2026-08-26
-parent: "[[Hecatoncheires]]"
+parent: '[[Hecatoncheires]]'
 status: Active
 ---
 
@@ -242,3 +242,56 @@ Question: Under what license is the repository published?
 Decision: Apache-2.0 for code and repository docs, and CC BY 4.0 for the blog prose in `packages/docs/src/content/blog/`.
 Decided: 2026-12-20
 Code: `LICENSE`, `NOTICE`, `packages/docs/LICENSE-CONTENT.md`, `package.json` license fields
+
+### D10: Phase 3 splits into a core and Phase 3.1
+
+Question: How is the Phase 3 scope divided, given that the operator dashboard, the Runtime keystone and the hardening documents depend on core work that has not yet been built?
+Decision: Phase 3 splits into a core and Phase 3.1. The core proves the wiring: multi-profile fix, breaker re-arm and state read, time-boxed grants, the telemetry store, sensitive-tool and speed detection, and the Config Rule supplement. Phase 3.1 holds the operator dashboard and per-config dashboards, the AgentCore Runtime keystone, and the hardening work (service limit documents, operational runbooks, load testing). Phase 3.1 lands before Phase 4. The core is delivered as a series of specs, and the Phase 3.1 specs are marked and deferred until their time.
+Decided: 2026-12-21
+Code: None (planning decision).
+
+### D11: OpenClaw is out of Phase 3, and the Runtime keystone moves to Phase 3.1
+
+Question: Which harness keystones close Phase 3, given that OpenClaw needs an external running instance and Runtime needs a container, ECR and an agent framework?
+Decision: The OpenClaw keystone is out of Phase 3 and is not planned. The OpenClaw stack subclass, seed and live keystone are recorded as a deferral. The revisit trigger is that an external OpenClaw instance exists, or that Phase 3.1 Runtime work shows `AgentConfigStack` needs a second non-managed pattern. The AgentCore Runtime keystone moves to Phase 3.1, where it is built alongside the dashboards. The per-phase keystone idea stays for Runtime; it no longer pairs OpenClaw with Phase 2.
+Decided: 2026-12-21
+Code: None (planning decision). `packages/cdk/bin/app.ts` keeps skipping any seed whose `agentType` is not `agentcore-managed`.
+Supersedes: In part, "Non-managed harness types are distributed as per-phase keystones" (the keystone-sequencing section). That section placed the OpenClaw keystone at the close of Phase 2 and the Runtime keystone at the close of Phase 3. This section replaces both placements. The rest of that section stands: the keystone is the live deploy-and-verify, separate from the harness code, and not gated on enrichment.
+
+### D12: A breaker trip stays deny-all, re-arm rewrites from the ledger, and state is readable through the API
+
+Question: How does a tripped breaker recover, and how does an operator see whether a breaker is tripped?
+Decision: A trip stays deny-all: it writes a deny-all operating policy to the agent role. Re-arm rewrites the operating policy from the Grant_Ledger, with mild hardening. Breaker state is readable through the API, even if the read is a shim over the underlying alarm and trigger details. This section records the direction only. The hardening details and the shape of the state read stay with the breaker re-arm spec (Spec B).
+Decided: 2026-12-21
+Code: None yet (the re-arm use-case and the state read are not built).
+Supersedes: None. It reconciles the Phase 1 checklist wording in `Hecatoncheires.md` that describes the breaker as revoking core invocation, so the checklist matches the deny-all behavior.
+
+### D13: The pipeline-speed breaker is built, with the log delivery floor documented
+
+Question: Is a breaker on how fast an agent invokes (calls per minute) built, given that Bedrock log delivery delays the signal?
+Decision: Yes. It is built in Phase 3, and its limit is documented: Bedrock log delivery adds a delay of up to about 13 s (p95 12.8 s, measured in DEF-P2-06), so the breaker cannot halt an agent faster than that. The measured delay is also to be emitted as a metric so the limit is observable.
+Decided: 2026-12-21
+Code: None yet.
+
+### D14: Adjacent service evaluation is research only
+
+Question: Does Hecatoncheires adopt any of the re:Invent 2026 AWS services recorded in the Adjacent AWS services section of [architecture.md](./architecture.md) in place of a Phase 3 build item?
+Decision: The evaluation is research only: no prototype, deploy or AWS call, and nothing is adopted without a user decision. It ran on 2026-12-21 and is recorded in the "Adjacent AWS services evaluation (2026-12-21)" section of [architecture.md](./architecture.md). The result is that no service is adopted and no Phase 3 item is dropped. Of the eleven services, none is `adopt`, one is `hybrid` (third-party guardrails in AgentCore policy, for P3-4), seven are `build` and three are `not applicable` (smart routing, IAM for agents, external tool integration). Of the eleven Phase 3 build rows (five items and six building blocks), two are `adopt` (DynamoDB TTL and DynamoDB), one is `hybrid` (P3-4) and eight are `build`. Ten of the eleven services are in preview or gated preview. No generally available first-party service makes a Phase 3 item unnecessary. Every `build` verdict bears on P3-2, P3-3, P3-4, P3-5 or P3-7, so none falls outside Phase 3. Of the eight open questions, Q4 is answered, Q1, Q2, Q3, Q5 and Q6 are answered in part, and Q7 and Q8 are unanswered. Each has an owning spec or a revisit trigger in that section.
+Decided: 2026-12-21
+Code: None (planning decision). See `.initial-planning/architecture.md`, "Adjacent AWS services evaluation (2026-12-21)", subsection "Verdict summary".
+Supersedes: D8, "Positioning relative to re:Invent 2026 AWS services", in part. D8 deferred the per-service evaluation to the Phase 3 spec. That evaluation is now done, so the deferral no longer holds. D8's positioning (Hecatoncheires stays the IAM floor and the cross-harness enrichment pipeline) stands.
+
+### D15: The operating policy conditions on every inference profile
+
+Question: Does the operating policy condition `bedrock:InferenceProfileArn` on one inference profile ARN or on all of an agent's profiles?
+Decision: On all of them. The foundation-model statement keeps the `StringEquals` operator. Its value is a string for one profile and an array for several, so a single-profile policy is unchanged byte for byte. The IAM statement schema accepts a condition value that is a string or a non-empty array of strings, and duplicate-statement normalization treats a condition value as a sorted set. The permission boundary is not changed. The live proof of a two-profile agent is deferred to the Spec B live test.
+Decided: 2026-12-21
+Code: `packages/core/src/shared/algorithms/assemble-policy.ts`, `packages/core/src/schemas/iam-policy.schema.ts`
+Supersedes: None. It closes DEF-P2-08, the multi-profile `bedrock:InferenceProfileArn` condition fix.
+
+### D16: The guardrail condition applies only to `openclaw` agents
+
+Question: Does the guardrail condition apply to every agent role or only to some agent types?
+Decision: Only to `openclaw` agents. Reversing it, so that managed and Runtime roles carry the condition too, would break the managed harness. This records the existing behavior as intended, so the Phase 1 checklist item "IAM roles with condition keys" can be closed out against it.
+Decided: 2026-12-21
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts` (`enforceGuardrailCondition`), `packages/cdk/test/constructs/agent-identity.property.test.ts`

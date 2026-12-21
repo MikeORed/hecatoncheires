@@ -219,6 +219,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797862339767
+      },
+      {
+        "executionId": "8a89ab1f-c6c1-4f9c-a516-bf4e5b423053",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797867281802
+      },
+      {
+        "executionId": "8789546d-9641-413c-9a05-f382b5e5bcf2",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797868847312
+      },
+      {
+        "executionId": "eccdd928-a1da-4306-93a2-3e3a0a87184e",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797870606115
       }
     ],
     "2. Checkpoint: workstream A": [
@@ -226,6 +241,16 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861559897
+      },
+      {
+        "executionId": "fac0728f-586b-4afc-b1a1-364543d78201",
+        "chatSessionId": "sess_170ac4c3-757f-441a-b2c1-c65b9ed8b060",
+        "timestamp": 1797870661467
+      },
+      {
+        "executionId": "fac0728f-586b-4afc-b1a1-364543d78201",
+        "chatSessionId": "sess_170ac4c3-757f-441a-b2c1-c65b9ed8b060",
+        "timestamp": 1797870996425
       }
     ],
     "3.1 Prepare the evaluation": [
@@ -301,6 +326,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861560538
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871993305
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871999605
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872196956
       }
     ],
     "3.6 Finish the section and extract the Verdict summary": [
@@ -308,6 +348,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861560661
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871993590
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872201210
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872346186
       }
     ],
     "3.7 Verify workstream B": [
@@ -315,6 +370,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861560782
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871993791
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872348579
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872394550
       }
     ],
     "4. Checkpoint: workstream B": [
@@ -322,6 +392,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861560909
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871993968
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872397467
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872420048
       }
     ],
     "5.1 Audit the Superseded_Spec": [
@@ -363,6 +448,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861561285
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871994136
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872424754
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872503945
       }
     ],
     "5.4 Reconcile the Phase 1 checklist": [
@@ -370,6 +470,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861561405
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871994319
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872509025
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872608614
       }
     ],
     "5.5 Rebuild the Phase 3 list in `Hecatoncheires.md`": [
@@ -377,6 +492,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861561517
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871994494
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872616183
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872684706
       }
     ],
     "5.6 Update `architecture.md` structure sections": [
@@ -384,6 +514,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861561646
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871994720
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872428184
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872504760
       }
     ],
     "5.7 Add the Phase_3_Register and update the Deferral_Table": [
@@ -391,6 +536,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861561777
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871994908
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872511831
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872609428
       }
     ],
     "5.8 Append the decision sections": [
@@ -398,6 +558,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861561909
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871995075
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872430873
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872505132
       }
     ],
     "5.9 Update the README and Product_Steering": [
@@ -405,6 +580,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861562026
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871995259
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872514745
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872609821
       }
     ],
     "5.10 Run the consistency sweep": [
@@ -412,6 +602,21 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861562154
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871995440
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872688253
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797873168819
       }
     ],
     "6.1 Run the full check set and confirm the Definition of Done": [
@@ -419,6 +624,49 @@
         "executionId": "04caad47-e8bb-491a-8ef0-66fdeb3d4d32",
         "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
         "timestamp": 1797861562267
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797871995607
+      },
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797873172846
+      },
+      {
+        "executionId": "7706f65c-cf59-4177-910b-412ae34f10f3",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797873856764
+      }
+    ],
+    "1. Workstream A: multi-profile Profile_Condition": [
+      {
+        "executionId": "eccdd928-a1da-4306-93a2-3e3a0a87184e",
+        "chatSessionId": "sess_71ba78dc-a3b8-4633-92fc-de11b4f5f775",
+        "timestamp": 1797870606501
+      }
+    ],
+    "3. Workstream B: adjacent AWS services evaluation": [
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797872394819
+      }
+    ],
+    "5. Workstream C: planning-doc reconciliation and decision records": [
+      {
+        "executionId": "254b2cd2-ef6a-4913-9a07-b347b913af48",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797873169000
+      }
+    ],
+    "6. Final verification": [
+      {
+        "executionId": "7706f65c-cf59-4177-910b-412ae34f10f3",
+        "chatSessionId": "sess_bcf790bd-4b6b-4627-8ce3-dae5d81e9527",
+        "timestamp": 1797873857017
       }
     ]
   }

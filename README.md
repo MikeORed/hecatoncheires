@@ -4,7 +4,7 @@
    <img src="assets/hecatoncheires-icon.svg" alt="Hecatoncheires" width="128" height="128">
 </p>
 
-> *The Hundred-Handed Ones: primordial giants who guarded the gates of Tartarus.*
+> _The Hundred-Handed Ones: primordial giants who guarded the gates of Tartarus._
 
 Autonomous agents act faster than a human can review them, so they need a governance plane that keeps pace. Hecatoncheires is a CDK-deployed AWS platform that applies identity, cost, and capability boundaries to agents that use Amazon Bedrock. Delivered so far: a three-layer IAM role model, a capability grant ledger, alarm-driven circuit breakers, and a telemetry pipeline that turns Bedrock invocation logs into events on an ops EventBridge bus and a fleet dashboard. The one delivered harness type is AgentCore Managed. OpenClaw, AgentCore Runtime, a pipeline-speed breaker, and a queryable record store are not built yet.
 
@@ -12,16 +12,19 @@ Autonomous agents act faster than a human can review them, so they need a govern
 
 Statuses come from the milestone table in [Hecatoncheires.md](./.initial-planning/Hecatoncheires.md).
 
-| Workstream | Scope | Status |
-|------------|-------|--------|
-| Phase 1 | Identity, IAM boundaries, alarm breakers, capability control | 🟡 In progress |
-| Phase 2 | Telemetry pipeline, ops bus, fleet dashboard | 🟡 In progress |
-| Phase 3 | Advanced control, hardening | ⏸️ Not started |
-| Phase 4 | Fleet onboarding, self-service provisioning | ⏸️ Not started |
-| Event augmentation: plugin | OpenClaw channel plugin (written, not merged upstream) | 🟡 In progress |
-| Event augmentation: signals bus | Shared signals bus and per-agent queues | ⏸️ Not started |
+| Workstream                      | Scope                                                        | Status         |
+| ------------------------------- | ------------------------------------------------------------ | -------------- |
+| Phase 1                         | Identity, IAM boundaries, alarm breakers, capability control | 🟡 In progress |
+| Phase 2                         | Telemetry pipeline, ops bus, fleet dashboard                 | 🟡 In progress |
+| Phase 3                         | Advanced control, hardening (core)                           | 🟡 In progress |
+| Phase 3.1                       | Per-config dashboards, operator web UI, Runtime keystone     | ⏸️ Not started |
+| Phase 4                         | Fleet onboarding, self-service provisioning                  | ⏸️ Not started |
+| Event augmentation: plugin      | OpenClaw channel plugin (written, not merged upstream)       | 🟡 In progress |
+| Event augmentation: signals bus | Shared signals bus and per-agent queues                      | ⏸️ Not started |
 
-Single-account deployment for now. Multi-account is a documented future path. Phase 2 is deployed and verified on a dev stage. Its keystone, a live OpenClaw agent under governance, is not done. SQS consumer queues, Athena-ready log partitioning, and sensitive-tool flagging are deferred.
+Single-account deployment for now. Multi-account is a documented future path. Phases 1 and 2 are delivered and verified on a dev stage, with two items open. Phase 1 still lacks the drift tag check, which moved to Phase 3 (P3-8). Phase 2 still lacks its keystone, a live OpenClaw agent under governance, which is deferred with no phase assigned. SQS consumer queues, Athena-ready log partitioning, and sensitive-tool flagging are deferred.
+
+Phase 3 has started. The core of it covers breaker re-arm, time-boxed grants, sensitive-tool and pipeline-speed detection, a queryable record store, and a Config Rule drift supplement. Per-config dashboards, the operator web UI, the AgentCore Runtime keystone, and the hardening documents are Phase 3.1, which lands before Phase 4.
 
 ## What it does
 
@@ -33,7 +36,7 @@ The circuit breaker is alarm-driven. CloudWatch alarms trip when cumulative toke
 
 The telemetry pipeline (Phase 2) reads Bedrock invocation logs through an enrichment Lambda, resolves profile IDs back to config names, and puts structured events on an ops EventBridge bus. A fleet-level CloudWatch dashboard shows token burn, breaker trips, guardrail interventions, capability state, and pipeline health. Enriched events can't be queried as records yet. Phase 3 plans a durable store for them.
 
-Per-agent SQS FIFO signal queues on a shared signals bus are unbuilt event-augmentation work. No consumer queue exists.
+Per-agent SQS FIFO signal queues on a shared signals bus are unbuilt event-augmentation work. The `AgentBusChannel` construct exists and `agentcore-managed.stack.ts` instantiates it, but no signals bus is deployed and no consumer queue exists.
 
 ## Caution
 
@@ -75,11 +78,11 @@ The diagram shows the target fleet. Only AgentCore Managed is delivered. OpenCla
 
 Each harness type is the keystone of a phase: bringing it into the fleet is how that phase closes, proving governance over a fleet more heterogeneous than the phase before. See the keystone-sequencing decision in [decisions.md](./.initial-planning/decisions.md).
 
-| Harness | Description | Keystone for |
-|---------|-------------|--------------|
-| AgentCore Managed | Config-driven, AWS-hosted agent loop | Phase 1 (IAM governance), primary test rig |
-| OpenClaw | External agent assumes a governed role | Phase 2 (telemetry), planned keystone, not delivered |
-| AgentCore Runtime | Container-based custom agent code | Phase 3 (hardening), planned, not delivered |
+| Harness           | Description                            | Keystone for                                     |
+| ----------------- | -------------------------------------- | ------------------------------------------------ |
+| AgentCore Managed | Config-driven, AWS-hosted agent loop   | Phase 1 (IAM governance), primary test rig       |
+| OpenClaw          | External agent assumes a governed role | Phase 2 (telemetry), deferred, no phase assigned |
+| AgentCore Runtime | Container-based custom agent code      | Phase 3.1, planned, not delivered                |
 
 ## Governance layering
 
@@ -123,6 +126,12 @@ pnpm build
 
 ```bash
 pnpm test
+```
+
+On a CPU-constrained machine where the CDK tests time out, set `HECATON_TEST_ENV=small` to cap vitest at 2 workers and raise the CDK timeouts (see `vitest.workspace.ts`). In PowerShell:
+
+```powershell
+$env:HECATON_TEST_ENV='small'; pnpm test
 ```
 
 ### Lint and format
@@ -184,16 +193,16 @@ Cost: the only model spend is the governed harness invoke. The run makes at most
 
 ## Tech stack
 
-| Layer | Technology |
-|-------|-----------|
-| Language | TypeScript 5.5, strict mode, ESM-only |
-| Package manager | pnpm 10.34.10 with workspaces |
-| Validation | zod 3.23 |
-| Infrastructure | aws-cdk-lib 2.258+ |
-| Runtime | AWS Lambda (esbuild bundled) |
-| Testing | Vitest 4.x |
-| Linting | ESLint 8 + @typescript-eslint |
-| Formatting | Prettier (single quotes, trailing commas, 100 width) |
+| Layer           | Technology                                           |
+| --------------- | ---------------------------------------------------- |
+| Language        | TypeScript 5.5, strict mode, ESM-only                |
+| Package manager | pnpm 10.34.10 with workspaces                        |
+| Validation      | zod 3.23                                             |
+| Infrastructure  | aws-cdk-lib 2.258+                                   |
+| Runtime         | AWS Lambda (esbuild bundled)                         |
+| Testing         | Vitest 4.x                                           |
+| Linting         | ESLint 8 + @typescript-eslint                        |
+| Formatting      | Prettier (single quotes, trailing commas, 100 width) |
 
 ## Design decisions
 
