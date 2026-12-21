@@ -182,7 +182,7 @@ What happens when an agent exceeds thresholds.
 
 > [!note] Status: partly built
 > Built: the alarm to Lambda to IAM to SNS sequence. The three alarms in `AgentPolicyModulator` are dimensioned on `InferenceProfileId` and name the shared breaker Lambda directly as their alarm action. `packages/api/src/handlers/breaker-trip.alarm.ts` resolves that dimension to a role name through the agent registry table, a participant the diagram does not show.
-> Specification: nothing automates the reset. Re-granting is a manual `POST /grants` call, which is what the diagram's closing notes already say. The registry also keeps `breakerState=tripped` after the alarm clears. A re-arm path is planned in Phase 3 (P3-2, Spec B).
+> Built (2026-12-21, live-verified on itest): the reset. `POST /breakers/rearm` rewrites the operating policy from the ledger and sets `breakerState=armed`. It answers 409 while the alarm is in ALARM. `GET /breakers` reads the state, and a `BreakerRearmed` notification is published.
 > Gap: the diagram first drew the breaker revoking only the invocation shape. `packages/api/src/use-cases/trip-breaker.ts` writes a full deny-all policy to the operating policy, so a trip removes every granted shape. Decision D12 keeps the deny-all, and the diagram now draws it. The SNS publish happens. The topic has a subscriber only when the deploy passes the `notificationSubscribers` context value, which `cdk.json` does not set. Dev delivered one email through a confirmed subscriber (DEF-P2-01, closed 2026-12-20).
 
 ```mermaid
@@ -273,8 +273,8 @@ How a sensitive AWS-backed capability is gated and granted. Replaces an earlier 
 
 > [!note] Status: partly built
 > Built: the grant path. The participant labelled "Policy Modulator" is API Gateway fronting a grant-shape Lambda: `POST /grants` reaches `packages/api/src/handlers/grant-shape.http.ts`, which resolves the agent through the registry, writes the grant to the ledger, and rewrites the operating policy. `DELETE /grants` is the revoke half. The deny-by-default resting state and the absence of any pause-resume step are both accurate.
-> Specification: the time-boxed grant block at the end. There is no expiry sweep and no scheduler.
-> Gap: the grant ledger has TTL on `expiresAt`, so DynamoDB deletes an expired grant row, and no code rewrites the operating policy when that happens. An expired grant keeps its IAM permissions after its ledger row is gone.
+> Built (2026-12-21, live-verified on itest): the time-boxed grant block. A scheduled sweep (`expire-grants`, once a minute) reads the `expiry-index` and removes expired grants from the policy and the ledger.
+> Gap closed: the table TTL on `expiresAt` was removed and the sweep replaces it, so an expired grant no longer keeps its IAM permissions.
 
 ```mermaid
 sequenceDiagram

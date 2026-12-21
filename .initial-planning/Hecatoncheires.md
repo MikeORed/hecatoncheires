@@ -167,9 +167,8 @@ Not delivered, or delivered in part:
   - Deferred, with Athena, Glue, and Bedrock native S3 full-log delivery. The intended key layout is recorded as a design note in [architecture.md](./architecture.md).
 - [ ] Additional SNS subscriptions (Slack, PagerDuty, webhook) on the ops-bus delivery rule
   - Partly delivered. The `https` protocol covers a plain webhook. No Slack or PagerDuty integration was built or tested.
-- [ ] Re-arm of a tripped breaker in the registry
-  - Defect found on 2026-12-20. Nothing writes `breakerState='armed'` after a trip. Dev was re-armed with a one-off conditional DynamoDB update.
-  - Scheduled: Phase 3, breaker re-arm path (P3-2, Spec B).
+- [x] Re-arm of a tripped breaker in the registry
+  - Defect found on 2026-12-20. Closed by the Phase 3 re-arm path (P3-2, Spec B), delivered and live-verified on itest on 2026-12-21.
 
 Other deferrals are listed with their reasons in the Deferred_Items_Record in [architecture.md](./architecture.md): sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config.
 
@@ -189,8 +188,8 @@ Phase 3 items:
 | ID    | Item                                                         | Placement | Status                                                                                                                            |
 | ----- | ------------------------------------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | P3-1  | Adjacent AWS services evaluation                             | Spec A    | delivered (research only; section "Adjacent AWS services evaluation" in [architecture.md](./architecture.md), verdicts in D14)    |
-| P3-2  | Breaker re-arm path                                          | Spec B    | planned                                                                                                                           |
-| P3-3  | Time-boxed capability grants with auto-revocation            | Spec C    | planned                                                                                                                           |
+| P3-2  | Breaker re-arm path                                          | Spec B    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
+| P3-3  | Time-boxed capability grants with auto-revocation            | Spec C    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
 | P3-4  | Sensitive-tool detection in the enrichment Lambda            | Spec E    | planned                                                                                                                           |
 | P3-5  | Pipeline-speed circuit breaker                               | Spec E    | planned                                                                                                                           |
 | P3-6  | Per-config drill-down dashboards                             | Phase 3.1 | deferred                                                                                                                          |
@@ -207,11 +206,12 @@ Core Phase 3 (Specs A to F):
 
 - [x] P3-1: Evaluate adjacent AWS services before design (Spec A)
   - Delivered as research only. The evaluation section in [architecture.md](./architecture.md) narrows decision D8 and feeds the designs of P3-2, P3-4 and P3-7. The snapshot section it evaluates is dated 2026-12-20.
-- [ ] P3-2: Breaker re-arm path (Spec B)
+- [x] P3-2: Breaker re-arm path (Spec B)
   - Closes the Phase 2 defect where nothing writes `breakerState='armed'` after a trip.
-  - Direction decided in D12: a trip stays deny-all, re-arm rewrites the operating policy from the grant ledger, and breaker state is readable through the API. The hardening details are undecided (see below).
-- [ ] P3-3: Time-boxed capability grants with auto-revocation (Spec C)
-  - Known gap GAP-P3-01: the ledger writes `expiresAt` as a string, so DynamoDB TTL deletes no rows today.
+  - Delivered: `POST /breakers/rearm` rewrites the operating policy from the ledger, refuses with 409 while the alarm is in ALARM, and publishes a `BreakerRearmed` notification. `GET /breakers` reads the breaker state. Direction from D12.
+  - Live-verified on the itest stage on 2026-12-21: 4 scenarios passed (trip and deny, 409 re-arm, re-arm and invoke, grant expiry sweep). The per-profile scenario was skipped because the itest seed has one model binding.
+- [x] P3-3: Time-boxed capability grants with auto-revocation (Spec C)
+  - Delivered. A scheduled sweep (`expire-grants`, once a minute) reads the `expiry-index` GSI (`expiryScope`, `expiryAt`) and removes expired grants from the operating policy and the ledger. It replaces the DynamoDB TTL, which is removed from the table.
 - [ ] P3-4: Sensitive-tool detection in the enrichment Lambda, audit and breaker trigger, post-hoc (Spec E)
 - [ ] P3-5: Pipeline-speed circuit breaker, supplements the Phase 1 alarms (Spec E)
   - Built with the log delivery floor documented (D13).

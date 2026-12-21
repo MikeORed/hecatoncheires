@@ -147,25 +147,25 @@ The open questions in `design.md` have defaults. Follow the defaults and ask the
 - [x] 9. Checkpoint: infrastructure
   - Confirm `pnpm test:synth` passes and `cdk synth` succeeds. Ask the user if questions arise.
 
-- [ ] 10. Live verification
+- [x] 10. Live verification
   - [x] 10.1 Write the live test
     - Create `test/live/breaker-and-expiry.live.test.ts` behind the existing opt-in switch and budget guard. Scenarios: trip with `SetAlarmState` on the Composite_Alarm, confirm the role is denied, call re-arm and expect 409, wait for the alarm to leave `ALARM`, re-arm, invoke again; create a grant that expires in one to two minutes and confirm the sweep removed it from the policy and the ledger; invoke through each profile only when the Itest_Stage config has two bindings. First confirm that `SetAlarmState` works on a composite alarm; if it does not, invoke the breaker Lambda with the alarm-action payload instead and note it in `notes.md`.
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5_
-  - [~] 10.2 Run the live test
+  - [x] 10.2 Run the live test
     - Ask the user for approval first, because it costs money and needs the `itest` stage deployed with this change. Run it, record the result and date in `notes.md`, and say whether DEF-P3-02 closed.
     - _Requirements: 13.1, 13.2, 13.3, 13.4_
 
-- [ ] 11. Records and Definition of Done
-  - [~] 11.1 Append the decision sections
+- [x] 11. Records and Definition of Done
+  - [x] 11.1 Append the decision sections
     - Append sections after the last one in `.initial-planning/decisions.md`, in the existing field order: re-arm rules (K5, K6), the Tripped_Guard (K7), the sweep and Expiry_Index (K1, K2, K3, K8), removing the TTL attribute (K4). Record the answered open questions. Do not edit existing sections.
     - _Requirements: 14.2_
-  - [~] 11.2 Update the Planning_Docs registers
+  - [x] 11.2 Update the Planning_Docs registers
     - In `architecture.md`: close DEF-P2-15 and GAP-P3-01 with evidence, narrow DEF-P2-13 to the dashboard widget, update DEF-P3-02 from the live result, and add the deferrals and the known gap of Requirements 14.4 and 14.5 with reasons and revisit triggers. Update the sections that describe the breaker and the grant lifecycle. Use targeted edits and keep line endings.
     - _Requirements: 14.3, 14.4, 14.5_
-  - [~] 11.3 Update the status documents
+  - [x] 11.3 Update the status documents
     - In `Hecatoncheires.md`, mark P3-2 and P3-3 delivered, set Spec B and Spec C done in the Phase 3 list, and update the weekly log. In `README.md` and `.kiro/steering/product.md`, update the status wording.
     - _Requirements: 14.6_
-  - [~] 11.4 Run the full check set
+  - [x] 11.4 Run the full check set
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth`, and confirm they pass including the Hygiene_Check. Confirm the five items of `.kiro/steering/definition-of-done.md` in `notes.md`. Ask the user if questions arise.
     - _Requirements: 14.1_
 

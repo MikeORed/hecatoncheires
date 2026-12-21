@@ -295,3 +295,41 @@ Question: Does the guardrail condition apply to every agent role or only to some
 Decision: Only to `openclaw` agents. Reversing it, so that managed and Runtime roles carry the condition too, would break the managed harness. This records the existing behavior as intended, so the Phase 1 checklist item "IAM roles with condition keys" can be closed out against it.
 Decided: 2026-12-21
 Code: `packages/cdk/lib/constructs/agent-identity.construct.ts` (`enforceGuardrailCondition`), `packages/cdk/test/constructs/agent-identity.property.test.ts`
+### D17: Grant expiry uses an expiry-index GSI and a scheduled sweep, and the Grant_Ledger TTL is removed
+Question: How are expired grants removed from the Operating_Policy and the Grant_Ledger, given that the table's `timeToLiveAttribute: 'expiresAt'` never fires?
+Decision: A sweep Lambda runs once a minute. It finds expired rows through a sparse global secondary index, `expiry-index`, which has a constant partition key and a normalized ISO `expiryAt` sort key, so it reads only rows that carry an expiry and never scans the table. For each config it revokes through the same steps as `revokeShape`: write the policy from the Active_Grants, then delete the rows, and emit `GrantChanged` with the new action `expired`. The `timeToLiveAttribute: 'expiresAt'` setting is removed. The attribute is an ISO string, so TTL never fired, and TTL deletes only the row, not the IAM statement, and can lag by days. One shared pure rule, `isGrantExpired`, decides what is expired, and every path that assembles a policy (grant, revoke, re-arm, sweep) uses the Active_Grants only. Dev ledger check: a scan found 0 rows with an `expiresAt` among 12, so no backfill. The 8.1 deploy of "TTL removed and index added in one update" is synth-tested only; if CloudFormation refuses it, split it into two deploys (index first, TTL removal second).
+Decided: 2026-12-21
+Code: `packages/core/src` (`isGrantExpired`), `packages/api/src/use-cases` (expire-grants use-case), `packages/api/src/adapters/dynamo/grant-ledger.adapter.ts`, `packages/cdk/lib` (Grant_Ledger table, `expiry-index`, sweep schedule rule)
+Supersedes: None. It removes the TTL setting that D14 counted as "adopt (DynamoDB TTL)", so the Phase 3 time-boxed grants row is now `build`.
+### D18: An unparseable `expiresAt` counts as expired
+Question: What does the expiry rule do with a row whose `expiresAt` cannot be parsed as a date?
+Decision: The row is expired. A malformed value must never keep a capability alive, so the rule fails closed. An unparseable comparison instant is different: it throws a `RangeError`, because no answer would be meaningful. Instants are compared as epoch milliseconds, not strings, so offsets and fractional-second precision do not change the answer. A row with no `expiresAt` never expires.
+Decided: 2026-12-21
+Code: `packages/core/src` (`isGrantExpired`)
+### D19: Grant, revoke and the sweep respect a tripped breaker
+Question: What do grant, revoke and the expiry sweep do to an agent whose `breakerState` is `tripped`?
+Decision: Grant on a tripped agent is rejected with 409 `BREAKER_TRIPPED`, with no row and no policy write. Revoke and the sweep on a tripped agent delete the rows but never write the policy, so the deny-all stays in place. Before this, a grant or revoke on a tripped agent replaced the deny-all policy and lifted the trip without anyone deciding to. Re-arm rebuilds the policy from the ledger, which holds the Active_Grants only. The alternative of recording a grant during an incident and applying it on re-arm was not taken, because it accepts changes the operator may not want. Known gap: the guard reads the registry, so if the trip's registry write failed (`breaker-state-write-failed`), the registry says `armed` while IAM holds deny-all, and a grant or sweep would replace the deny-all. The state read flags this as `stateMismatch`. Closing it needs an `iam:GetRolePolicy` read in each path. Revisit trigger: a logged `breaker-state-write-failed` in a live stage.
+Decided: 2026-12-21
+Code: `packages/api/src/use-cases` (grant, revoke, sweep and the Tripped_Guard), `packages/api/src/handlers`
+Supersedes: None. It implements the direction of D12 for the grant paths.
+### D20: Re-arm is manual, refuses while the alarm is in ALARM, and fails closed on a lookup failure
+Question: When does re-arm proceed, and what does it do when it cannot read the Composite_Alarm?
+Decision: Re-arm is manual and goes through the API. It refuses with 409 while the Composite_Alarm is in `ALARM`, because CloudWatch fires alarm actions only on a transition and a re-arm inside a continuing breach would leave the agent unprotected until the alarm cleared and breached again. If the alarm lookup fails, nothing is written and the call returns 500 `InternalError`, so it fails closed. If no composite alarm is found, re-arm continues and logs the alarm name, because a config with no alarm cannot be tripped by one. Re-arm writes the policy first and sets `breakerState=armed` second, and works from any current state, so a retry repeats idempotent steps and an operator can recover from a failed trip state write. There is no `force` flag. `cloudwatch:DescribeAlarms` is granted on `*` to the re-arm and state Lambdas only, because reading composite alarms needs that scope.
+Decided: 2026-12-21
+Code: `packages/api/src/use-cases` (re-arm), `packages/api/src/adapters/cloudwatch/alarm-state.adapter.ts`, `packages/cdk/lib`
+Supersedes: None. It fills in the hardening details that D12 left to this spec.
+### D21: `grantShape` deletes expired rows with the same `grantId` before it creates
+Question: How does a new grant take effect when an unswept expired row already holds the same `grantId`?
+Decision: The HTTP mapper derives `grantId` from the Grant_Identity, so a repeat grant after expiry collides with the old row, and `putGrantIfAbsent` would report `exists` and the grant would never take effect. `grantShape` therefore deletes the expired rows that share the new grant's `grantId` before the put. Expired rows do not count as a repeat grant, enter the policy, or enter the count. The policy write stays after the new row, as before. A grant that already has an Active_Grants row returns that row and changes nothing. A request with `expiresAt` at or before now is rejected before any write. Extending a grant is not supported: revoke and grant again. Known gap: grant, revoke, re-arm and sweep read the rows and write a whole policy with no lock, so overlapping calls on one config can leave IAM one change behind the ledger.
+Decided: 2026-12-21
+Code: `packages/api/src/use-cases/grant-shape.ts`
+### D22: Alarm-state error wrapping uses the class name only
+Question: What does the alarm-state adapter put in the error it throws when a CloudWatch call fails?
+Decision: It wraps the SDK error in an `InternalError` whose message carries the error's class name only, with no SDK message, request ID or alarm detail. This follows the existing error-wrapping rule for adapters, which keeps names and identifiers out of error text that reaches callers and logs.
+Decided: 2026-12-21
+Code: `packages/api/src/adapters/cloudwatch/alarm-state.adapter.ts`
+### D23: The live test trips the breaker with `SetAlarmState` on the Composite_Alarm
+Question: How does the live test trip the breaker without producing real cost?
+Decision: It calls `SetAlarmState` on the Composite_Alarm, which the CloudWatch API allows for composite alarms, so the test goes through the real alarm action and the fallback (invoking the breaker Lambda with the alarm-action payload) was not needed. A composite set this way is not guaranteed to return to its real state until a child alarm changes state, so the test sets the composite to `OK` itself before it re-arms. The run on 2026-12-21 on the Itest_Stage passed: 4 tests passed, 1 skipped. The skipped test is the per-profile invocation, because the itest seed has one model binding. DEF-P3-02 stays open until a second binding is added and the test is rerun. Leftover: `/aws/lambda/hecaton-itest-*` log groups are created by Lambda and are not removed by the cleanup step.
+Decided: 2026-12-21
+Code: `test/live/breaker-and-expiry.live.test.ts`

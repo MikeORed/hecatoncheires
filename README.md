@@ -24,7 +24,7 @@ Statuses come from the milestone table in [Hecatoncheires.md](./.initial-plannin
 
 Single-account deployment for now. Multi-account is a documented future path. Phases 1 and 2 are delivered and verified on a dev stage, with two items open. Phase 1 still lacks the drift tag check, which moved to Phase 3 (P3-8). Phase 2 still lacks its keystone, a live OpenClaw agent under governance, which is deferred with no phase assigned. SQS consumer queues, Athena-ready log partitioning, and sensitive-tool flagging are deferred.
 
-Phase 3 has started. The core of it covers breaker re-arm, time-boxed grants, sensitive-tool and pipeline-speed detection, a queryable record store, and a Config Rule drift supplement. Per-config dashboards, the operator web UI, the AgentCore Runtime keystone, and the hardening documents are Phase 3.1, which lands before Phase 4.
+Phase 3 has started. Breaker re-arm and time-boxed grant expiry are delivered and live-verified on the itest stage (4 scenarios passed, the per-profile scenario skipped). Grant expiry uses a scheduled sweep over an `expiry-index`, which replaces the DynamoDB TTL. The rest of the core covers sensitive-tool and pipeline-speed detection, a queryable record store, and a Config Rule drift supplement. Per-config dashboards, the operator web UI, the AgentCore Runtime keystone, and the hardening documents are Phase 3.1, which lands before Phase 4.
 
 ## What it does
 
@@ -32,7 +32,7 @@ The platform wraps every agent in a three-layer IAM role model (permission bound
 
 Capability control happens through a modulated operating policy. The resting state is deny-by-default. An operator (or automation) grants capability shapes through the grant ledger, and the policy modulator rewrites the inline policy to match.
 
-The circuit breaker is alarm-driven. CloudWatch alarms trip when cumulative token thresholds are exceeded over a window. A trip writes a deny-all operating policy to the agent role, so the agent's next Bedrock call fails with AccessDenied. Nothing re-arms a tripped breaker yet. Recovery is a manual registry edit, and a re-arm path is planned for Phase 3. A pipeline-speed breaker that evaluates the invocation log stream is also planned for Phase 3 and does not exist today.
+The circuit breaker is alarm-driven. CloudWatch alarms trip when cumulative token thresholds are exceeded over a window. A trip writes a deny-all operating policy to the agent role, so the agent's next Bedrock call fails with AccessDenied. A tripped breaker is re-armed through `POST /breakers/rearm`, which rewrites the operating policy from the grant ledger and is refused while the alarm is still in ALARM. `GET /breakers` reads the state, and a `BreakerRearmed` notification is published. A pipeline-speed breaker that evaluates the invocation log stream is also planned for Phase 3 and does not exist today.
 
 The telemetry pipeline (Phase 2) reads Bedrock invocation logs through an enrichment Lambda, resolves profile IDs back to config names, and puts structured events on an ops EventBridge bus. A fleet-level CloudWatch dashboard shows token burn, breaker trips, guardrail interventions, capability state, and pipeline health. Enriched events can't be queried as records yet. Phase 3 plans a durable store for them.
 
