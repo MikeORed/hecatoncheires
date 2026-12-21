@@ -228,3 +228,17 @@ Question: Which projected custom metrics does the default configuration enable?
 Decision: Only metrics that something consumes. `GuardrailObservedCount` is enabled for the observation alarm. The other six projections are defined and disabled. `BreakerTripCount`, `ActiveGrantCount`, the Pipeline_Health_Metrics, `HandlerDurationMs`, and `SubscriptionLagMs` are emitted by code for the dashboard. Custom metrics are billed per metric name and unique dimension set, so the per-profile dimension is used only where an alarm needs it. The count is `P + 2C + 11` series per stage, where P is profiles and C is configs.
 Decided: 2026-12-20
 Code: `packages/cdk/lib/config/telemetry-config.default.json`, `packages/core/src/domain/telemetry/project-metrics.ts`
+
+### D8: Positioning relative to re:Invent 2026 AWS services
+
+Question: How does Hecatoncheires relate to the re:Invent 2026 AWS services recorded in the Adjacent AWS services section of [architecture.md](./architecture.md)?
+Decision: Hecatoncheires stays the IAM floor and the cross-harness enrichment pipeline, and treats the listed services as complementary. Adoption is evaluated per service in the Phase 3 spec, which may override the snapshot in architecture.md. No service is adopted or rejected here.
+Decided: 2026-12-20
+Code: None (planning decision). See `.initial-planning/architecture.md`, "Adjacent AWS services (snapshot 2026-12-20)".
+
+### D9: Repository license
+
+Question: Under what license is the repository published?
+Decision: Apache-2.0 for code and repository docs, and CC BY 4.0 for the blog prose in `packages/docs/src/content/blog/`.
+Decided: 2026-12-20
+Code: `LICENSE`, `NOTICE`, `packages/docs/LICENSE-CONTENT.md`, `package.json` license fields

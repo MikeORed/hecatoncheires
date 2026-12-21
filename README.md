@@ -1,5 +1,3 @@
-*If you're here, someone made a mistake. Either I forgot to remove this text, or you're here too early. If it's the former, give me the heads up. If it's the latter, feel free to look around, but this is still a tad too fresh to judge holistically.*
-
 # Hecatoncheires
 
 <p align="center">
@@ -8,23 +6,45 @@
 
 > *The Hundred-Handed Ones: primordial giants who guarded the gates of Tartarus.*
 
-A CDK-deployed AWS governance and observability platform for autonomous AI agent fleets. Hecatoncheires enforces identity, cost, and capability boundaries on agents that use Amazon Bedrock, ensuring they cannot operate outside their granted permissions.
+Autonomous agents act faster than a human can review them, so they need a governance plane that keeps pace. Hecatoncheires is a CDK-deployed AWS platform that applies identity, cost, and capability boundaries to agents that use Amazon Bedrock. Delivered so far: a three-layer IAM role model, a capability grant ledger, alarm-driven circuit breakers, and a telemetry pipeline that turns Bedrock invocation logs into events on an ops EventBridge bus and a fleet dashboard. The one delivered harness type is AgentCore Managed. OpenClaw, AgentCore Runtime, a pipeline-speed breaker, and a queryable record store are not built yet.
 
-Autonomous agents need a governance plane that matches their execution speed. Without one, they become unaccountable cost and security liabilities. This platform is my attempt at an agent agnostic warden of sorts.
+## Status
+
+Statuses come from the milestone table in [Hecatoncheires.md](./.initial-planning/Hecatoncheires.md).
+
+| Workstream | Scope | Status |
+|------------|-------|--------|
+| Phase 1 | Identity, IAM boundaries, alarm breakers, capability control | 🟡 In progress |
+| Phase 2 | Telemetry pipeline, ops bus, fleet dashboard | 🟡 In progress |
+| Phase 3 | Advanced control, hardening | ⏸️ Not started |
+| Phase 4 | Fleet onboarding, self-service provisioning | ⏸️ Not started |
+| Event augmentation: plugin | OpenClaw channel plugin (written, not merged upstream) | 🟡 In progress |
+| Event augmentation: signals bus | Shared signals bus and per-agent queues | ⏸️ Not started |
+
+Single-account deployment for now. Multi-account is a documented future path. Phase 2 is deployed and verified on a dev stage. Its keystone, a live OpenClaw agent under governance, is not done. SQS consumer queues, Athena-ready log partitioning, and sensitive-tool flagging are deferred.
 
 ## What it does
 
-The platform wraps every agent in a three-layer IAM role model (permission boundary, base config, operating policy) that governs what AWS API and CLI actions the agent can take. At the Bedrock layer specifically, it forces use of an assigned inference profile and guardrail. No profile, no inference. No guardrail, no inference. No shoes, no service.
+The platform wraps every agent in a three-layer IAM role model (permission boundary, base config, operating policy) that governs what AWS API and CLI actions the agent can take. At the Bedrock layer, the IAM floor requires an assigned inference profile on every agent type. Only OpenClaw roles enforce the guardrail condition on the role itself. Managed and runtime roles attach the guardrail through the harness configuration instead, because the managed harness makes internal model calls without a guardrail identifier.
 
-Capability control happens through a modulated operating policy. The resting state is deny-by-default. An operator (or automation) grants capability shapes to the operating policy via the grant ledger; the policy modulator rewrites the inline policy to match. The circuit breaker is the coarsest revocation: it pulls the invocation shape entirely.
+Capability control happens through a modulated operating policy. The resting state is deny-by-default. An operator (or automation) grants capability shapes through the grant ledger, and the policy modulator rewrites the inline policy to match.
 
-Circuit breakers operate at two speeds. The slower path is CloudWatch alarm-driven, tripping when cumulative thresholds are exceeded over a window. The faster path rides the telemetry pipeline (below), evaluating the invocation log stream in near-real-time. Either way, the modulator revokes the invocation shape and the agent's next Bedrock call fails with AccessDenied. Recovery is manual in Phase 1.
+The circuit breaker is alarm-driven. CloudWatch alarms trip when cumulative token thresholds are exceeded over a window. A trip writes a deny-all operating policy to the agent role, so the agent's next Bedrock call fails with AccessDenied. Nothing re-arms a tripped breaker yet. Recovery is a manual registry edit, and a re-arm path is planned for Phase 3. A pipeline-speed breaker that evaluates the invocation log stream is also planned for Phase 3 and does not exist today.
 
-The telemetry pipeline (Phase 2) processes Bedrock invocation logs through an enrichment Lambda, resolves profile IDs back to config names, and emits structured events to an ops EventBridge bus. A fleet-level CloudWatch dashboard surfaces token burn, breaker states, and guardrail interventions.
+The telemetry pipeline (Phase 2) reads Bedrock invocation logs through an enrichment Lambda, resolves profile IDs back to config names, and puts structured events on an ops EventBridge bus. A fleet-level CloudWatch dashboard shows token burn, breaker trips, guardrail interventions, capability state, and pipeline health. Enriched events can't be queried as records yet. Phase 3 plans a durable store for them.
 
-A parallel workstream extends agents to participate as signal processors on a shared EventBridge fabric via per-agent SQS FIFO queues.
+Per-agent SQS FIFO signal queues on a shared signals bus are unbuilt event-augmentation work. No consumer queue exists.
+
+## Caution
+
+- The deploy provisions IAM roles, permission boundaries, and policies, so it needs privileged AWS credentials. Read the stacks before you deploy them to an account you care about.
+- Deploys and the live test tier cost money. The live tier makes real Bedrock invocations. There is no hard spend limit. The breaker is alarm-driven and trips after the tokens are spent.
+- One shared API key protects the control-plane API. There is no per-operator identity or audit trail.
+- The managed harness uses preview AgentCore CDK constructs (`CfnHarness`). Their properties and behavior can change under you.
 
 ## Architecture
+
+The diagram shows the target fleet. Only AgentCore Managed is delivered. OpenClaw and AgentCore Runtime are not built.
 
 ```
                     ┌─────────────────────────────────┐
@@ -57,9 +77,9 @@ Each harness type is the keystone of a phase: bringing it into the fleet is how 
 
 | Harness | Description | Keystone for |
 |---------|-------------|--------------|
-| AgentCore Managed | Config-driven, AWS-hosted agent loop | Phase 1 (IAM governance) -- primary test rig |
-| OpenClaw | External agent assumes a governed role | Phase 2 (telemetry) -- proves agent-agnostic governance over a two-type fleet |
-| AgentCore Runtime | Container-based custom agent code | Phase 3 (hardening) -- three-type fleet |
+| AgentCore Managed | Config-driven, AWS-hosted agent loop | Phase 1 (IAM governance), primary test rig |
+| OpenClaw | External agent assumes a governed role | Phase 2 (telemetry), planned keystone, not delivered |
+| AgentCore Runtime | Container-based custom agent code | Phase 3 (hardening), planned, not delivered |
 
 ## Governance layering
 
@@ -160,7 +180,7 @@ The run deploys every stack for the stage, then checks in order: deny-at-rest on
 
 Teardown runs after success and after failure. It runs `cdk destroy --all --force` for the stage, then deletes the resources CDK retains: the `hecaton-{stage}-grant-ledger` and `hecaton-{stage}-agent-registry` DynamoDB tables, the `/aws/bedrock/invocations/{stage}` log group, and the stage's Bedrock overflow bucket (emptied first). It then removes the temporary outputs file. If teardown itself fails, check the account for leftover `itest` resources. `scripts/cleanup-retained-resources.ps1` is the manual fallback.
 
-Cost: the only model spend is the governed harness invoke. The run makes at most 2 invocations with at most 64 output tokens each (`test/live/budget.ts`). The suite is designed to stay under 3 US dollars per day of AWS spend. That figure is an upper bound on the design, not a limit anything enforces. No hard spend enforcement exists until the full breaker set is built.
+Cost: the only model spend is the governed harness invoke. The run makes at most 2 invocations with at most 64 output tokens each (`test/live/budget.ts`). The suite is designed to stay under 3 US dollars per day of AWS spend. That figure is an upper bound on the design, not a limit anything enforces. No hard spend enforcement exists beyond the alarm-driven breaker.
 
 ## Tech stack
 
@@ -174,18 +194,6 @@ Cost: the only model spend is the governed harness invoke. The run makes at most
 | Testing | Vitest 4.x |
 | Linting | ESLint 8 + @typescript-eslint |
 | Formatting | Prettier (single quotes, trailing commas, 100 width) |
-
-## Project status
-
-Phase 1 (Identity + Boundaries + Basic Safety) is in progress. Single-account deployment for now; multi-account is a documented future path.
-
-| Phase | Scope | Status |
-|-------|-------|--------|
-| 1 | Identity, IAM boundaries, breakers, capability control | In progress |
-| 2 | Telemetry pipeline, ops bus, fleet dashboard | Planned |
-| 3 | Advanced control, hardening | Planned |
-| 4 | Fleet onboarding, self-service provisioning | Planned |
-| Parallel | Event augmentation (signals bus, OpenClaw channel plugin) | In progress |
 
 ## Design decisions
 
@@ -201,12 +209,8 @@ No business logic in handlers: handlers parse, delegate to use-cases, and format
 
 ## Known TODOs
 
-Larger issues I notice mid-development but that aren't part of current work get captured in [TODO.md](TODO.md) so they can be picked up later. 
+Larger issues I notice mid-development but that aren't part of current work get captured in [TODO.md](TODO.md) so they can be picked up later.
 
 ## License
 
-Private. All rights reserved for now.
-
-> Read along and follow the series, but please hold off on sampling the code for now. I expect
-> to open it up around mid-September 2026. I'll swap this notice out when it's ready, and then
-> it's yours.
+Code is licensed under [Apache-2.0](./LICENSE). The blog articles under `packages/docs/src/content/blog/` are licensed under CC BY 4.0, as stated in [packages/docs/LICENSE-CONTENT.md](./packages/docs/LICENSE-CONTENT.md).

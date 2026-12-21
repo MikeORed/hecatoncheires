@@ -104,8 +104,8 @@ The spec closes with a final verification.
     - Record the date, the response and the CloudTrail evidence in this task's notes, for Task 4.2.
     - _Requirements: 3.5, 4.8, 4.9_
 
-- [ ] 3. Workstream C: license and README
-  - [ ] 3.1 Apply the licenses
+- [x] 3. Workstream C: license and README
+  - [x] 3.1 Apply the licenses
     - Replace the root `LICENSE` with the verbatim Apache License 2.0 text from `https://www.apache.org/licenses/LICENSE-2.0.txt`.
     - Add a root `NOTICE` file with two lines: `Hecatoncheires` and `Copyright 2026 Michael`.
     - Add `packages/docs/LICENSE-CONTENT.md`:
@@ -116,7 +116,7 @@ The spec closes with a final verification.
     - Run `pnpm install --frozen-lockfile` and confirm the lockfile is unchanged.
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
-  - [ ] 3.2 Reset the README
+  - [x] 3.2 Reset the README
     - Remove the opening banner.
     - Add a summary of at most five sentences after the title and icon.
     - Add a status table for Phase 1, Phase 2, Phase 3, Phase 4 and event augmentation, with statuses copied from the milestone table in `.initial-planning/Hecatoncheires.md`.
@@ -129,14 +129,14 @@ The spec closes with a final verification.
     - Read every statement about delivered work against the Phase 2 checklist in `Hecatoncheires.md`. OpenClaw, SQS consumer queues, Athena partitioning and sensitive-tool flagging must not read as delivered.
     - _Requirements: 5.6, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9_
 
-- [ ] 4. Workstream D: planning docs and steering
-  - [ ] 4.1 Update `.initial-planning/Hecatoncheires.md`
+- [x] 4. Workstream D: planning docs and steering
+  - [x] 4.1 Update `.initial-planning/Hecatoncheires.md`
     - In the Phase 2 checklist, add "Scheduled: Phase 3, breaker re-arm path" to the re-arm defect entry.
     - In the Phase 3 checklist, add a "Breaker re-arm path" item. It states that its spec decides between deny-all and invocation-only revocation, and how granted shapes are restored.
     - In the Phase 3 checklist, add an "Evaluate adjacent AWS services before design" item. It points to the Adjacent_Services_Section and names four items it applies to: the cost breaker, sensitive-tool detection, the enriched-record query store and the agent registry. It also says the Phase 3 spec may override the section.
     - _Requirements: 7.1, 7.2, 7.3, 7.4_
 
-  - [ ] 4.2 Update `.initial-planning/architecture.md`
+  - [x] 4.2 Update `.initial-planning/architecture.md`
     - Add the "Adjacent AWS services (snapshot 2026-12-20)" section after the telemetry pipeline section.
       - Use the table and source links from the design.
       - The overlap column states facts only.
@@ -147,14 +147,14 @@ The spec closes with a final verification.
       - Using the Task 2.6 evidence, mark DEF-P2-02 closed with the hand-off date. If Task 2.6 did not confirm the fix, leave DEF-P2-02 open and record what was observed.
     - _Requirements: 7.5, 7.6, 7.7, 7.8, 7.9_
 
-  - [ ] 4.3 Append to `.initial-planning/decisions.md`
+  - [x] 4.3 Append to `.initial-planning/decisions.md`
     - Append two sections after the last existing section, using the existing Question, Decision, Decided and Code fields:
       - "Positioning relative to re:Invent 2026 AWS services"
       - "Repository license"
     - Leave every existing section unedited.
     - _Requirements: 7.10, 7.11, 7.12_
 
-  - [ ] 4.4 Sync the steering files
+  - [x] 4.4 Sync the steering files
     - In `.kiro/steering/product.md`:
       - The breaker writes a deny-all operating policy to the agent role.
       - The event-augmentation line says the per-agent queues are not built.
@@ -162,8 +162,8 @@ The spec closes with a final verification.
     - In `.kiro/steering/structure.md`, remove the `sns/` adapter line.
     - _Requirements: 7.13, 7.14, 7.15_
 
-- [ ] 5. Workstream E: Definition of Done steering
-  - [ ] 5.1 Add `.kiro/steering/definition-of-done.md`
+- [x] 5. Workstream E: Definition of Done steering
+  - [x] 5.1 Add `.kiro/steering/definition-of-done.md`
     - The front matter is `inclusion: always`.
     - The checklist applies before the last task of a spec is marked complete:
       - the Hygiene_Check passes
@@ -174,8 +174,8 @@ The spec closes with a final verification.
     - A closing line says the file applies to specs created after it lands, and that closed specs are not reopened.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
 
-- [ ] 6. Final verification
-  - [ ] 6.1 Run the full check set
+- [x] 6. Final verification
+  - [x] 6.1 Run the full check set
     - Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test` and `pnpm test`, and confirm they pass.
     - Confirm `git ls-files` lists none of the four removed files and nothing under the root `semantic-review/`.
     - Confirm the hygiene test ran in the synth tier and passed.
