@@ -4,9 +4,7 @@ import { buildInvocationKeys, InvocationKeyError } from './invocation-keys.js';
 
 const occurredAt = '2025-03-04T05:06:07.000Z';
 const clean = fc.string().filter((s) => !s.includes('#'));
-const withSeparator = fc
-  .tuple(clean, clean)
-  .map(([a, b]) => `${a}#${b}`);
+const withSeparator = fc.tuple(clean, clean).map(([a, b]) => `${a}#${b}`);
 const fields = ['configName', 'requestId'] as const;
 
 function attempt(input: { configName: string; requestId: string; occurredAt: string }): unknown {

@@ -217,6 +217,7 @@ describe('dependencies container', () => {
           opsEvents: { enabled: sinks.opsEvents ?? false },
           canonicalArchive: { enabled: sinks.canonicalArchive ?? false },
           metrics: { enabled: sinks.metrics ?? false, required: true },
+          invocationStore: { enabled: false },
         },
         metricProjections: [],
       });

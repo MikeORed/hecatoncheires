@@ -87,13 +87,10 @@ describe('Property 1: Item_Keys are deterministic and identify exactly the confi
   /** **Validates: Requirements 2.6** */
   it('an instant with and without fractional seconds gives the same keys', () => {
     fc.assert(
-      fc.property(
-        arbEnrichedInvocationWith({ occurredAt: 'whole-seconds' }),
-        (inv) => {
-          const expanded = { ...inv, occurredAt: withMillis(inv.occurredAt) };
-          expect(buildInvocationKeys(expanded)).toEqual(buildInvocationKeys(inv));
-        },
-      ),
+      fc.property(arbEnrichedInvocationWith({ occurredAt: 'whole-seconds' }), (inv) => {
+        const expanded = { ...inv, occurredAt: withMillis(inv.occurredAt) };
+        expect(buildInvocationKeys(expanded)).toEqual(buildInvocationKeys(inv));
+      }),
       { numRuns: NUM_RUNS },
     );
   });

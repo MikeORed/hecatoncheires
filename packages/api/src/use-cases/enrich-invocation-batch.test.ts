@@ -240,10 +240,7 @@ describe('enrichInvocationBatch', () => {
       const ops = new FakeSink('ops-events', true);
       const metrics = new FakeSink('metrics', false);
       const { deps, logs } = setup({ sinks: [ops, store, metrics] });
-      const out = await enrichInvocationBatch(
-        payload([raw('r1', 'aaa'), raw('r2', 'aaa')]),
-        deps,
-      );
+      const out = await enrichInvocationBatch(payload([raw('r1', 'aaa'), raw('r2', 'aaa')]), deps);
       return { out, logs, ops, store, metrics };
     };
 

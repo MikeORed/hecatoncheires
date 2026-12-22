@@ -71,45 +71,45 @@ The open questions in `design.md` have defaults. Follow the defaults and ask the
     - **Property 11: A cursor round-trips, and a cursor outside the window is rejected**
     - **Validates: Requirements 6.5**
 
-- [-] 4. Checkpoint: api units
+- [x] 4. Checkpoint: api units
   - Run `pnpm --filter @hecaton/api build`, then the api tests, lint and format check. Ask the user if questions arise.
 
-- [ ] 5. Repositories, contract suite and sink
-  - [~] 5.1 Add the in-memory repository
+- [x] 5. Repositories, contract suite and sink
+  - [x] 5.1 Add the in-memory repository
     - Create `packages/api/src/adapters/memory/in-memory-invocation-repository.ts`. It keeps records in a `Map` keyed by `invocationId`, orders with `compareInvocations`, pages with its own cursor, calls `validateWindowQuery` first, and returns the earliest record for `getByRequestId`. `putBatch` never rejects or leaves anything unprocessed unless told to by a test hook.
     - _Requirements: 1.4_
-  - [~] 5.2 Add the fake DynamoDB client
+  - [x] 5.2 Add the fake DynamoDB client
     - Create `packages/api/src/adapters/dynamo/testing/fake-dynamo.ts` with a `send()` that handles `BatchWriteItemCommand`, `GetItemCommand` and `QueryCommand` over a `Map`. It must follow UTF-8 byte order of sort keys, `BETWEEN`, `Limit`, `ExclusiveStartKey` and `LastEvaluatedKey`, `IndexName` for `gsi1`, the 25-entry cap, and the rejection of duplicate keys in one batch. Test hooks: return `UnprocessedItems` for the first N attempts, fail a call with a given error, hide `gsi1` entries until released, and record every call so a test can assert on `ConsistentRead` and on the number of calls.
     - _Requirements: 4.5, 6.7, 7.5_
-  - [~] 5.3 Write the Repository_Contract_Suite and run it on the in-memory repository
+  - [x] 5.3 Write the Repository_Contract_Suite and run it on the in-memory repository
     - Create `packages/api/src/ports/invocation-repository.contract.ts` exporting `runInvocationRepositoryContract(name, factory)`, and `in-memory-invocation-repository.contract.test.ts` that calls it. The suite asserts, through the port only, the behavior of Requirements 2 to 7 with example cases: a write then a window read, a boundary instant at `from` and at `to`, a late record on an earlier day, paging, a cursor outside the window, an invalid window, lookup of a stored and an unknown request ID, and the earliest record of a duplicated request ID. The property tests of 5.6 to 5.9 are added to the same suite file.
     - _Requirements: 1.5, 1.6, 6.1, 6.2, 6.3, 6.4, 7.2, 7.3_
-  - [~] 5.4 Add the Invocation_Store adapter
+  - [x] 5.4 Add the Invocation_Store adapter
     - Create `packages/api/src/adapters/dynamo/invocation-store.adapter.ts` implementing `InvocationRepositoryPort` with the logic of the design: `putBatch` (build items, reject invalid keys and oversize items, de-duplicate by key with the last entry winning, chunks of 25, up to four chunks in flight, retry of `UnprocessedItems` with bounded jittered backoff and an injectable `sleep` and `random`), `listByConfigWindow` (Day_Buckets in order, `BETWEEN` bounds, `ConsistentRead`, `Limit = limit + 1 - collected`, cursor from the last returned record, unreadable items left out and logged by entity and status), and `getByRequestId` (`gsi1` query with `Limit 1`, then a consistent `GetItem`). Reads map failures to `InternalError` with no key value. A thrown SDK error in `putBatch` propagates as `InternalError`. Add example tests over the fake client for backoff, retry of only the unprocessed entries, exhausted retries, duplicate keys inside one batch, `ConsistentRead` on both reads, a read failure, an unreadable item and a rejected cursor before any call.
     - _Requirements: 2.8, 3.6, 4.4, 4.5, 4.6, 4.7, 5.1, 5.2, 6.1, 6.2, 6.3, 6.4, 6.5, 6.7, 6.9, 7.2, 7.3, 7.5, 8.1, 8.6_
-  - [~] 5.5 Run the contract suite on the adapter
+  - [x] 5.5 Run the contract suite on the adapter
     - Create `invocation-store.adapter.contract.test.ts` that calls `runInvocationRepositoryContract` with the adapter over the fake client.
     - _Requirements: 1.5, 1.6_
-  - [~] 5.6 Write property test for Property 7
+  - [x] 5.6 Write property test for Property 7
     - **Property 7: A window read equals the reference model**
     - **Validates: Requirements 5.1, 5.2, 6.1, 6.2, 6.8**
-  - [~] 5.7 Write property test for Property 8
+  - [x] 5.7 Write property test for Property 8
     - **Property 8: Paging equals one unpaged read, and the last page has no cursor**
     - **Validates: Requirements 6.3, 6.4**
-  - [~] 5.8 Write property test for Property 9
+  - [x] 5.8 Write property test for Property 9
     - **Property 9: Writing a batch is idempotent**
     - **Validates: Requirements 4.4**
-  - [~] 5.9 Write property test for Property 10
+  - [x] 5.9 Write property test for Property 10
     - **Property 10: Request lookup finds the earliest record, or nothing**
     - **Validates: Requirements 7.2, 7.3**
-  - [~] 5.10 Add the Invocation_Store_Sink
+  - [x] 5.10 Add the Invocation_Store_Sink
     - Create `packages/api/src/adapters/dynamo/invocation-store.sink.ts` as in the design: name `invocation-store`, an empty batch returns `ok` with `accepted` 0 and no repository call, one clock reading per batch passed to `putBatch`, the mapping of `stored`, `rejected` and `unprocessed` to `ok`, `partial` and `failed`, and `failed` with `retryable: true` and the error class name as the only detail when `putBatch` throws. The sink logs nothing itself. Add example tests including a fixed clock and a test that no field value of the invocation appears in anything the sink returns or logs.
     - _Requirements: 4.1, 4.6, 4.7, 4.8, 4.10, 5.3_
-  - [~] 5.11 Write property test for Property 13
+  - [x] 5.11 Write property test for Property 13
     - **Property 13: A required store sink asks for a retry exactly when an entry can still succeed**
     - **Validates: Requirements 4.6, 4.7**
 
-- [~] 6. Checkpoint: repositories and sink
+- [-] 6. Checkpoint: repositories and sink
   - Run the api build, tests, lint and format check. Confirm the contract suite passes on both implementations. Ask the user if questions arise.
 
 - [ ] 7. Read API and wiring
