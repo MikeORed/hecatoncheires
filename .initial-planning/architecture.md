@@ -144,17 +144,20 @@ Bedrock invocation logs become metadata-only ops events, projected custom metric
 
 One subscription filter, `hecaton-{stage}-enrich-invocation-log`, sits on the Bedrock invocation log group with a pattern that matches all events and targets the Enrichment_Lambda of the same name. CloudWatch Logs invokes the Lambda asynchronously with a gzip and base64 payload, which the `.logs` handler decodes at the adapter boundary. The handler holds no business logic.
 
-For each record the Enrichment_Lambda reads the raw record tolerantly (unknown fields are stripped), resolves the inference profile to a config through the agent registry by profile entity ID (the last path segment of the profile ARN), derives an Enriched_Invocation, and fans it out to three sinks behind one port:
+For each record the Enrichment_Lambda reads the raw record tolerantly (unknown fields are stripped), resolves the inference profile to a config through the agent registry by profile entity ID (the last path segment of the profile ARN), derives an Enriched_Invocation, and fans it out to four sinks behind one port:
 
 | Sink                                | Default           | On failure                                                |
 | ----------------------------------- | ----------------- | --------------------------------------------------------- |
 | Ops events (`PutEvents`)            | enabled, required | The handler throws after every sink has run               |
+| Invocation store (`BatchWriteItem`) | enabled, required | The handler throws after every sink has run               |
 | Canonical archive (S3)              | disabled          | Best effort unless the Telemetry_Config marks it required |
 | Metric projection (`PutMetricData`) | enabled           | Best effort                                               |
 
-A malformed record, an unknown profile, or an overflow record without metadata is skipped and counted under `RecordsSkipped` with a reason. It does not fail the batch. Asynchronous invocation uses a maximum event age of 3,600 seconds, two retries, and an SQS failure destination with 14-day retention. A retry replays the whole batch. Events and archive objects are idempotent under a retry. The metric sink is not, so a retried batch adds duplicate data points and custom metrics are approximate under retry.
+The invocation-store sink is enabled and required when the Telemetry_Config has no `invocationStore` entry. An entry that can never succeed (a `#` in `configName` or `requestId`, an unreadable `occurredAt`, an item over the size cap) is counted under `RecordsFailed` with `Sink=invocation-store` and never retried. See [Invocation_Store](#invocation_store-phase-3-spec-d).
 
-The Lambda role holds `events:PutEvents` on the ops bus, `dynamodb:Query` and `GetItem` on the registry table, `sqs:SendMessage` on the failure queue, `cloudwatch:PutMetricData` conditioned on the `Hecatoncheires` namespace, and `s3:PutObject` on `canonical-archive/*` only when the archive sink is enabled at synth.
+A malformed record, an unknown profile, or an overflow record without metadata is skipped and counted under `RecordsSkipped` with a reason. It does not fail the batch. Asynchronous invocation uses a maximum event age of 3,600 seconds, two retries, and an SQS failure destination with 14-day retention. A retry replays the whole batch. Events, archive objects and store items are idempotent under a retry. The metric sink is not, so a retried batch adds duplicate data points and custom metrics are approximate under retry.
+
+The Lambda role holds `events:PutEvents` on the ops bus, `dynamodb:Query` and `GetItem` on the registry table, `dynamodb:BatchWriteItem` on the invocation store table (no read action, no grant on its index), `sqs:SendMessage` on the failure queue, `cloudwatch:PutMetricData` conditioned on the `Hecatoncheires` namespace, and `s3:PutObject` on `canonical-archive/*` only when the archive sink is enabled at synth.
 
 The Enrichment_Lambda never logs content fields at any log level, and no content field reaches an event, a metric, or an archive object. Content means prompt and completion text, tool inputs, and the overflow object.
 
@@ -176,7 +179,7 @@ Bedrock model invocation logging is one configuration per account and Region. On
 
 ### Replay paths
 
-Two paths re-project past invocations. Neither publishes metrics from the runner.
+Two paths re-project past invocations. Neither publishes metrics from the runner. A third source, the Invocation_Store, is a read path and not a replay path: it answers window and request-ID reads for 30 days (`GET /invocations`), and nothing re-projects from it. Seeding the store from either replay path is deferred (DEF-P3-16).
 
 1. **Bus archive, 7 days.** Start an EventBridge replay from the ops bus archive for a time range into the same bus. The archive has no event pattern, so it holds every `InvocationEnriched` event for 7 days with no new store. Replayed events keep `detail.eventId`, so idempotent consumers deduplicate. A replay-scoped rule or consumer, created for the replay window, does the re-projection. The notification rules match `BreakerTripped` and `drift.detected` only. Replaying a range that includes those two types notifies again. Limits: the 7-day window, and no filtering of what a notification rule receives during the replay.
 2. **Canonical archive, 90 days, only when enabled.** `node packages/api/scripts/replay-telemetry.mjs --from-archive <file|dir> --config <telemetry-config.json> --format metrics` reads archive objects (plain or gzip NDJSON) and prints the projected datums under a given Telemetry_Config. Limits: it works only for batches written while the archive sink was enabled (it defaults to disabled), it needs the built `@hecaton/core`, it makes no AWS call, and publishing the result is out of scope. Datums older than the metric age limit of 14 days are dropped and reported, because CloudWatch rejects them.
@@ -185,7 +188,7 @@ The same script also runs fixtures, exported logs, and raw records through the p
 
 ### Retention
 
-The overflow bucket has one whole-bucket lifecycle rule. It expires current objects after 90 days and aborts incomplete multipart uploads after 7 days. The 90 days covers Bedrock overflow bodies under `bedrock-invocation-logs/` and the canonical archive under `canonical-archive/`. The ops bus archive keeps 7 days. The canonical archive key is `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}.ndjson.gz`, where `batchKey` comes from the sorted invocation IDs of the batch, so a redelivered batch overwrites the same object.
+The overflow bucket has one whole-bucket lifecycle rule. It expires current objects after 90 days and aborts incomplete multipart uploads after 7 days. The 90 days covers Bedrock overflow bodies under `bedrock-invocation-logs/` and the canonical archive under `canonical-archive/`. The ops bus archive keeps 7 days. The Invocation_Store keeps 30 days from `occurredAt` through a Number `ttl` (table in the Invocation_Store section). The canonical archive key is `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}.ndjson.gz`, where `batchKey` comes from the sorted invocation IDs of the batch, so a redelivered batch overwrites the same object.
 
 > [!note] Design note, not implemented
 > A later spec that adds partitioned storage for Athena would use the key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/`. Nothing in this repository writes that layout. Athena, Glue, and Bedrock native S3 full-log delivery are deferred.
@@ -204,6 +207,72 @@ CloudWatch bills a custom metric per metric name and unique dimension set, so co
 | Enrichment_Lambda                 | `RecordsFailed` by stage and sink                                     | 5      |
 
 The dev stage with one agent and one profile is 14 series at most. Series for skip reasons, failure values, trips, and observed outcomes exist only in hours when that event happens. Seven projections are defined and six are disabled. Enabling one adds a series per distinct dimension-value combination, and adding `profileEntityId` multiplies that by the number of profiles. A projection can change only through a deploy, because the Telemetry_Config reaches the Lambda as the `TELEMETRY_CONFIG` environment variable. Hot reload through AppConfig is deferred.
+
+## Invocation_Store (Phase 3, Spec D)
+
+Delivered by the telemetry-store spec (P3-7). The code is the specification: the port in `packages/api/src/ports/invocation-repository.port.ts`, the adapter and key function in `packages/api/src/adapters/dynamo/`, the table in `SharedInfraStack`. This section holds the capacity model, the retention table and the records the Definition of Done asks for.
+
+The store is one DynamoDB table, `hecaton-{stage}-invocation-store`, on-demand, with a generic envelope (`pk`, `sk`, `gsi1pk`, `gsi1sk`, `entityType`, `ctx`, `schemaVersion`, `ttl`). Each Enriched_Invocation is one item keyed by config, UTC day and instant, so retries, replays and redeliveries rewrite the same item. A window read queries only the days it touches with strongly consistent reads. A request-ID lookup uses one keys-only GSI and then a strongly consistent `GetItem`. The read API is `GET /invocations` and `GET /invocations/{requestId}` behind the shared API key. Each design choice is recorded in [decisions.md](./decisions.md): the store technology and the new table ([D24](./decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope)), the key design and envelope ([D25](./decisions.md#d25-keys-come-from-the-record-occurredat-and-requestid-with-no-uuidv7)), the repository port boundary ([D26](./decisions.md#d26-all-store-access-goes-through-invocationrepositoryport-and-window-reads-use-the-base-table-only)), the feed path and required sink ([D27](./decisions.md#d27-the-store-is-fed-by-a-required-sink-in-the-enrichment_lambda-fan-out)), the Hot_Window and `ttl` ([D28](./decisions.md#d28-the-hot_window-is-30-days-and-ttl-is-epoch-seconds-counted-from-occurredat)), the Request_Lookup index ([D29](./decisions.md#d29-request_lookup-uses-a-keys-only-gsi-followed-by-a-consistent-base-table-read)) and the single read Lambda ([D30](./decisions.md#d30-one-lambda-serves-both-read-routes)).
+
+### Sizing_Formula
+
+Inputs: `A` active agents, `c` calls per agent per hour, `r` raw records per call, `p` peak-to-average ratio, `s` average item size in bytes, `t` average tool uses per record, `g` fraction of records with a guardrail outcome other than `none`, `d` Hot_Window in days, and `k` key bytes of one index entry.
+
+```
+records per second           N      = A · c · r / 3600
+peak records per second      Np     = p · N
+base item write units        Wb     = ceil(s / 1024)
+lookup index write units     Wi     = 1                (keys-only entry, under 1 KB)
+write units per second       W      = N  · (Wb + Wi)
+peak write units per second  Wp     = Np · (Wb + Wi)
+stored bytes at the window   B      = N · 86400 · d · ((s + 100) + (k + 100))
+busiest-partition peak       Wpart  = Np_max_config · Wb
+```
+
+`Np_max_config` is the peak records per second of the busiest single config. The 100-byte terms are DynamoDB's per-item storage overhead. `t` and `g` do not enter the cost, because no tool or guardrail item is written. They are reported so that Spec E can size its own access paths.
+
+### Worked example (illustrative inputs, not measurements)
+
+Inputs: `A = 10`, `c = 60`, `r = 2`, `p = 5`, `s = 1.5 KB` (1,536 bytes), `d = 30`, `k = 200`, and all ten agents on one config.
+
+| Quantity                                   | Result                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------- |
+| Records per second `N`                     | 10 · 60 · 2 / 3600 = 0.33                                                 |
+| Peak records per second `Np`               | 5 · 0.33 = 1.67                                                           |
+| Base write units per item `Wb`             | ceil(1536 / 1024) = 2                                                     |
+| Write units per second `W`                 | 0.33 · (2 + 1) = 1.0                                                      |
+| Peak write units per second `Wp`           | 1.67 · 3 = 5.0                                                            |
+| Stored bytes `B`                           | 0.33 · 86,400 · 30 · (1,636 + 300) = 864,000 records · 1,936 B ≈ 1.67 GB  |
+| Busiest-partition peak `Wpart`             | 1.67 · 2 = 3.3 write units per second                                     |
+
+Every input is a placeholder. Replace each with a measured value from the Sizing_Script, and `r` from observation, because an Enriched_Invocation carries no call identifier.
+
+### Shard threshold
+
+All writes for one config on one UTC day go to one partition. The design adds a shard suffix to the partition key when `Wpart` for a config exceeds **500 write units per second**, half of the 1,000 per-partition write limit. At 2 write units per item that is about 250 records per second at peak for one config. The worked example sits about 150 times below it. No shard suffix is built in this spec (DEF-P3-17).
+
+### Retention
+
+| Store             | Retention                 | Mechanism                                                |
+| ----------------- | ------------------------- | -------------------------------------------------------- |
+| Invocation_Store  | 30 days from `occurredAt` | `ttl`, a Number of epoch seconds (`invocationStoreRetentionDays`) |
+| Ops bus archive   | 7 days                    | EventBridge archive, unchanged                           |
+| Canonical_Archive | 90 days, when enabled     | Overflow bucket lifecycle, unchanged                     |
+
+DynamoDB removes an expired item some time after its `ttl`, typically within days, so a read can still return an item past its Hot_Window. A record already older than the Hot_Window at write time is written with a `ttl` in the past and is removed by the next TTL pass.
+
+### Sizing_Script
+
+`node packages/api/scripts/estimate-store-sizing.mjs <file-or-directory...> [--retention-days 30]` reads Enriched_Invocation NDJSON (plain or gzip, as the Canonical_Archive writes it) and prints one JSON document: lines read, used and skipped by reason, item size (mean, p95, maximum), records per agent per hour, the peak-to-average ratio over one-minute windows, tool uses per record, the guardrail fraction, and records per call as `not determinable`. It makes no AWS call and writes only to standard output. It needs the built `@hecaton/api` (`pnpm build` first).
+
+### Closed questions
+
+- **Q5, store for P3-7** (`.phase3-planning/phase3-plan.md`). Closed. The store is DynamoDB in a new table with a time-ordered, deterministic key. Access patterns were listed before the key design. The feed is a direct, required sink in the Enrichment_Lambda, not an SQS or bus consumer, which also settles the S5 feed-path sub-decision. The S3 Canonical_Archive stays optional and off. See [D24](./decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope) (store technology and the new table) and [D27](./decisions.md#d27-the-store-is-fed-by-a-required-sink-in-the-enrichment_lambda-fan-out) (feed path and required sink).
+- **Telemetry store technology and feed path from the ops bus** (undecided question for Spec D in [Hecatoncheires.md](./Hecatoncheires.md)). Closed with the same two decision sections, plus [D25](./decisions.md#d25-keys-come-from-the-record-occurredat-and-requestid-with-no-uuidv7) (key design) and [D26](./decisions.md#d26-all-store-access-goes-through-invocationrepositoryport-and-window-reads-use-the-base-table-only) (repository port boundary). DEF-P2-11 (SQS consumer queues) stays open, because the store does not consume from the bus.
+
+### Deferrals and known gaps
+
+Each is a row in the "Phase 3 deferrals and known gaps (tracked)" table: DEF-P3-11 to DEF-P3-18 (Athena and Glue with Q8, Canonical_Archive re-key and enable, guardrail and tool access paths, other Ops_Event types, Content_Fields, backfill, shard suffix, read API authentication) and GAP-P3-09 to GAP-P3-14 (last write wins for `ingestedAt`, eventually consistent Request_Lookup, later GSIs and TTL lag, the `breaker-and-expiry.live.test.ts:275` output key, delivery lag not captured, the `util-dynamodb` pin).
 
 ## Adjacent AWS services (snapshot 2026-12-20)
 
@@ -690,6 +759,20 @@ One row per Phase 3 deferral (`DEF-P3-nn`) or known gap (`GAP-P3-nn`). `Status` 
 | GAP-P3-06 | cdk package tests time out at the 5 s Vitest default under parallel load. `agent-identity.property.test.ts` Property 2 timed out even when run serially | The construct property tests synthesize a stack per run, so they are slow on a loaded machine. The timeout was not raised in this spec. | Raise `testTimeout` for the cdk package or reduce the runs of the slow property, when the next cdk test change lands or CI shows a flaky timeout | breaker-rearm-and-grant-expiry spec, test runs | open |
 | GAP-P3-07 | Two policy writers can overlap: grant, revoke, re-arm and the sweep each read the rows, then write a whole policy with no lock, so IAM can end one change behind the ledger | This exists today between grant and revoke, and the sweep adds one more writer. Phase 3 has one operator and no automation that calls grant. | More than one operator, or any automation that calls grant or re-arm | breaker-rearm-and-grant-expiry spec, design known gaps | open |
 | GAP-P3-08 | A grant after expiry could collide on `grantId`: the HTTP mapper derives `grantId` from the Grant_Identity, so an expired row and a new request for the same identity share a key, and the conditional write would treat the new grant as a repeat | Found by Property 3 (a grant after expiry takes effect). | Resolved. closed 2026-12-21 (breaker-rearm-and-grant-expiry spec): `grant-shape.ts` deletes an expired row with the same `grantId` before the conditional write (step 5a), decision D21, and `grant-shape.expiry.property.test.ts` covers it ("replaces an expired row that has the same grantId as the request") | breaker-rearm-and-grant-expiry spec, task 4.8 | closed 2026-12-21 |
+| DEF-P3-11 | Athena and Glue tables over the Canonical_Archive, and Q8 (Athena powered by DuckDB, GA date and layout support) | The store answers the Phase 3 read patterns (window and request ID) without a query engine, and the archive is off by default. Q8 stays `unanswered` (see the services evaluation). | Q8 gets a GA date and a stated layout answer, or a read pattern appears that the store cannot serve over its Hot_Window | telemetry-store spec, Requirement 15.4 | open |
+| DEF-P3-12 | Re-keying and enabling the Canonical_Archive | The archive key layout `canonical-archive/{yyyy}/{mm}/{dd}/{hh}/{batchKey}` stays as it is and the sink stays disabled. Long-term history beyond 30 days has no consumer yet. | A need for history beyond the Hot_Window, or DEF-P3-11 is picked up | telemetry-store spec, Requirement 15.4 | open |
+| DEF-P3-13 | Guardrail, tool, model and operation access paths | Only the window and request-ID paths are built. Spec E knows which other queries it needs, and a GSI can be added online. | Spec E design | telemetry-store spec, Requirement 15.4 | open |
+| DEF-P3-14 | Ops_Events of other types in the store | The store holds `invocation` items only. The envelope (`entityType`, `ctx`) leaves room, but no consumer needs breaker, grant or drift events as records. | A consumer that reads those event types as records, for example the operator UI (Phase 3.1) | telemetry-store spec, Requirement 15.4 | open |
+| DEF-P3-15 | Content_Fields in the store (DEF-P2-10) | The store holds metadata only. Prompt and completion text need a retention, access and redaction decision first. | A requirement for full-content audit, taken with the DEF-P2-10 data-handling decision | telemetry-store spec, Requirement 15.4 | open |
+| DEF-P3-16 | Backfill of the store from the bus replay or the Canonical_Archive | Records written before the store existed are not seeded. The bus archive holds 7 days and the Canonical_Archive is off, so there is little to backfill, and a seeding script is out of scope. | An operator needs the store to hold history from before the deploy, or Spec E needs a GSI over older records | telemetry-store spec, Requirement 15.4 | open |
+| DEF-P3-17 | Shard suffix on the store partition key | One config on one day maps to one partition. At the worked-example load the busiest partition peaks near 3 WU/s, far under the 500 WU/s threshold, so no suffix is built. | The Sizing_Script or CloudWatch shows a single config above 500 write units per second at peak (about 250 records per second at 2 write units each) | telemetry-store spec, Requirement 13.6 and 15.4 | open |
+| DEF-P3-18 | Read API authentication beyond the shared API key | `GET /invocations` sits behind the same single API key as the other routes. Per-operator identity is Phase 3.1 work (see DEF-P3-10). | Phase 3.1 Cognito authorizer | telemetry-store spec, Requirement 15.4 | open |
+| GAP-P3-09 | Under a retried batch the last write wins for `ingestedAt`: a plain put overwrites the item, so `ingestedAt` holds the time of the last successful write and the record is otherwise identical | Idempotency by overwrite is the design (decision on the key design). The first-write time is not kept, and a conditional write cannot be used with `BatchWriteItem`. | A consumer needs the first ingest time, for example delivery-lag analysis over retried batches | telemetry-store spec, Requirement 15.5 | open |
+| GAP-P3-10 | The Request_Lookup index (`gsi1`) is eventually consistent: a record can be absent from the lookup for a short time after its write, while the window read (strongly consistent, base table) already returns it | A DynamoDB GSI offers no strongly consistent read. The port documents the lookup as eventually consistent and the live test polls for up to 30 seconds. | A caller needs read-after-write by request ID | telemetry-store spec, Requirement 15.5 | open |
+| GAP-P3-11 | A GSI added later (Spec E) sees only records written after its key attributes start to be written, unless Spec E backfills. DynamoDB TTL deletion also lags `ttl`, so a read can return a record past its Hot_Window | The Hot_Window of 30 days bounds the first gap, and TTL timing is a DynamoDB property. | Spec E adds a GSI, or an operator relies on exact expiry | telemetry-store spec, design "Known gaps" | open |
+| GAP-P3-12 | `test/live/breaker-and-expiry.live.test.ts:275` looks up the stack output `ProfileEntityId-${label}`. CDK strips non-alphanumerics from the `CfnOutput` logical ID (`agent-config.stack.ts:237`), so the deployed key is `ProfileEntityId${label without non-alphanumerics}` and the lookup would fail as the one in `invocation-store.live.test.ts` did on its first run | Found in task 12.3. Fixed only in the invocation-store live test. The helpers are file-local, not shared, and changing the other live test costs a full live run to verify. | The next live run of `breaker-and-expiry.live.test.ts`, or a shared output-key helper | telemetry-store spec, task 12.3 (notes.md) | open |
+| GAP-P3-13 | Delivery lag (`ingestedAt - occurredAt`) was not captured in the live run of 2026-12-21: the test prints it with `console.log`, and the captured output lacks those lines because the non-TTY reporter intercepted the console. Both request lookups hit inside the 6.74 s test, so each lag is below that | A re-run needs a full deploy of the `itest` stage and costs money. It was not retried without approval. | The next approved live run of `invocation-store.live.test.ts`, with the console forwarded (for example `--reporter=verbose` or `--disableConsoleIntercept`) | telemetry-store spec, task 12.3 (notes.md) | open |
+| GAP-P3-14 | `@aws-sdk/util-dynamodb` is pinned at 3.996.11 and `@aws-sdk/client-dynamodb` at 3.1194.0, because `util-dynamodb` publishes on its own version line and has no 3.1194.0 | Decision made by the user in task 3.7 (notes.md). | `util-dynamodb` publishes a version matching the client, or the client pin is next bumped. Confirm `marshall` and `unmarshall` still agree with the client's `AttributeValue` type | telemetry-store spec, task 3.7 (notes.md) | open |
 
 ---
 

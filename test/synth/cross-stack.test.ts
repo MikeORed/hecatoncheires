@@ -40,6 +40,19 @@ const scenarios = Object.keys(SYNTH_SCENARIOS) as SynthScenario[];
 describe('cross-stack references', () => {
   for (const scenario of scenarios) {
     describe(`${scenario} scenario`, () => {
+      it('exports the invocation store table name and ARN from the shared stack', async () => {
+        const assembly = await loadAssembly(
+          SYNTH_SCENARIOS[scenario].stage,
+          inject('synthOutdirs')[scenario],
+        );
+        const sharedName = Object.keys(assembly.templates).find((n) => n.endsWith(SHARED_SUFFIX));
+        const outputs = assembly.templates[sharedName as string]?.Outputs ?? {};
+        for (const key of ['InvocationStoreTableName', 'InvocationStoreTableArn']) {
+          expect(outputs[key], key).toBeDefined();
+          expect(renderName(outputs[key]?.Export?.Name)).toContain(key.replace(/^I/, 'i'));
+        }
+      });
+
       it('resolves every Fn::ImportValue in agent templates to a shared export', async () => {
         const assembly = await loadAssembly(
           SYNTH_SCENARIOS[scenario].stage,

@@ -3,6 +3,7 @@ import { App } from 'aws-cdk-lib';
 import { Annotations, Template, Match } from 'aws-cdk-lib/assertions';
 import { NamingGenerator, EnvVar, METRIC_NAMESPACE, TELEMETRY_LIMITS } from '@hecaton/core';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
+import { loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
 import { DEFAULT_GUARDRAIL_CONFIG } from '../../lib/stacks/shared-infra.stack.js';
 
@@ -77,12 +78,57 @@ describe('SharedInfraStack', () => {
       template.resourceCountIs('AWS::SNS::Topic', 1);
     });
 
-    it('creates exactly 2 DynamoDB tables', () => {
-      template.resourceCountIs('AWS::DynamoDB::Table', 2);
+    it('creates exactly 3 DynamoDB tables', () => {
+      template.resourceCountIs('AWS::DynamoDB::Table', 3);
     });
 
     it('creates exactly 1 REST API', () => {
       template.resourceCountIs('AWS::ApiGateway::RestApi', 1);
+    });
+  });
+
+  describe('Invocation store table', () => {
+    it('is defined with the contract keys, TTL, PITR, STANDARD class, RETAIN and keys-only gsi1', () => {
+      const tables = template.findResources('AWS::DynamoDB::Table', {
+        Properties: { TableName: naming.invocationStoreTableName() },
+      });
+      const entries = Object.values(tables);
+      expect(entries).toHaveLength(1);
+      expect(entries[0].DeletionPolicy).toBe('Retain');
+      template.hasResourceProperties('AWS::DynamoDB::Table', {
+        TableName: naming.invocationStoreTableName(),
+        KeySchema: [
+          { AttributeName: 'pk', KeyType: 'HASH' },
+          { AttributeName: 'sk', KeyType: 'RANGE' },
+        ],
+        BillingMode: 'PAY_PER_REQUEST',
+        TimeToLiveSpecification: { AttributeName: 'ttl', Enabled: true },
+        PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true },
+        TableClass: 'STANDARD',
+        GlobalSecondaryIndexes: [
+          Match.objectLike({ IndexName: 'gsi1', Projection: { ProjectionType: 'KEYS_ONLY' } }),
+        ],
+      });
+    });
+
+    it('exposes the table and its name and ARN outputs', () => {
+      expect(stack.invocationStoreTable).toBeDefined();
+      template.hasOutput('InvocationStoreTableName', {
+        Export: { Name: 'TestStack-invocationStoreTableName' },
+      });
+      template.hasOutput('InvocationStoreTableArn', {
+        Export: { Name: 'TestStack-invocationStoreTableArn' },
+      });
+    });
+
+    it.each([0, -1, 1.5, Number.NaN])('throws at synth for retention days %s', (days) => {
+      expect(
+        () =>
+          new SharedInfraStack(new App(), 'BadRetention', {
+            stage: 'test',
+            invocationStoreRetentionDays: days,
+          }),
+      ).toThrow(/invocationStoreRetentionDays/);
     });
   });
 
@@ -1176,6 +1222,129 @@ describe('SharedInfraStack breaker re-arm, breaker state and grant expiry (Requi
         template.findResources('AWS::Lambda::Function', { Properties: { FunctionName: name } }),
       )[0];
       expect(serialized).toContain(fn.Properties.Role['Fn::GetAtt'][0]);
+    }
+  });
+});
+
+describe('SharedInfraStack enrichment Lambda invocation store wiring (Requirements 8.4, 10.1, 10.4)', () => {
+  const disabledConfig = loadTelemetryConfig({
+    configVersion: 1,
+    sinks: {
+      opsEvents: { enabled: true, required: true },
+      canonicalArchive: { enabled: false, required: false },
+      metrics: { enabled: true, required: false },
+      invocationStore: { enabled: false, required: false },
+    },
+    metricProjections: [],
+  });
+  const disabledTemplate = Template.fromStack(
+    new SharedInfraStack(new App(), 'StoreOffStack', {
+      stage: 'test',
+      telemetryConfig: disabledConfig,
+    }),
+  );
+  const variablesOf = (t: Template): Record<string, unknown> => {
+    const fns = t.findResources('AWS::Lambda::Function', {
+      Properties: { FunctionName: naming.enrichmentLambdaName() },
+    });
+    return Object.values(fns)[0].Properties.Environment.Variables;
+  };
+  it('passes the table name and default retention days when the sink is enabled', () => {
+    const vars = variablesOf(template);
+    expect(vars).toHaveProperty(EnvVar.INVOCATION_STORE_TABLE_NAME);
+    expect(vars[EnvVar.INVOCATION_STORE_RETENTION_DAYS]).toBe(
+      String(TELEMETRY_LIMITS.invocationStoreRetentionDays),
+    );
+    const actions = allowedActionsOfFunctionRole(naming.enrichmentLambdaName());
+    expect(actions.filter((a) => a.startsWith('dynamodb:') && a.includes('Write'))).toEqual([
+      'dynamodb:BatchWriteItem',
+    ]);
+  });
+  it('omits the variables and the statement when the sink is disabled', () => {
+    const vars = variablesOf(disabledTemplate);
+    expect(vars).not.toHaveProperty(EnvVar.INVOCATION_STORE_TABLE_NAME);
+    expect(vars).not.toHaveProperty(EnvVar.INVOCATION_STORE_RETENTION_DAYS);
+    const fnRoleActions = JSON.stringify(disabledTemplate.toJSON());
+    expect(fnRoleActions).not.toContain('dynamodb:BatchWriteItem');
+  });
+  it('still deploys the table, the query Lambda and both routes when the sink is disabled', () => {
+    disabledTemplate.resourceCountIs('AWS::DynamoDB::Table', 3);
+    disabledTemplate.hasResourceProperties('AWS::DynamoDB::Table', {
+      TableName: naming.invocationStoreTableName(),
+    });
+    disabledTemplate.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: naming.lambdaName('query-invocations'),
+    });
+    disabledTemplate.hasResourceProperties('AWS::ApiGateway::Resource', {
+      PathPart: 'invocations',
+    });
+    disabledTemplate.hasResourceProperties('AWS::ApiGateway::Resource', {
+      PathPart: '{requestId}',
+    });
+  });
+});
+
+describe('SharedInfraStack query-invocations Lambda and routes (Requirements 10.2, 10.3, 11.1)', () => {
+  const fnName = naming.lambdaName('query-invocations');
+  const storeId = Object.keys(
+    template.findResources('AWS::DynamoDB::Table', {
+      Properties: { TableName: naming.invocationStoreTableName() },
+    }),
+  )[0] as string;
+
+  const statementsOf = (): { Action: string | string[]; Resource: unknown }[] => {
+    const fn = Object.values(
+      template.findResources('AWS::Lambda::Function', { Properties: { FunctionName: fnName } }),
+    )[0];
+    const roleId: string = fn.Properties.Role['Fn::GetAtt'][0];
+    return Object.values(
+      template.findResources('AWS::IAM::Policy', {
+        Properties: { Roles: Match.arrayWith([{ Ref: roleId }]) },
+      }),
+    ).flatMap((p) => asList(p.Properties.PolicyDocument.Statement));
+  };
+
+  it('has the table name and stage in its environment', () => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: fnName,
+      Environment: {
+        Variables: Match.objectLike({
+          [EnvVar.INVOCATION_STORE_TABLE_NAME]: { Ref: storeId },
+          [EnvVar.STAGE]: 'test',
+        }),
+      },
+    });
+  });
+
+  it('is granted Query on the table and index and GetItem on the table, and no write', () => {
+    const own = statementsOf().filter((s) => JSON.stringify(s.Resource).includes(storeId));
+    const query = own.filter((s) => asList(s.Action).includes('dynamodb:Query'));
+    const get = own.filter((s) => asList(s.Action).includes('dynamodb:GetItem'));
+    expect(own).toHaveLength(2);
+    expect(JSON.stringify(query[0]?.Resource)).toContain('/index/gsi1');
+    expect(get).toHaveLength(1);
+    expect(JSON.stringify(get[0]?.Resource)).not.toContain('/index/');
+    expect(
+      allowedActionsOfFunctionRole(fnName).filter((a) => /Put|Write|Delete|Update/.test(a)),
+    ).toEqual([]);
+  });
+
+  it('serves GET /invocations and GET /invocations/{requestId} behind the API key', () => {
+    const resources = template.findResources('AWS::ApiGateway::Resource');
+    const idOf = (part: string): string =>
+      Object.keys(resources).find((k) => resources[k].Properties.PathPart === part) as string;
+    const listId = idOf('invocations');
+    const itemId = idOf('{requestId}');
+    expect(listId).toBeDefined();
+    expect(itemId).toBeDefined();
+    expect(resources[itemId].Properties.ParentId).toEqual({ Ref: listId });
+    for (const id of [listId, itemId]) {
+      template.hasResourceProperties('AWS::ApiGateway::Method', {
+        HttpMethod: 'GET',
+        ResourceId: { Ref: id },
+        ApiKeyRequired: true,
+        Integration: Match.objectLike({ Type: 'AWS_PROXY' }),
+      });
     }
   });
 });

@@ -82,6 +82,31 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])('tags (%s scenari
     expect(checked).toBeGreaterThan(0);
     expect(failures).toEqual([]);
   });
+  it('tags the invocation store table and the query-invocations role', () => {
+    const naming = new NamingGenerator(stage);
+    const template = assembly.templates[naming.stackName('SharedInfra')];
+    const resources = Object.values(template?.Resources ?? {});
+    const table = resources.find(
+      (r) =>
+        r.Type === 'AWS::DynamoDB::Table' &&
+        r.Properties?.TableName === naming.invocationStoreTableName(),
+    );
+    const fn = resources.find(
+      (r) =>
+        r.Type === 'AWS::Lambda::Function' &&
+        r.Properties?.FunctionName === naming.lambdaName('query-invocations'),
+    );
+    const roleId = (fn?.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+      'Fn::GetAtt'
+    ]?.[0];
+    expect(table).toBeDefined();
+    expect(roleId).toBeDefined();
+    for (const resource of [table, fn, template?.Resources?.[roleId as string]]) {
+      const tags = tagMap(resource?.Properties?.Tags);
+      expect(tags[MANAGED_TAG], resource?.Type).toBe('true');
+      expect(tags[STAGE_TAG], resource?.Type).toBe(stage);
+    }
+  });
   it('tags the expire-grants, rearm-breaker and query-breaker-state roles and the sweep schedule rule', () => {
     const naming = new NamingGenerator(stage);
     const template = assembly.templates[naming.stackName('SharedInfra')];

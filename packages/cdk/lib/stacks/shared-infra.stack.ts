@@ -26,6 +26,8 @@ import {
   EnvVar,
   METRIC_NAMESPACE,
   TELEMETRY_LIMITS,
+  INVOCATION_STORE_ATTRIBUTES,
+  INVOCATION_STORE_INDEXES,
   resolveSinkPolicy,
 } from '@hecaton/core';
 
@@ -82,6 +84,11 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    * @default - the default Telemetry_Config file
    */
   telemetryConfig?: LoadedTelemetryConfig;
+  /**
+   * Invocation_Store Hot_Window in days. Must be a positive integer; synthesis throws otherwise.
+   * @default TELEMETRY_LIMITS.invocationStoreRetentionDays
+   */
+  invocationStoreRetentionDays?: number;
 }
 
 /**
@@ -93,6 +100,7 @@ export class SharedInfraStack extends cdk.Stack {
   readonly snsTopic: sns.ITopic;
   readonly grantLedgerTable: dynamodb.ITable;
   readonly agentRegistryTable: dynamodb.ITable;
+  readonly invocationStoreTable: dynamodb.ITable;
   readonly breakerLambda: lambda.IFunction;
   readonly apiGateway: apigateway.RestApi;
   readonly defaultGuardrailConfig: GuardrailPolicyConfig;
@@ -178,6 +186,36 @@ export class SharedInfraStack extends cdk.Stack {
     });
 
     this.agentRegistryTable = registryTable;
+
+    // --- DynamoDB invocation store table (Hot_Window enforced by the `ttl` attribute) ---
+    const invocationStoreRetentionDays =
+      props.invocationStoreRetentionDays ?? TELEMETRY_LIMITS.invocationStoreRetentionDays;
+    if (!Number.isInteger(invocationStoreRetentionDays) || invocationStoreRetentionDays <= 0) {
+      throw new Error('invocationStoreRetentionDays must be a positive integer');
+    }
+
+    const invocationStoreTable = new dynamodb.Table(this, 'InvocationStoreTable', {
+      tableName: naming.invocationStoreTableName(),
+      partitionKey: { name: INVOCATION_STORE_ATTRIBUTES.pk, type: dynamodb.AttributeType.STRING },
+      sortKey: { name: INVOCATION_STORE_ATTRIBUTES.sk, type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: INVOCATION_STORE_ATTRIBUTES.ttl,
+      tableClass: dynamodb.TableClass.STANDARD,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    invocationStoreTable.addGlobalSecondaryIndex({
+      indexName: INVOCATION_STORE_INDEXES.requestLookup,
+      partitionKey: {
+        name: INVOCATION_STORE_ATTRIBUTES.gsi1pk,
+        type: dynamodb.AttributeType.STRING,
+      },
+      sortKey: { name: INVOCATION_STORE_ATTRIBUTES.gsi1sk, type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.KEYS_ONLY,
+    });
+
+    this.invocationStoreTable = invocationStoreTable;
 
     // --- Breaker Lambda ---
     // Entry path relative to monorepo root (resolved via ../.. from packages/cdk/)
@@ -429,6 +467,15 @@ export class SharedInfraStack extends cdk.Stack {
         [EnvVar.STAGE]: stage,
       },
     );
+    const queryInvocationsLambda = newFunction(
+      'QueryInvocationsLambda',
+      'query-invocations',
+      'query-invocations.http.ts',
+      {
+        [EnvVar.INVOCATION_STORE_TABLE_NAME]: invocationStoreTable.tableName,
+        [EnvVar.STAGE]: stage,
+      },
+    );
 
     const registryIndexQuery = () =>
       new iam.PolicyStatement({
@@ -482,6 +529,24 @@ export class SharedInfraStack extends cdk.Stack {
     breakerStateLambda.addToRolePolicy(registryIndexQuery());
     breakerStateLambda.addToRolePolicy(describeAlarms());
 
+    // query-invocations: Query on the store and its request-lookup index; GetItem on the store.
+    // Read-only. No IAM write, so it is not in KNOWN_PRINCIPALS.
+    queryInvocationsLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query'],
+        resources: [
+          invocationStoreTable.tableArn,
+          `${invocationStoreTable.tableArn}/index/${INVOCATION_STORE_INDEXES.requestLookup}`,
+        ],
+      }),
+    );
+    queryInvocationsLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:GetItem'],
+        resources: [invocationStoreTable.tableArn],
+      }),
+    );
+
     // Sweep schedule: once per minute.
     const expireGrantsRule = new events.Rule(this, 'ExpireGrantsScheduleRule', {
       schedule: events.Schedule.rate(cdk.Duration.minutes(1)),
@@ -498,6 +563,13 @@ export class SharedInfraStack extends cdk.Stack {
       .addMethod('POST', new apigateway.LambdaIntegration(rearmLambda), {
         apiKeyRequired: true,
       });
+
+    const invocationsResource = api.root.addResource('invocations');
+    const queryInvocationsIntegration = new apigateway.LambdaIntegration(queryInvocationsLambda);
+    invocationsResource.addMethod('GET', queryInvocationsIntegration, { apiKeyRequired: true });
+    invocationsResource
+      .addResource('{requestId}')
+      .addMethod('GET', queryInvocationsIntegration, { apiKeyRequired: true });
 
     grantsResource.addMethod('POST', new apigateway.LambdaIntegration(grantLambda), {
       apiKeyRequired: true,
@@ -641,6 +713,9 @@ export class SharedInfraStack extends cdk.Stack {
       archiveBucket: resolveSinkPolicy(telemetryConfig.value).canonicalArchive.enabled
         ? bedrockOverflowBucket
         : undefined,
+      ...(resolveSinkPolicy(telemetryConfig.value).invocationStore.enabled
+        ? { invocationStoreTable, invocationStoreRetentionDays }
+        : {}),
     });
 
     // --- Fleet dashboard: five widgets, no agent stack reference ---
@@ -825,6 +900,16 @@ export class SharedInfraStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'AgentRegistryTableArn', {
       value: registryTable.tableArn,
       exportName: `${id}-agentRegistryTableArn`,
+    });
+
+    new cdk.CfnOutput(this, 'InvocationStoreTableName', {
+      value: invocationStoreTable.tableName,
+      exportName: `${id}-invocationStoreTableName`,
+    });
+
+    new cdk.CfnOutput(this, 'InvocationStoreTableArn', {
+      value: invocationStoreTable.tableArn,
+      exportName: `${id}-invocationStoreTableArn`,
     });
 
     new cdk.CfnOutput(this, 'BreakerLambdaArn', {

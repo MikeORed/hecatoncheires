@@ -95,7 +95,9 @@ const CHECKS: Record<string, Check> = {
     v === c.naming.routingDlqName() || v === c.naming.enrichmentFailureQueueName(),
   'AWS::SNS::Topic.TopicName': (v, c) => v === c.naming.snsTopicName(),
   'AWS::DynamoDB::Table.TableName': (v, c) =>
-    v === c.naming.tableName() || v === c.naming.agentRegistryTableName(),
+    v === c.naming.tableName() ||
+    v === c.naming.agentRegistryTableName() ||
+    v === c.naming.invocationStoreTableName(),
   'AWS::Lambda::Function.FunctionName': (v, c) => {
     if (v === c.naming.driftDetectionLambdaName()) return true;
     const handler = middle(v, c.naming.lambdaName(''), '');

@@ -143,45 +143,45 @@ The open questions in `design.md` have defaults. Follow the defaults and ask the
 - [x] 9. Checkpoint: api
   - Run `pnpm build`, the api tests, lint and format check. Ask the user if questions arise.
 
-- [ ] 10. Infrastructure
-  - [~] 10.1 Add the table to the SharedInfraStack
+- [x] 10. Infrastructure
+  - [x] 10.1 Add the table to the SharedInfraStack
     - In `packages/cdk/lib/stacks/shared-infra.stack.ts` add the `InvocationStoreTable` as in the design: name from `naming.invocationStoreTableName()`, string `pk` and `sk` from `INVOCATION_STORE_ATTRIBUTES`, on-demand billing, `timeToLiveAttribute` `ttl`, point-in-time recovery on, `STANDARD` table class, RETAIN, and the `gsi1` index with `KEYS_ONLY` projection. Expose `invocationStoreTable` as a public property, add the `InvocationStoreTableName` and `InvocationStoreTableArn` outputs in the existing export pattern, and add an optional `invocationStoreRetentionDays` prop that defaults to `TELEMETRY_LIMITS.invocationStoreRetentionDays` and makes synth throw when it is not a positive integer.
     - _Requirements: 8.2, 8.3, 9.1, 9.2, 9.4, 9.5, 9.6, 7.1_
-  - [~] 10.2 Wire the table into the Enrichment_Lambda
+  - [x] 10.2 Wire the table into the Enrichment_Lambda
     - In `telemetry-pipeline.construct.ts` add optional `invocationStoreTable` and `invocationStoreRetentionDays` props. When the table is present, set `INVOCATION_STORE_TABLE_NAME` and `INVOCATION_STORE_RETENTION_DAYS` and add one statement with `dynamodb:BatchWriteItem` on the table ARN only. Pass the table from the stack when `resolveSinkPolicy(...).invocationStore.enabled`, and omit the variables and the statement when it is not.
     - _Requirements: 8.4, 10.1, 10.4_
-  - [~] 10.3 Add the query Lambda and the routes
+  - [x] 10.3 Add the query Lambda and the routes
     - Add a `NodejsFunction` named `naming.lambdaName('query-invocations')` with entry `query-invocations.http.ts`, environment `INVOCATION_STORE_TABLE_NAME` and `STAGE`, and two statements: `dynamodb:Query` on the table and on `${tableArn}/index/gsi1` (from `INVOCATION_STORE_INDEXES`), and `dynamodb:GetItem` on the table. Add the `invocations` resource with `GET` and `invocations/{requestId}` with `GET`, both with `apiKeyRequired: true`. Do not add the Lambda to `KNOWN_PRINCIPALS`.
     - _Requirements: 10.2, 11.1_
-  - [~] 10.4 Add the CDK and synth tests
+  - [x] 10.4 Add the CDK and synth tests
     - In `packages/cdk/test/` add `Template.fromStack` assertions for the table (keys, billing, TTL attribute, PITR, RETAIN, the single keys-only index), the Lambda environment, both grants, both routes behind the API key, the outputs, and the `invocationStore` switch (table and route present when it is off, grant and variables absent). In `test/synth/` extend `iam-scope.test.ts` to assert the two grants and that no other role holds an action on the table, and extend `names.test.ts`, `tags.test.ts` and `cross-stack.test.ts` for the table and the Lambda. Update any existing test that counts tables, Lambdas or routes.
     - _Requirements: 7.1, 7.5, 8.2, 8.4, 9.1, 9.3, 9.4, 9.5, 10.1, 10.2, 10.3, 10.4, 11.1_
 
-- [~] 11. Checkpoint: infrastructure
+- [x] 11. Checkpoint: infrastructure
   - Run the cdk build and tests, then `pnpm test:synth`. Confirm the Hygiene_Check passes. Ask the user if questions arise.
 
-- [ ] 12. Live tier
-  - [~] 12.1 Add the table to the retained-resource cleanup
+- [x] 12. Live tier
+  - [x] 12.1 Add the table to the retained-resource cleanup
     - In `test/support/cleanup.ts` add `naming.invocationStoreTableName()` to the table loop, so a missing table counts as `absent`. Extend `test/support/cleanup.test.ts` for a present table, an absent table and the report shape.
     - _Requirements: 14.6, 14.7_
-  - [~] 12.2 Write the live scenario
+  - [x] 12.2 Write the live scenario
     - Create `test/live/invocation-store.live.test.ts` behind the existing opt-in switch and budget guard, following the seven steps of "Live scenario" in `design.md`. Set the fixture `timestamp` to the current time and use a fresh `requestId`. Keep every assertion inside the test body, so that all of them run before global teardown. Read the API key through the helper pattern of `breaker-and-expiry.live.test.ts`, poll the request lookup for up to 30 seconds, and read the stored item with `GetItem` using the table name from the stack outputs. Print the delivery lag and the record count per invocation without asserting them.
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.8_
-  - [~] 12.3 Run the live test
+  - [x] 12.3 Run the live test
     - Ask the user for approval first, because it deploys the `itest` stage and costs money. Run it, record the result, the date and the printed delivery lag in `notes.md` in this spec's folder, and confirm that global teardown and the cleanup helper removed the table.
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6_
 
-- [ ] 13. Records and Definition of Done
-  - [~] 13.1 Append the decision sections
+- [x] 13. Records and Definition of Done
+  - [x] 13.1 Append the decision sections
     - Append sections after the last one in `.initial-planning/decisions.md`, in the existing field order, for: the store technology and the new table (K2), the key design and envelope (K3, K4), the repository port boundary (K1, K7, K8), the feed path and required sink (K5), the Hot_Window and `ttl` (K9), and the Request_Lookup index (K6). Record the answers to the open questions. Do not edit existing sections.
     - _Requirements: 15.2_
-  - [~] 13.2 Update the Planning_Docs
+  - [x] 13.2 Update the Planning_Docs
     - In `architecture.md` add a section for the Invocation_Store with the Sizing_Formula, a worked example with illustrative inputs, the 500 write-units-per-second shard threshold, the retention table and the Sizing_Script. Record each deferral of Requirement 15.4 with a reason and a revisit trigger, and each known gap of Requirement 15.5. Close Q5 and the "telemetry store technology and feed path" undecided question with links to the decision sections. Update the sections that describe the telemetry pipeline sinks, the retention and the replay paths. Use targeted edits and keep line endings.
     - _Requirements: 13.1, 13.6, 15.4, 15.5, 15.6_
-  - [~] 13.3 Update the status documents
+  - [x] 13.3 Update the status documents
     - In `Hecatoncheires.md`, mark P3-7 delivered and Spec D done in the Phase 3 list, name Spec E as the next consumer, and update the weekly log. In `README.md` and `.kiro/steering/product.md`, update the status wording.
     - _Requirements: 15.3_
-  - [~] 13.4 Run the full check set
+  - [x] 13.4 Run the full check set
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth`, and confirm they pass including the Hygiene_Check. Confirm the five items of `.kiro/steering/definition-of-done.md` in `notes.md`. Ask the user if questions arise.
     - _Requirements: 15.1_
 

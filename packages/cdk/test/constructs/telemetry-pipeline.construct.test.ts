@@ -19,7 +19,7 @@ const STAGE = 'test';
 const naming = new NamingGenerator(STAGE);
 const CONFIG_JSON = '{"configVersion":1}';
 
-function synth(withArchive: boolean): Template {
+function synth(withArchive: boolean, storeDays?: number): Template {
   const stack = new Stack(new App(), 'TestStack');
   const bus = new events.EventBus(stack, 'OpsBus', { eventBusName: naming.busName() });
   const registry = new dynamodb.Table(stack, 'Registry', {
@@ -28,6 +28,14 @@ function synth(withArchive: boolean): Template {
   });
   const bucket = new s3.Bucket(stack, 'Overflow');
   const logGroup = new logs.LogGroup(stack, 'InvocationLogs');
+  const store = new dynamodb.Table(stack, 'Store', {
+    partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+    sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+  });
+  store.addGlobalSecondaryIndex({
+    indexName: 'gsi1',
+    partitionKey: { name: 'gsi1pk', type: dynamodb.AttributeType.STRING },
+  });
   new TelemetryPipeline(stack, 'TelemetryPipeline', {
     stage: STAGE,
     opsBus: bus,
@@ -35,6 +43,9 @@ function synth(withArchive: boolean): Template {
     invocationLogGroup: logGroup,
     telemetryConfigJson: CONFIG_JSON,
     archiveBucket: withArchive ? bucket : undefined,
+    ...(storeDays === undefined
+      ? {}
+      : { invocationStoreTable: store, invocationStoreRetentionDays: storeDays }),
   });
   return Template.fromStack(stack);
 }
@@ -58,6 +69,7 @@ const actionsOf = (s: Statement): string[] => (Array.isArray(s.Action) ? s.Actio
 describe('TelemetryPipeline construct', () => {
   const noArchive = synth(false);
   const withArchive = synth(true);
+  const withStore = synth(false, 45);
 
   it('creates the Lambda with the runtime constant and the configured timeout', () => {
     noArchive.hasResourceProperties('AWS::Lambda::Function', {
@@ -147,6 +159,31 @@ describe('TelemetryPipeline construct', () => {
     expect(fn.Properties.Environment.Variables).toHaveProperty(EnvVar.ARCHIVE_BUCKET_NAME);
   });
 
+  it('adds no store variables and no DynamoDB write when the table is absent (Requirement 8.4)', () => {
+    const fn = Object.values(noArchive.findResources('AWS::Lambda::Function'))[0];
+    expect(fn.Properties.Environment.Variables).not.toHaveProperty(
+      EnvVar.INVOCATION_STORE_TABLE_NAME,
+    );
+    expect(fn.Properties.Environment.Variables).not.toHaveProperty(
+      EnvVar.INVOCATION_STORE_RETENTION_DAYS,
+    );
+    expect(roleStatements(noArchive).flatMap(actionsOf)).not.toContain('dynamodb:BatchWriteItem');
+  });
+  it('sets the store variables and one BatchWriteItem statement on the table ARN only (Requirements 8.4, 10.1, 10.4)', () => {
+    const fn = Object.values(withStore.findResources('AWS::Lambda::Function'))[0];
+    const vars = fn.Properties.Environment.Variables;
+    expect(vars[EnvVar.INVOCATION_STORE_TABLE_NAME].Ref).toMatch(/^Store/);
+    expect(vars[EnvVar.INVOCATION_STORE_RETENTION_DAYS]).toBe('45');
+    const writes = roleStatements(withStore).filter((s) =>
+      actionsOf(s).some((a) => a.includes('BatchWriteItem')),
+    );
+    expect(writes).toHaveLength(1);
+    expect(actionsOf(writes[0])).toEqual(['dynamodb:BatchWriteItem']);
+    const resource = writes[0].Resource as { 'Fn::GetAtt': string[] };
+    expect(resource['Fn::GetAtt'][0]).toMatch(/^Store/);
+    expect(resource['Fn::GetAtt']).toHaveLength(2);
+    expect(JSON.stringify(writes[0].Resource)).not.toContain('index');
+  });
   it('creates exactly one all-events subscription filter targeting the Lambda', () => {
     noArchive.resourceCountIs('AWS::Logs::SubscriptionFilter', 1);
     noArchive.hasResourceProperties('AWS::Logs::SubscriptionFilter', {

@@ -55,7 +55,7 @@ Exit criteria (suggestion): web UI shows fleet and breaker state from API routes
 | Q2 | Breaker trip and re-arm | Decided | Trip stays deny-all. Re-arm rewrites the operating policy from the ledger (report option 1), "mildly hardened". | User. Hardening details are Proposed (below). |
 | Q3 | Breaker state visibility | Decided | State must be readable via API, even as a shim over the underlying alarm and trigger details. | User. |
 | Q4 | Time-boxed grant representation | Decided (delegated) | Best-practice option. Choice is Proposed below. | User delegated. |
-| Q5 | Store for P3-7 | Leaning | User leans to a DynamoDB table with a good sort key design for enriched results and "accumulation" records, driven by review needs, pivot/query metrics and in-stream review. Not a final decision. | User is split. |
+| Q5 | Store for P3-7 | Decided | A new DynamoDB table with a time-ordered, deterministic key, fed by a required sink in the Enrichment_Lambda. Delivered by Spec D and recorded in [D24 to D30](../.initial-planning/decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope). | User lean, confirmed by Spec D. |
 | Q6 | Operator dashboard | Decided | Phase 3.1. Core Phase 3 proves wiring first. 3.1 lands before Phase 4. | User. |
 | Q7 | Keystones | Decided | OpenClaw out of Phase 3. AgentCore Runtime keystone in Phase 3, specifically 3.1 with the dashboarding. | User. |
 | Q8 | Multi-profile condition (DEF-P2-08) | Decided | Fix in Phase 3. | User. |

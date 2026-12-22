@@ -179,3 +179,82 @@ describe('IAM scope of the re-arm, state and sweep roles (default scenario)', ()
     }
   });
 });
+
+/**
+ * Invocation_Store grants (Requirements 7.5, 10.1, 10.2, 10.3, 10.4).
+ * Enrichment role: BatchWriteItem on the table ARN only. Query role: Query on the table and
+ * its request-lookup index, GetItem on the table. No other role holds an action on the table.
+ */
+describe('IAM scope of the Invocation_Store (default scenario)', () => {
+  it('grants exactly the two Lambda roles their actions and no other role any', async () => {
+    const { stage } = SYNTH_SCENARIOS.default;
+    const naming = new NamingGenerator(stage);
+    const assembly = await loadAssembly(stage, inject('synthOutdirs').default);
+    const resources = assembly.templates[naming.stackName('SharedInfra')]?.Resources;
+    if (!resources) throw new Error('No SharedInfra template');
+
+    const tableId = Object.entries(resources).find(
+      ([, r]) =>
+        r.Type === 'AWS::DynamoDB::Table' &&
+        r.Properties?.TableName === naming.invocationStoreTableName(),
+    )?.[0];
+    if (!tableId) throw new Error('No invocation store table');
+
+    const roleIdOf = (name: string): string => {
+      const fn = Object.values(resources).find(
+        (r) => r.Type === 'AWS::Lambda::Function' && r.Properties?.FunctionName === name,
+      );
+      const id = (fn?.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+        'Fn::GetAtt'
+      ]?.[0];
+      if (!id) throw new Error('No role for ' + name);
+      return id;
+    };
+    const writerRole = roleIdOf(naming.enrichmentLambdaName());
+    const readerRole = roleIdOf(naming.lambdaName('query-invocations'));
+    expect(writerRole).not.toBe(readerRole);
+
+    const onTable = (s: ResourceStatement): boolean => JSON.stringify(s.Resource).includes(tableId);
+    const isIndexOnly = (s: ResourceStatement): boolean =>
+      JSON.stringify(s.Resource).includes('/index/gsi1');
+
+    // Writer: one statement, BatchWriteItem, table ARN only (no index entry).
+    const writer = roleStatements(resources, writerRole).filter(onTable);
+    expect(writer).toHaveLength(1);
+    expect(actionsOf(writer[0] as Statement)).toEqual(['dynamodb:BatchWriteItem']);
+    expect(isIndexOnly(writer[0] as ResourceStatement)).toBe(false);
+
+    // Reader: Query on table and index, GetItem on the table only.
+    const reader = roleStatements(resources, readerRole).filter(onTable);
+    const query = reader.filter((s) => actionsOf(s).includes('dynamodb:Query'));
+    const get = reader.filter((s) => actionsOf(s).includes('dynamodb:GetItem'));
+    expect(reader).toHaveLength(2);
+    expect(query).toHaveLength(1);
+    expect(get).toHaveLength(1);
+    expect(actionsOf(query[0] as Statement)).toEqual(['dynamodb:Query']);
+    expect(isIndexOnly(query[0] as ResourceStatement)).toBe(true);
+    expect(actionsOf(get[0] as Statement)).toEqual(['dynamodb:GetItem']);
+    expect(isIndexOnly(get[0] as ResourceStatement)).toBe(false);
+
+    // No other role, in any stack, holds an action on the table.
+    const holders: string[] = [];
+    for (const [stackName, template] of Object.entries(assembly.templates)) {
+      const rs = template.Resources ?? {};
+      for (const [roleId, role] of Object.entries(rs)) {
+        if (role.Type !== 'AWS::IAM::Role') continue;
+        if (
+          stackName === naming.stackName('SharedInfra') &&
+          [writerRole, readerRole].includes(roleId)
+        )
+          continue;
+        for (const s of roleStatements(rs, roleId)) {
+          const text = JSON.stringify(s.Resource);
+          if (text.includes(tableId) || text.includes('invocationStoreTable')) {
+            holders.push(`${stackName}/${roleId}`);
+          }
+        }
+      }
+    }
+    expect(holders).toEqual([]);
+  });
+});
