@@ -92,19 +92,51 @@ export const MetricProjectionSchema = z.object({
   when: WhenClauseSchema.optional(),
 });
 
+const SinksSchema = z.object({
+  opsEvents: SinkEntrySchema,
+  canonicalArchive: SinkEntrySchema,
+  metrics: SinkEntrySchema,
+  /** Optional so documents written before the invocation store still parse. Absent means enabled and required. */
+  invocationStore: SinkEntrySchema.optional(),
+});
+
+export interface ResolvedSinkSetting {
+  readonly enabled: boolean;
+  readonly required: boolean;
+}
+
+export interface ResolvedSinkPolicy {
+  readonly opsEvents: ResolvedSinkSetting;
+  readonly canonicalArchive: ResolvedSinkSetting;
+  readonly metrics: ResolvedSinkSetting;
+  readonly invocationStore: ResolvedSinkSetting;
+}
+
+function resolveSinks(sinks: z.infer<typeof SinksSchema>): ResolvedSinkPolicy {
+  const { opsEvents, canonicalArchive, metrics, invocationStore } = sinks;
+  return {
+    opsEvents: { enabled: opsEvents.enabled, required: opsEvents.required ?? true },
+    canonicalArchive: {
+      enabled: canonicalArchive.enabled,
+      required: canonicalArchive.required ?? false,
+    },
+    metrics: { enabled: metrics.enabled, required: metrics.required ?? false },
+    invocationStore: {
+      enabled: invocationStore?.enabled ?? true,
+      required: invocationStore?.required ?? true,
+    },
+  };
+}
+
 export const TelemetryConfigSchema = z
   .object({
     configVersion: z.literal(1),
-    sinks: z.object({
-      opsEvents: SinkEntrySchema,
-      canonicalArchive: SinkEntrySchema,
-      metrics: SinkEntrySchema,
-    }),
+    sinks: SinksSchema,
     metricProjections: z.array(MetricProjectionSchema).max(20),
   })
   .superRefine((config, ctx) => {
-    const { opsEvents, canonicalArchive, metrics } = config.sinks;
-    if (!opsEvents.enabled && !canonicalArchive.enabled && !metrics.enabled) {
+    const resolved = resolveSinks(config.sinks);
+    if (!Object.values(resolved).some((sink) => sink.enabled)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['sinks'],
@@ -155,26 +187,10 @@ export function parseTelemetryConfig(input: unknown): TelemetryConfigParseResult
   };
 }
 
-export interface ResolvedSinkSetting {
-  readonly enabled: boolean;
-  readonly required: boolean;
-}
-
-export interface ResolvedSinkPolicy {
-  readonly opsEvents: ResolvedSinkSetting;
-  readonly canonicalArchive: ResolvedSinkSetting;
-  readonly metrics: ResolvedSinkSetting;
-}
-
-/** Applies the default `required` values: true for ops events, false for archive and metrics (Requirement 30.8). */
+/**
+ * Applies the default `required` values: true for ops events, false for archive and metrics
+ * (Requirement 30.8). An absent `invocationStore` entry resolves to enabled and required (Requirement 4.2).
+ */
 export function resolveSinkPolicy(config: TelemetryConfig): ResolvedSinkPolicy {
-  const { opsEvents, canonicalArchive, metrics } = config.sinks;
-  return {
-    opsEvents: { enabled: opsEvents.enabled, required: opsEvents.required ?? true },
-    canonicalArchive: {
-      enabled: canonicalArchive.enabled,
-      required: canonicalArchive.required ?? false,
-    },
-    metrics: { enabled: metrics.enabled, required: metrics.required ?? false },
-  };
+  return resolveSinks(config.sinks);
 }

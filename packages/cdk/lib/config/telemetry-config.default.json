@@ -3,7 +3,8 @@
   "sinks": {
     "opsEvents": { "enabled": true, "required": true },
     "canonicalArchive": { "enabled": false, "required": false },
-    "metrics": { "enabled": true, "required": false }
+    "metrics": { "enabled": true, "required": false },
+    "invocationStore": { "enabled": true, "required": true }
   },
   "metricProjections": [
     {

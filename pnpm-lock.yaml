@@ -104,6 +104,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
+      '@aws-sdk/util-dynamodb':
+        specifier: 3.996.11
+        version: 3.996.11(@aws-sdk/client-dynamodb@3.1194.0)
       '@hecaton/core':
         specifier: workspace:*
         version: link:../core
@@ -356,6 +359,12 @@ packages:
   '@aws-sdk/types@3.975.2':
     resolution: {integrity: sha512-i5x3rnVFwM3ILVRDwCYDEFME/ij1peaqXyS0QiQprTMlUSkjIDp/YQ54KvUkKSjowovJstHVkqafog25RzfTTg==}
     engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/util-dynamodb@3.996.11':
+    resolution: {integrity: sha512-VB53zV+cuIKlEy4TzblfznJg/QD1VvD9jzkPMR8GH7MitES7XXJr9G7e2pMPcrA0tM9pdLm9nEkRGwxLjK+Erw==}
+    engines: {node: '>=20.0.0'}
+    peerDependencies:
+      '@aws-sdk/client-dynamodb': ^3.1192.0
 
   '@aws-sdk/xml-builder@3.972.45':
     resolution: {integrity: sha512-sUQoJdm6x7UTNYZmHFG+gBiV7A66T+e4Olc1FupTmigT0wbARd/nmLZk0/KkC4qi9YXHE6RaALGiSZf0iETinQ==}
@@ -4153,6 +4162,11 @@ snapshots:
   '@aws-sdk/types@3.975.2':
     dependencies:
       '@smithy/types': 4.21.0
+      tslib: 2.8.1
+
+  '@aws-sdk/util-dynamodb@3.996.11(@aws-sdk/client-dynamodb@3.1194.0)':
+    dependencies:
+      '@aws-sdk/client-dynamodb': 3.1194.0
       tslib: 2.8.1
 
   '@aws-sdk/xml-builder@3.972.45':

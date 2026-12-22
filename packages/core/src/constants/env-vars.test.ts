@@ -13,6 +13,11 @@ describe('EnvVar', () => {
     expect(EnvVar.ARCHIVE_BUCKET_NAME).toBe('ARCHIVE_BUCKET_NAME');
   });
 
+  it('defines the invocation store variable names', () => {
+    expect(EnvVar.INVOCATION_STORE_TABLE_NAME).toBe('INVOCATION_STORE_TABLE_NAME');
+    expect(EnvVar.INVOCATION_STORE_RETENTION_DAYS).toBe('INVOCATION_STORE_RETENTION_DAYS');
+  });
+
   it('keeps every member value equal to its key and values unique', () => {
     const entries = Object.entries(EnvVar);
     for (const [key, value] of entries) {

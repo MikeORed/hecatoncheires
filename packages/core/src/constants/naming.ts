@@ -156,6 +156,11 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-agent-registry`;
   }
 
+  /** Pattern: hecaton-{stage}-invocation-store */
+  invocationStoreTableName(): string {
+    return `${this.projectPrefix}-${this.stage}-invocation-store`;
+  }
+
   /** Pattern: hecaton-{stage}-platform */
   appConfigApplicationName(): string {
     return `${this.projectPrefix}-${this.stage}-platform`;

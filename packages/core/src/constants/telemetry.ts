@@ -122,6 +122,7 @@ export const FAILED_SINK_VALUES = [
   'metrics',
   'decode',
   'registry',
+  'invocation-store',
 ] as const;
 export type FailedSink = (typeof FAILED_SINK_VALUES)[number];
 
@@ -159,6 +160,41 @@ export const TELEMETRY_LIMITS = {
   overflowRetentionDays: 90,
   /** Overflow_Bucket abort of incomplete multipart uploads (Requirement 20.2). */
   multipartAbortDays: 7,
+  /** Invocation_Store Hot_Window: `ttl` is `occurredAt` plus this many days. */
+  invocationStoreRetentionDays: 30,
+  /** Maximum span of one window query, in days. */
+  invocationQueryMaxWindowDays: 7,
+  /** Maximum page size of a window query. */
+  invocationQueryMaxLimit: 500,
+  /** Page size of a window query when the caller gives none. */
+  invocationQueryDefaultLimit: 100,
+  /** `BatchWriteItem` maximum entries per request. */
+  invocationStoreWriteChunk: 25,
+  /** Item size cap, below the 400 KB DynamoDB item limit. */
+  invocationStoreMaxItemBytes: 400_000,
+  /** Attempts of one `BatchWriteItem` chunk, counting the first. */
+  invocationStoreRetryMaxAttempts: 4,
+  /** Backoff base delay of unprocessed-item retries. */
+  invocationStoreRetryBaseDelayMs: 50,
+  /** Backoff delay cap of unprocessed-item retries. */
+  invocationStoreRetryMaxDelayMs: 1_000,
+} as const;
+
+/**
+ * Invocation_Store key attribute names: the contract between the CDK table definition and the
+ * DynamoDB adapter.
+ */
+export const INVOCATION_STORE_ATTRIBUTES = {
+  pk: 'pk',
+  sk: 'sk',
+  gsi1pk: 'gsi1pk',
+  gsi1sk: 'gsi1sk',
+  ttl: 'ttl',
+} as const;
+
+/** Invocation_Store index names: `requestLookup` is a keys-only GSI on the request ID. */
+export const INVOCATION_STORE_INDEXES = {
+  requestLookup: 'gsi1',
 } as const;
 
 /**

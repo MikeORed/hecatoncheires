@@ -4,6 +4,8 @@ import {
   ALARM_METRICS,
   BEDROCK_METRICS,
   FAILED_SINK_VALUES,
+  INVOCATION_STORE_ATTRIBUTES,
+  INVOCATION_STORE_INDEXES,
   METRIC_DIMENSIONS,
   PIPELINE_METRICS,
   REGISTRY_INDEXES,
@@ -104,6 +106,7 @@ describe('pipeline and state metrics', () => {
       'metrics',
       'decode',
       'registry',
+      'invocation-store',
     ]);
   });
 
@@ -134,11 +137,33 @@ describe('TELEMETRY_LIMITS', () => {
       canonicalArchivePrefix: 'canonical-archive/',
       overflowRetentionDays: 90,
       multipartAbortDays: 7,
+      invocationStoreRetentionDays: 30,
+      invocationQueryMaxWindowDays: 7,
+      invocationQueryMaxLimit: 500,
+      invocationQueryDefaultLimit: 100,
+      invocationStoreWriteChunk: 25,
+      invocationStoreMaxItemBytes: 400_000,
+      invocationStoreRetryMaxAttempts: 4,
+      invocationStoreRetryBaseDelayMs: 50,
+      invocationStoreRetryMaxDelayMs: 1_000,
     });
   });
 
   it('keeps the Enrichment_Lambda timeout at or above the 30-second handler maximum', () => {
     expect(TELEMETRY_LIMITS.enrichmentTimeoutSeconds).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('INVOCATION_STORE contract', () => {
+  it('names the key attributes and the request lookup index', () => {
+    expect(INVOCATION_STORE_ATTRIBUTES).toEqual({
+      pk: 'pk',
+      sk: 'sk',
+      gsi1pk: 'gsi1pk',
+      gsi1sk: 'gsi1sk',
+      ttl: 'ttl',
+    });
+    expect(INVOCATION_STORE_INDEXES).toEqual({ requestLookup: 'gsi1' });
   });
 });
 

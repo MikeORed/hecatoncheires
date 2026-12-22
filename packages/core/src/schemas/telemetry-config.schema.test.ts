@@ -180,3 +180,48 @@ describe('resolveSinkPolicy', () => {
     expect(resolveSinkPolicy(result.value).opsEvents.required).toBe(false);
   });
 });
+
+describe('invocationStore sink entry', () => {
+  const allOff = {
+    opsEvents: { enabled: false },
+    canonicalArchive: { enabled: false },
+    metrics: { enabled: false },
+  };
+
+  it('resolves an absent entry to enabled and required', () => {
+    const result = parseTelemetryConfig({ ...DEFAULT_CONFIG, sinks: allOff });
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(resolveSinkPolicy(result.value).invocationStore).toEqual({
+      enabled: true,
+      required: true,
+    });
+  });
+
+  it('keeps an explicit entry, and rejects a config where every resolved sink is disabled', () => {
+    const explicit = parseTelemetryConfig({
+      ...DEFAULT_CONFIG,
+      sinks: { ...allOff, invocationStore: { enabled: true, required: false } },
+    });
+    if (explicit.status !== 'ok') throw new Error('expected ok');
+    expect(resolveSinkPolicy(explicit.value).invocationStore).toEqual({
+      enabled: true,
+      required: false,
+    });
+    const none = parseTelemetryConfig({
+      ...DEFAULT_CONFIG,
+      sinks: { ...allOff, invocationStore: { enabled: false } },
+    });
+    expect(none.status).toBe('invalid');
+    if (none.status === 'invalid') {
+      expect(none.issues.map((i) => i.message)).toContain('at least one sink must be enabled');
+    }
+  });
+
+  it('parses an old document without the entry at configVersion 1', () => {
+    const result = parseTelemetryConfig(DEFAULT_CONFIG);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.value.configVersion).toBe(1);
+    expect(result.value.sinks.invocationStore).toBeUndefined();
+    expect(resolveSinkPolicy(result.value).invocationStore.enabled).toBe(true);
+  });
+});

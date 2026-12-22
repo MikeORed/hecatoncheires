@@ -20,3 +20,5 @@ export type {
 } from './derive-enriched-invocation.js';
 export { runTelemetryBatch } from './run-telemetry-batch.js';
 export type { BatchInput, BatchOutput } from './run-telemetry-batch.js';
+export { validateWindowQuery, compareInvocations } from './invocation-window.js';
+export type { WindowQuery, InvocationPage, WindowLimits } from './invocation-window.js';

@@ -9,3 +9,4 @@ export { PolicySizeExceededError } from './policy-size-exceeded-error.js';
 export { ProfileExclusivityError } from './profile-exclusivity-error.js';
 export { BreakerAlarmActiveError } from './breaker-alarm-active-error.js';
 export { BreakerTrippedError } from './breaker-tripped-error.js';
+export { InvocationNotFoundError } from './invocation-not-found-error.js';

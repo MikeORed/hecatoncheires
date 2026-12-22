@@ -97,6 +97,10 @@ describe('NamingGenerator', () => {
       expect(naming.apiGatewayName()).toBe('hecaton-dev-api');
     });
 
+    it('invocationStoreTableName produces correct pattern', () => {
+      expect(naming.invocationStoreTableName()).toBe('hecaton-dev-invocation-store');
+    });
+
     it('agentRegistryTableName produces correct pattern', () => {
       expect(naming.agentRegistryTableName()).toBe('hecaton-dev-agent-registry');
     });

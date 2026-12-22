@@ -92,6 +92,7 @@ export const arbInvalidTelemetryConfig: fc.Arbitrary<InvalidTelemetryConfigSampl
         opsEvents: { enabled: false },
         canonicalArchive: { enabled: false },
         metrics: { enabled: false },
+        invocationStore: { enabled: false },
       },
     },
     expectedPath: 'sinks',

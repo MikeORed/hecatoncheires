@@ -233,4 +233,58 @@ describe('enrichInvocationBatch', () => {
     expect(out.mustRetry).toBe(true);
     expect(out.failedSinks).toEqual(['ops-events']);
   });
+
+  describe('required invocation-store sink', () => {
+    const run = async (storeResult: SinkResult) => {
+      const store = new FakeSink('invocation-store', true, storeResult);
+      const ops = new FakeSink('ops-events', true);
+      const metrics = new FakeSink('metrics', false);
+      const { deps, logs } = setup({ sinks: [ops, store, metrics] });
+      const out = await enrichInvocationBatch(
+        payload([raw('r1', 'aaa'), raw('r2', 'aaa')]),
+        deps,
+      );
+      return { out, logs, ops, store, metrics };
+    };
+
+    it('sets mustRetry on a retryable failure and still runs the other sinks', async () => {
+      const { out, ops, store, metrics } = await run({
+        status: 'failed',
+        reason: 'ProvisionedThroughputExceededException',
+        retryable: true,
+      });
+      expect(out.mustRetry).toBe(true);
+      expect(out.failedSinks).toEqual(['invocation-store']);
+      expect([ops, store, metrics].map((s) => s.calls.length)).toEqual([1, 1, 1]);
+    });
+
+    it('does not set mustRetry when every failed entry is non-retryable', async () => {
+      const { out, logs, ops, store, metrics } = await run({
+        status: 'partial',
+        accepted: 0,
+        failed: [
+          { invocationId: 'bedrock:r1', reason: 'entry-invalid' },
+          { invocationId: 'bedrock:r2', reason: 'entry-too-large' },
+        ],
+      });
+      expect(out.mustRetry).toBe(false);
+      expect(out.failedSinks).toEqual([]);
+      expect(out.failed).toBe(2);
+      expect(logs.map((l) => l.msg)).toContain('required-sink-entries-not-retryable');
+      expect([ops, store, metrics].map((s) => s.calls.length)).toEqual([1, 1, 1]);
+    });
+
+    it('sets mustRetry when a retryable failure is mixed with non-retryable ones', async () => {
+      const { out } = await run({
+        status: 'partial',
+        accepted: 0,
+        failed: [
+          { invocationId: 'bedrock:r1', reason: 'entry-invalid' },
+          { invocationId: 'bedrock:r2', reason: 'unprocessed' },
+        ],
+      });
+      expect(out.mustRetry).toBe(true);
+      expect(out.failedSinks).toEqual(['invocation-store']);
+    });
+  });
 });
