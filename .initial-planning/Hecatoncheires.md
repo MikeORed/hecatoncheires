@@ -190,8 +190,8 @@ Phase 3 items:
 | P3-1  | Adjacent AWS services evaluation                             | Spec A    | delivered (research only; section "Adjacent AWS services evaluation" in [architecture.md](./architecture.md), verdicts in D14)    |
 | P3-2  | Breaker re-arm path                                          | Spec B    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
 | P3-3  | Time-boxed capability grants with auto-revocation            | Spec C    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
-| P3-4  | Sensitive-tool detection in the enrichment Lambda            | Spec E    | planned                                                                                                                           |
-| P3-5  | Pipeline-speed circuit breaker                               | Spec E    | planned                                                                                                                           |
+| P3-4  | Sensitive-tool detection in the enrichment Lambda            | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                                                           |
+| P3-5  | Pipeline-speed circuit breaker                               | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                                                           |
 | P3-6  | Per-config drill-down dashboards                             | Phase 3.1 | deferred                                                                                                                          |
 | P3-7  | Persistence and queryability of the Phase 2 output           | Spec D    | delivered (live-verified on itest, 2026-12-21)                                                                                    |
 | P3-8  | Config Rule supplement for drift detection (and the tag check) | Spec F    | planned (placement proposed, still open)                                                                                          |
@@ -212,9 +212,12 @@ Core Phase 3 (Specs A to F):
   - Live-verified on the itest stage on 2026-12-21: 4 scenarios passed (trip and deny, 409 re-arm, re-arm and invoke, grant expiry sweep). The per-profile scenario was skipped because the itest seed has one model binding.
 - [x] P3-3: Time-boxed capability grants with auto-revocation (Spec C)
   - Delivered. A scheduled sweep (`expire-grants`, once a minute) reads the `expiry-index` GSI (`expiryScope`, `expiryAt`) and removes expired grants from the operating policy and the ledger. It replaces the DynamoDB TTL, which is removed from the table.
-- [ ] P3-4: Sensitive-tool detection in the enrichment Lambda, audit and breaker trigger, post-hoc (Spec E)
-- [ ] P3-5: Pipeline-speed circuit breaker, supplements the Phase 1 alarms (Spec E)
-  - Built with the log delivery floor documented (D13).
+- [x] P3-4: Sensitive-tool detection in the enrichment Lambda, audit and breaker trigger, post-hoc (Spec E)
+  - Delivered. A catalog in the Telemetry_Config marks tool names as `notify` or `trip`. The record carries `notifyToolCount` and `tripToolCount` (additive fields). A `trip` entry feeds a Tool_Alarm in the Composite_Alarm, and a `notify` entry fires an SNS message through a fourth bus rule. Detection is detective: a tool request in the log is not proof the tool ran, and a trip removes capability for later calls only.
+- [x] P3-5: Pipeline-speed circuit breaker, supplements the Phase 1 alarms (Spec E)
+  - Delivered with the log delivery floor documented (D13). A Speed_Alarm on the `Invocations` projection joins the Composite_Alarm, and a `LogDeliveryLagMs` metric makes the delay observable. The default threshold is 300 records per 60 s, overridable per stage or per config.
+  - Live-verified on the itest stage on 2026-12-22 (`detection-and-speed.live.test.ts` passed, teardown removed the stage). Measured: 49 s from send to deny for a 25-record burst, and a Detection_Floor of about 110 s. Limits are in the Detection limitations section of [architecture.md](./architecture.md#detection-limitations).
+  - Spec E closed S7 and S19, decided Q9 and Q10 (deploy-time config, no AppConfig), closed S8 and S9 as not planned, and left S18 open (revisit trigger: Phase 3.1 load testing, P3-11).
 - [x] P3-7: Persistence and queryability of the Phase 2 output, as a delivered component (Spec D)
   - Spec D is done. Delivered: a DynamoDB invocation store (`hecaton-{stage}-invocation-store`) fed by a required sink in the enrichment Lambda, a time-window read per config, a lookup by request ID, and `GET /invocations` and `GET /invocations/{requestId}` behind the API key. Records expire on a `ttl` after the retention window (30 days by default). Content_Fields stay out of the store.
   - Live-verified on the itest stage on 2026-12-21 (`invocation-store.live.test.ts` passed, teardown removed the table).
@@ -244,7 +247,7 @@ Undecided questions:
 | Grant expiry design (sweep, numeric TTL attribute, active-grant index) | Spec C |
 | Extension rule for time-boxed grants                              | Spec C |
 | ~~Telemetry store technology and feed path from the ops bus~~ Closed, see [D24 to D30](./decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope) | Spec D |
-| AppConfig runtime tunables consumer (no handler reads them today) | Spec E |
+| ~~AppConfig runtime tunables consumer (no handler reads them today)~~ Closed by Spec E: deploy-time config, no AppConfig | Spec E |
 | Re-arm hardening details (actor identity, handling of expired grants) | Spec B |
 | Placement of P3-8 (Spec F is proposed)                            | Spec F |
 
@@ -355,6 +358,7 @@ specifications, and nothing in this repo should be read as depending on them.
 | 2026-07-19 | 🟡     | 20%      | EventBridge channel plugin complete (79 tests, merged main). Handoff ingested. Starting core project architecture and CDK structure. |
 | 2026-12-21 | 🟡     | 50%      | Two of four core phases delivered on dev (Phase 1 and Phase 2). Phase 3 started. Last previous entry was 2026-07-19.                 |
 | 2026-12-21 | 🟡     | 50%      | Spec D delivered (P3-7, telemetry store, live-verified on itest). Specs A to D done. Next: Spec E (detection and speed), which consumes the store. |
+| 2026-12-22 | 🟡     | 50%      | Spec E delivered (P3-4 and P3-5, sensitive-tool detection and the speed breaker, live-verified on itest). Specs A to E done. Next: Spec F (P3-8 Config Rule supplement, close-out). |
 
 > [!note] Update during weekly review  
 > Track progress changes and status updates here to maintain project history.

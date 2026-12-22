@@ -23,22 +23,22 @@ The work has two merge requests of code, one of live tests and one of records, i
 
 Each is recorded in `decisions.md` at close-out (Requirement 17.2). The items marked "default" are the answers to the seven open questions of the requirements review. The user did not answer them one by one, so these defaults stand until the user overturns them (see "Open questions").
 
-| #   | Decision                                                                                                                                                                                                                                                                                           | Why                                                                                                                                                                                                                                                                                                                         |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| K1  | Detection and the speed breaker trip through metrics, per-config alarms and the existing Composite_Alarm. The Enrichment_Lambda never calls the Trip_Use_Case. A direct trip from the Enrichment_Lambda is rejected.                                                                                  | One recoverable mechanism covers every cause. A direct trip would give the Enrichment_Lambda `iam:PutRolePolicy` on agent roles, which makes the highest-volume Lambda the most privileged one.                                                                                                                              |
-| K2  | The Sensitive_Tool_Catalog is the optional `sensitiveTools` list of the Telemetry_Config. A pattern is an exact name or uses `*` as the only wildcard. `trip` wins over `notify`.                                                                                                                    | The Telemetry_Config is already the deploy-time source of projections and is validated at synth. A wildcard with one operator is predictable and runs in time linear in pattern length times name length.                                                                                                                      |
-| K3  | `notifyToolCount` and `tripToolCount` are optional fields of `EnrichedInvocationSchemaV1`. `canonicalVersion` stays 1. See "Additive record change".                                                                                                                                                | The evolution rules allow optional fields in version 1. A version 2 would add a reader branch, a store migration question and a golden rewrite for two counters.                                                                                                                                                              |
-| K4  | Default: a `notify` match is delivered by an EventBridge rule on `InvocationEnriched` events whose `detail.invocation.notifyToolCount` is above 0, with the Notification_Topic as target. No new Ops_Event type. No deduplication window. The cost of one message per matching record is a known gap. | The event already carries the whole record, so a rule needs no new emitter, no new schema and no new IAM. A new event type would add a producer path in the Enrichment_Lambda and a second event per record.                                                                                                              |
-| K5  | Default: when the Sensitive_Tool_Catalog has a `trip` entry, the metrics sink is required. A configuration with a `trip` entry and `metrics.required: false` fails synthesis. With no `trip` entry the metrics sink stays not required and the lost-datum gap stays documented.                       | A `trip` match that is lost because `PutMetricData` failed is a missed control. A required sink makes the Enrichment_Lambda retry the batch (the use-case already does this for required sinks).                                                                                                                              |
-| K6  | `Invocations` is enabled and `TripToolUseCount` is added, both with dimensions `ConfigName` and `Stage`, in the default Telemetry_Config.                                                                                                                                                           | The projection mechanism needs no new code. The metric names are constants, so the alarm, the projection and the synth check cannot drift apart.                                                                                                                                                                            |
-| K7  | Each config gets one Speed_Alarm and one Tool_Alarm, both in the `anyOf` rule of the Composite_Alarm. Default: the Speed_Alarm is per config because the `Invocations` metric has no profile dimension.                                                                                          | Adding `ProfileEntityId` to the metric would multiply metric series and alarms by the profile count for a signal that is about the agent as a whole.                                                                                                                                                                        |
-| K8  | Default thresholds: Speed_Alarm 300 records per 60 s period, Tool_Alarm 1 per 60 s period. Overrides: a seed field per config, or a CDK context key per stage. Seed beats context beats default.                                                                                                    | 300 per minute is high on purpose, so that a new stage is never tripped by normal use. A deploy-time override lets the live test lower it. AppConfig is not used (Q10 decided).                                                                                                                                              |
-| K9  | `LogDeliveryLagMs` is built by a separate pure builder from the `occurredAt` of the derived records and the handler start time. The existing `SubscriptionLagMs` stays unchanged.                                                                                                                    | The two metrics measure different intervals. `SubscriptionLagMs` starts at the CloudWatch log event timestamp. `LogDeliveryLagMs` starts at the record's own time, so it includes the Bedrock delivery delay.                                                                                                                  |
-| K10 | The Composite_Alarm guard checks the component count (limit 100) and an estimate of the rule length (limit 10,240 characters) at synth.                                                                                                                                                             | Both limits are verified (see "Verified limits"). The rule length binds before the count when names are long, because the rule holds one `ALARM(...)` reference per component.                                                                                                                                              |
-| K11 | A synth guard fails the build when the environment of the Enrichment_Lambda exceeds the 4 KB Lambda limit, with a message that names the size, the limit and the largest variable.                                                                                                                   | The catalog rides in the `TELEMETRY_CONFIG` environment variable. A 50-entry catalog of long patterns does not fit in 4 KB. See "Catalog size".                                                                                                                                                                              |
-| K12 | The live test reads its Telemetry_Config from a JSON file that `global-setup.ts` passes as the `telemetryConfig` context value. `loadTelemetryConfig` treats a string that does not start with `{` as a file path.                                                                                    | Passing a JSON document as a shell argument needs per-shell quoting, and `global-setup.ts` runs through a shell on Windows. A path has no quoting problem.                                                                                                                                                                      |
-| K13 | Default: S18 stays open. Revisit trigger: Phase 3.1 load testing (P3-11), or a live test that needs more than the current invocation budget.                                                                                                                                                         | Both breakers are detective and slow (see "Detection_Floor"), so no combination in this spec bounds spend inside the floor. Enforcing a ceiling needs a different mechanism.                                                                                                                                                  |
-| K14 | The AppConfig feature flag `pipelineSpeedBreaker` stays `false` and stays unread. The Speed_Alarm is not conditional on it.                                                                                                                                                                         | Q10 is decided as deploy-time config. A flag that nothing reads is existing debt, and removing it changes the Runtime_Tunables schema and `governed-fleet.live.test.ts`. It is recorded as a known gap.                                                                                                                  |
+| #   | Decision                                                                                                                                                                                                                                                                                              | Why                                                                                                                                                                                                           |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| K1  | Detection and the speed breaker trip through metrics, per-config alarms and the existing Composite_Alarm. The Enrichment_Lambda never calls the Trip_Use_Case. A direct trip from the Enrichment_Lambda is rejected.                                                                                  | One recoverable mechanism covers every cause. A direct trip would give the Enrichment_Lambda `iam:PutRolePolicy` on agent roles, which makes the highest-volume Lambda the most privileged one.               |
+| K2  | The Sensitive_Tool_Catalog is the optional `sensitiveTools` list of the Telemetry_Config. A pattern is an exact name or uses `*` as the only wildcard. `trip` wins over `notify`.                                                                                                                     | The Telemetry_Config is already the deploy-time source of projections and is validated at synth. A wildcard with one operator is predictable and runs in time linear in pattern length times name length.     |
+| K3  | `notifyToolCount` and `tripToolCount` are optional fields of `EnrichedInvocationSchemaV1`. `canonicalVersion` stays 1. See "Additive record change".                                                                                                                                                  | The evolution rules allow optional fields in version 1. A version 2 would add a reader branch, a store migration question and a golden rewrite for two counters.                                              |
+| K4  | Default: a `notify` match is delivered by an EventBridge rule on `InvocationEnriched` events whose `detail.invocation.notifyToolCount` is above 0, with the Notification_Topic as target. No new Ops_Event type. No deduplication window. The cost of one message per matching record is a known gap. | The event already carries the whole record, so a rule needs no new emitter, no new schema and no new IAM. A new event type would add a producer path in the Enrichment_Lambda and a second event per record.  |
+| K5  | Default: when the Sensitive_Tool_Catalog has a `trip` entry, the metrics sink is required. A configuration with a `trip` entry and `metrics.required: false` fails synthesis. With no `trip` entry the metrics sink stays not required and the lost-datum gap stays documented.                       | A `trip` match that is lost because `PutMetricData` failed is a missed control. A required sink makes the Enrichment_Lambda retry the batch (the use-case already does this for required sinks).              |
+| K6  | `Invocations` is enabled and `TripToolUseCount` is added, both with dimensions `ConfigName` and `Stage`, in the default Telemetry_Config.                                                                                                                                                             | The projection mechanism needs no new code. The metric names are constants, so the alarm, the projection and the synth check cannot drift apart.                                                              |
+| K7  | Each config gets one Speed_Alarm and one Tool_Alarm, both in the `anyOf` rule of the Composite_Alarm. Default: the Speed_Alarm is per config because the `Invocations` metric has no profile dimension.                                                                                               | Adding `ProfileEntityId` to the metric would multiply metric series and alarms by the profile count for a signal that is about the agent as a whole.                                                          |
+| K8  | Default thresholds: Speed_Alarm 300 records per 60 s period, Tool_Alarm 1 per 60 s period. Overrides: a seed field per config, or a CDK context key per stage. Seed beats context beats default.                                                                                                      | 300 per minute is high on purpose, so that a new stage is never tripped by normal use. A deploy-time override lets the live test lower it. AppConfig is not used (Q10 decided).                               |
+| K9  | `LogDeliveryLagMs` is built by a separate pure builder from the `occurredAt` of the derived records and the handler start time. The existing `SubscriptionLagMs` stays unchanged.                                                                                                                     | The two metrics measure different intervals. `SubscriptionLagMs` starts at the CloudWatch log event timestamp. `LogDeliveryLagMs` starts at the record's own time, so it includes the Bedrock delivery delay. |
+| K10 | The Composite_Alarm guard checks the component count (limit 100) and an estimate of the rule length (limit 10,240 characters) at synth.                                                                                                                                                               | Both limits are verified (see "Verified limits"). The rule length binds before the count when names are long, because the rule holds one `ALARM(...)` reference per component.                                |
+| K11 | A synth guard fails the build when the environment of the Enrichment_Lambda exceeds the 4 KB Lambda limit, with a message that names the size, the limit and the largest variable.                                                                                                                    | The catalog rides in the `TELEMETRY_CONFIG` environment variable. A 50-entry catalog of long patterns does not fit in 4 KB. See "Catalog size".                                                               |
+| K12 | The live test reads its Telemetry_Config from a JSON file that `global-setup.ts` passes as the `telemetryConfig` context value. `loadTelemetryConfig` treats a string that does not start with `{` as a file path.                                                                                    | Passing a JSON document as a shell argument needs per-shell quoting, and `global-setup.ts` runs through a shell on Windows. A path has no quoting problem.                                                    |
+| K13 | Default: S18 stays open. Revisit trigger: Phase 3.1 load testing (P3-11), or a live test that needs more than the current invocation budget.                                                                                                                                                          | Both breakers are detective and slow (see "Detection_Floor"), so no combination in this spec bounds spend inside the floor. Enforcing a ceiling needs a different mechanism.                                  |
+| K14 | The AppConfig feature flag `pipelineSpeedBreaker` stays `false` and stays unread. The Speed_Alarm is not conditional on it.                                                                                                                                                                           | Q10 is decided as deploy-time config. A flag that nothing reads is existing debt, and removing it changes the Runtime_Tunables schema and `governed-fleet.live.test.ts`. It is recorded as a known gap.       |
 
 ## Architecture
 
@@ -164,11 +164,11 @@ export const DETECTION_LIMITS = {
 
 `NamingGenerator` gains:
 
-| Method                                    | Pattern                                   |
-| ----------------------------------------- | ----------------------------------------- |
-| `speedAlarmName(configName)`              | `hecaton-{stage}-{configName}-speed-alarm` |
-| `toolAlarmName(configName)`               | `hecaton-{stage}-{configName}-tool-alarm`  |
-| `notificationRuleNames().sensitiveTool`   | `hecaton-{stage}-notify-sensitive-tool`    |
+| Method                                  | Pattern                                    |
+| --------------------------------------- | ------------------------------------------ |
+| `speedAlarmName(configName)`            | `hecaton-{stage}-{configName}-speed-alarm` |
+| `toolAlarmName(configName)`             | `hecaton-{stage}-{configName}-tool-alarm`  |
+| `notificationRuleNames().sensitiveTool` | `hecaton-{stage}-notify-sensitive-tool`    |
 
 `parseCompositeAlarmName` is unchanged. Its regex requires the suffix `-composite`, and both new names end in `-alarm`, so it returns `undefined` for them (Requirement 11.9). Neither name can equal a per-profile alarm name either, because those end in `-token-alarm`, `-block-alarm` or `-observation-alarm`.
 
@@ -189,7 +189,10 @@ The path is `detail.invocation.notifyToolCount`: the `InvocationEnriched` detail
 ```ts
 export const SensitiveToolEntrySchema = z
   .object({
-    pattern: z.string().min(1).max(SENSITIVE_TOOL_LIMITS.maxPatternLength)
+    pattern: z
+      .string()
+      .min(1)
+      .max(SENSITIVE_TOOL_LIMITS.maxPatternLength)
       .refine((p) => p === p.trim(), 'pattern must not have leading or trailing whitespace'),
     action: z.enum(TOOL_ACTIONS).optional(),
   })
@@ -197,8 +200,13 @@ export const SensitiveToolEntrySchema = z
 // TelemetryConfigSchema gains: sensitiveTools: z.array(SensitiveToolEntrySchema).max(50).optional()
 // and a superRefine rule: duplicate `pattern` values fail at ['sensitiveTools', index].
 
-export interface ResolvedCatalogEntry { readonly pattern: string; readonly action: ToolAction }
-export function resolveSensitiveToolCatalog(config: TelemetryConfig): readonly ResolvedCatalogEntry[];
+export interface ResolvedCatalogEntry {
+  readonly pattern: string;
+  readonly action: ToolAction;
+}
+export function resolveSensitiveToolCatalog(
+  config: TelemetryConfig,
+): readonly ResolvedCatalogEntry[];
 ```
 
 - `CANONICAL_NUMERIC_FIELDS` gains `'tripToolCount'`. `notifyToolCount` is not added, because no projection reads it (YAGNI).
@@ -213,9 +221,15 @@ export function resolveSensitiveToolCatalog(config: TelemetryConfig): readonly R
 export function matchToolPattern(pattern: string, name: string): boolean;
 
 /** The action of one tool name: `trip` if any matching entry is `trip`, else `notify` if any matches, else null. */
-export function classifyTool(name: string, catalog: readonly ResolvedCatalogEntry[]): ToolAction | null;
+export function classifyTool(
+  name: string,
+  catalog: readonly ResolvedCatalogEntry[],
+): ToolAction | null;
 
-export interface ToolClassification { readonly notifyToolCount: number; readonly tripToolCount: number }
+export interface ToolClassification {
+  readonly notifyToolCount: number;
+  readonly tripToolCount: number;
+}
 
 /** Counts one action per list entry. A name used twice counts twice. */
 export function classifyTools(
@@ -295,10 +309,10 @@ The context keys are four flat values: `speedAlarmThreshold`, `speedAlarmPeriodS
 - New optional prop `detection?: DetectionThresholds` (default `DETECTION_DEFAULTS`). The constructor calls `validateDetectionThresholds` (Requirement 10.3).
 - After the per-profile loop, it creates:
 
-| Alarm        | Name                           | Metric (from `ALARM_METRICS`)                               | Statistic | Period                 | Threshold                | Evaluation | Missing data  |
-| ------------ | ------------------------------ | ----------------------------------------------------------- | --------- | ---------------------- | ------------------------ | ---------- | ------------- |
-| Speed_Alarm  | `naming.speedAlarmName(config)` | `Hecatoncheires/Invocations`, `ConfigName`, `Stage`         | Sum       | `detection.speed.periodSeconds` | `detection.speed.threshold` | 1 of 1, `>=` | `notBreaching` |
-| Tool_Alarm   | `naming.toolAlarmName(config)`  | `Hecatoncheires/TripToolUseCount`, `ConfigName`, `Stage`    | Sum       | `detection.tool.periodSeconds`  | `detection.tool.threshold`  | 1 of 1, `>=` | `notBreaching` |
+| Alarm       | Name                            | Metric (from `ALARM_METRICS`)                            | Statistic | Period                          | Threshold                   | Evaluation   | Missing data   |
+| ----------- | ------------------------------- | -------------------------------------------------------- | --------- | ------------------------------- | --------------------------- | ------------ | -------------- |
+| Speed_Alarm | `naming.speedAlarmName(config)` | `Hecatoncheires/Invocations`, `ConfigName`, `Stage`      | Sum       | `detection.speed.periodSeconds` | `detection.speed.threshold` | 1 of 1, `>=` | `notBreaching` |
+| Tool_Alarm  | `naming.toolAlarmName(config)`  | `Hecatoncheires/TripToolUseCount`, `ConfigName`, `Stage` | Sum       | `detection.tool.periodSeconds`  | `detection.tool.threshold`  | 1 of 1, `>=` | `notBreaching` |
 
 - Both alarms are appended to `allAlarms` before `AlarmRule.anyOf(...allAlarms)`, so the rule shape, the alarm name and the alarm action are unchanged (Requirement 11.1).
 - `assertCompositeWithinLimits(alarmNames)` (an exported pure helper in the construct file) throws when the component count exceeds 100 or the estimated rule length exceeds 10,240. The estimate is the sum over components of `name.length + 72` (the longest `ALARM("arn:aws:cloudwatch:{region}:{account}:alarm:{name}") OR ` overhead for a region of up to 20 characters). The message names both numbers, for example `31 alarms is under 100 but the rule length estimate 10,502 exceeds 10,240` (Requirement 11.3). With the 3 alarms per profile and 2 config alarms, the count limit is reached at 32 profiles. In practice the length limit binds first for long names.
@@ -321,15 +335,15 @@ It reads four scalar fields and holds no tool name, no content and no prompt tex
 
 ### Root synth tests (`test/synth/`)
 
-| File                            | Change                                                                                                                                                                                                                                                                                  |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alarm-metrics.test.ts`         | No code change. It reads `ALARM_METRICS` at test time, so the two new entries are pinned automatically, and the "every entry is read by an alarm" test passes once each alarm exists. The core `telemetry.test.ts` pins the new values. MR1 adds `speed`; MR2 adds `tool`.             |
-| `names.test.ts`                 | Asserts the two alarm names and the rule name by pattern, in every scenario.                                                                                                                                                                                                            |
-| `tags.test.ts`                  | Asserts the two alarms carry the four tags.                                                                                                                                                                                                                                             |
-| `notification-routing.test.ts`  | Asserts the fourth rule, its pattern equal to `BUS_RULE_CONTRACT.notifySensitiveTool`, its SNS target and DLQ, and that the message template names no `toolNames` field.                                                                                                                |
-| `iam-scope.test.ts`             | New assertions listed below.                                                                                                                                                                                                                                                            |
-| `telemetry-pipeline.test.ts`    | Asserts the environment total is at most 4,096 bytes and that `TELEMETRY_CONFIG` parses with the default projections.                                                                                                                                                                   |
-| Hygiene_Check                   | `pnpm test:synth` runs `repo-hygiene.test.ts`. The new files have ordinary names, so no rule is touched. It runs at close-out.                                                                                                                                                          |
+| File                           | Change                                                                                                                                                                                                                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alarm-metrics.test.ts`        | No code change. It reads `ALARM_METRICS` at test time, so the two new entries are pinned automatically, and the "every entry is read by an alarm" test passes once each alarm exists. The core `telemetry.test.ts` pins the new values. MR1 adds `speed`; MR2 adds `tool`. |
+| `names.test.ts`                | Asserts the two alarm names and the rule name by pattern, in every scenario.                                                                                                                                                                                               |
+| `tags.test.ts`                 | Asserts the two alarms carry the four tags.                                                                                                                                                                                                                                |
+| `notification-routing.test.ts` | Asserts the fourth rule, its pattern equal to `BUS_RULE_CONTRACT.notifySensitiveTool`, its SNS target and DLQ, and that the message template names no `toolNames` field.                                                                                                   |
+| `iam-scope.test.ts`            | New assertions listed below.                                                                                                                                                                                                                                               |
+| `telemetry-pipeline.test.ts`   | Asserts the environment total is at most 4,096 bytes and that `TELEMETRY_CONFIG` parses with the default projections.                                                                                                                                                      |
+| Hygiene_Check                  | `pnpm test:synth` runs `repo-hygiene.test.ts`. The new files have ordinary names, so no rule is touched. It runs at close-out.                                                                                                                                             |
 
 **IAM_Scope_Test changes (Requirement 12.3).** No existing assertion changes, because no role gains or loses an action. Two assertions are added:
 
@@ -356,13 +370,23 @@ It reads four scalar fields and holds no tool name, no content and no prompt tex
     "metrics": { "enabled": true, "required": false },
     "invocationStore": { "enabled": true, "required": true }
   },
-  "sensitiveTools": [
-    { "pattern": "delete_*", "action": "trip" },
-    { "pattern": "send_email" }
-  ],
-  "metricProjections": [ "... existing entries ...",
-    { "metricName": "Invocations", "enabled": true, "unit": "Count", "source": "one", "dimensions": ["configName", "stage"] },
-    { "metricName": "TripToolUseCount", "enabled": true, "unit": "Count", "source": "tripToolCount", "dimensions": ["configName", "stage"] }
+  "sensitiveTools": [{ "pattern": "delete_*", "action": "trip" }, { "pattern": "send_email" }],
+  "metricProjections": [
+    "... existing entries ...",
+    {
+      "metricName": "Invocations",
+      "enabled": true,
+      "unit": "Count",
+      "source": "one",
+      "dimensions": ["configName", "stage"]
+    },
+    {
+      "metricName": "TripToolUseCount",
+      "enabled": true,
+      "unit": "Count",
+      "source": "tripToolCount",
+      "dimensions": ["configName", "stage"]
+    }
   ]
 }
 ```
@@ -371,10 +395,10 @@ The second catalog entry has no `action`, so it resolves to `notify`. With the f
 
 ### Enriched_Invocation additions
 
-| Field             | Type                                  | Meaning                                                                                  |
-| ----------------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `notifyToolCount` | optional non-negative integer         | Tool-use entries of the full tool list whose action is `notify`.                         |
-| `tripToolCount`   | optional non-negative integer         | Tool-use entries of the full tool list whose action is `trip`.                           |
+| Field             | Type                          | Meaning                                                          |
+| ----------------- | ----------------------------- | ---------------------------------------------------------------- |
+| `notifyToolCount` | optional non-negative integer | Tool-use entries of the full tool list whose action is `notify`. |
+| `tripToolCount`   | optional non-negative integer | Tool-use entries of the full tool list whose action is `trip`.   |
 
 Derived records always set both. Records read from before this spec lack them. `notifyToolCount + tripToolCount <= toolUseCount`, because each entry has at most one action.
 
@@ -397,17 +421,17 @@ The five golden files each gain `"notifyToolCount": 0` and `"tripToolCount": 0` 
 
 All sources were read on 2026-12-21. The CLI query used `aws service-quotas list-aws-default-service-quotas --service-code monitoring`.
 
-| Limit                                                    | Value                                                                  | Source                                                                                                                                             | Use in this design                                                  |
-| -------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Underlying alarms of one composite alarm                 | 100                                                                    | [CloudWatch composite alarms](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-combining.html)                                 | Synth guard (K10).                                                  |
-| Composite alarms that can monitor one underlying alarm   | 150                                                                    | Same page                                                                                                                                          | Not binding: each alarm feeds one composite.                        |
-| Composite alarm rule expression length                   | 1 to 10,240 characters                                                 | [PutCompositeAlarm](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutCompositeAlarm.html)                                   | Synth guard (K10).                                                  |
-| Alarm name length                                        | 1 to 255 characters                                                    | Same page                                                                                                                                          | Not binding: a config name is at most 40 characters.                |
-| Alarm period                                             | 10, 20, 30, or a multiple of 60 seconds. A period under 60 needs a metric put with `StorageResolution` 1 | [PutMetricAlarm](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricAlarm.html)                                          | `MetricEmitterAdapter` sets no `StorageResolution`, so the metrics are standard resolution and the period is a multiple of 60 (validator). A high-resolution alarm also costs more. |
-| `PutMetricData` timestamp window                         | Up to two weeks in the past and two hours in the future                | [PutMetricData](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricData.html)                                           | Existing `metricMaxAgeMs` rule. The datum timestamp is `occurredAt`. |
-| Account quotas for metric alarms and composite alarms    | Not found. The CloudWatch quotas page and the Service Quotas default list for `monitoring` list no count for either. | [CloudWatch quotas](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_limits.html)                                          | No count check is built. Recorded as unverified. Revisit if a quota is published or a deploy fails with a limit error. |
-| Lambda environment variables, total size                 | 4 KB                                                                   | [Lambda environment variables](https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html)                                            | Synth guard (K11).                                                  |
-| EventBridge rules per event bus                          | 300 by default, adjustable                                             | [EventBridge quotas](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html)                                                       | The Ops_Bus holds about ten rules after this spec. Not binding.      |
+| Limit                                                  | Value                                                                                                                | Source                                                                                                             | Use in this design                                                                                                                                                                  |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Underlying alarms of one composite alarm               | 100                                                                                                                  | [CloudWatch composite alarms](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-combining.html) | Synth guard (K10).                                                                                                                                                                  |
+| Composite alarms that can monitor one underlying alarm | 150                                                                                                                  | Same page                                                                                                          | Not binding: each alarm feeds one composite.                                                                                                                                        |
+| Composite alarm rule expression length                 | 1 to 10,240 characters                                                                                               | [PutCompositeAlarm](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutCompositeAlarm.html)   | Synth guard (K10).                                                                                                                                                                  |
+| Alarm name length                                      | 1 to 255 characters                                                                                                  | Same page                                                                                                          | Not binding: a config name is at most 40 characters.                                                                                                                                |
+| Alarm period                                           | 10, 20, 30, or a multiple of 60 seconds. A period under 60 needs a metric put with `StorageResolution` 1             | [PutMetricAlarm](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricAlarm.html)         | `MetricEmitterAdapter` sets no `StorageResolution`, so the metrics are standard resolution and the period is a multiple of 60 (validator). A high-resolution alarm also costs more. |
+| `PutMetricData` timestamp window                       | Up to two weeks in the past and two hours in the future                                                              | [PutMetricData](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricData.html)           | Existing `metricMaxAgeMs` rule. The datum timestamp is `occurredAt`.                                                                                                                |
+| Account quotas for metric alarms and composite alarms  | Not found. The CloudWatch quotas page and the Service Quotas default list for `monitoring` list no count for either. | [CloudWatch quotas](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_limits.html)         | No count check is built. Recorded as unverified. Revisit if a quota is published or a deploy fails with a limit error.                                                              |
+| Lambda environment variables, total size               | 4 KB                                                                                                                 | [Lambda environment variables](https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html)            | Synth guard (K11).                                                                                                                                                                  |
+| EventBridge rules per event bus                        | 300 by default, adjustable                                                                                           | [EventBridge quotas](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html)                       | The Ops_Bus holds about ten rules after this spec. Not binding.                                                                                                                     |
 
 The statement that CloudWatch runs an alarm action on a state transition only comes from the requirements' own context (Requirement 11.5) and is not re-verified here. The live test exercises it.
 
@@ -415,21 +439,21 @@ The statement that CloudWatch runs an alarm action on a state transition only co
 
 The Detection_Floor is the shortest burst the Speed_Alarm can stop (Glossary). Its parts:
 
-| Part                                  | Value            | Basis                                                                                                          |
-| ------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| Bedrock log delivery, p95             | about 12.8 s     | Measured, DEF-P2-06.                                                                                           |
-| Alarm period                          | 60 s (default)   | Constant `DETECTION_DEFAULTS.speed.periodSeconds`.                                                             |
-| CloudWatch evaluation                 | up to 60 s       | Assumption: a standard-resolution alarm is evaluated about once a minute. Not measured. The live test prints the measured time. |
-| Breaker run and IAM write             | about 5 s        | Assumption. Not measured here. The live test prints the measured time.                                         |
-| **Floor**                             | **about 138 s**  | 12.8 + 60 + 60 + 5 = 137.8                                                                                     |
+| Part                      | Value           | Basis                                                                                                                                                                                                  |
+| ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bedrock log delivery, p95 | about 12.8 s    | Measured, DEF-P2-06.                                                                                                                                                                                   |
+| Alarm period              | 60 s (default)  | Constant `DETECTION_DEFAULTS.speed.periodSeconds`.                                                                                                                                                     |
+| CloudWatch evaluation     | 9 s to 36 s     | Measured in the live run of 2026-12-22 (task 13.3): from the end of the alarm period to the `ALARM` transition, 9 s for the Speed_Alarm and 36 s for the Tool_Alarm. Two samples; the bound uses 36 s. |
+| Breaker run and IAM write | about 1 s       | Measured in the same run: from the `ALARM` transition to the Breaker's `PutRolePolicy` in CloudTrail, under 1 s both times (CloudTrail has second precision).                                          |
+| **Floor**                 | **about 110 s** | 12.8 + 60 + 36 + 1 = 109.8                                                                                                                                                                             |
 
-**Worked example (Requirement 8.7).** The default threshold is 300 records per 60 s, which is 5 records per second. A sustained rate below 300 per period never trips the Speed_Alarm, and two adjacent periods can each hold 299, so 598 records can pass in a little over one period without a trip. For a burst at the lowest tripping rate of 5 per second, the invocations inside the floor are 5 x 138 = 690. At 20 per second they are 20 x 138 = 2,760. The alarm sets no upper bound for faster bursts: the bound is the Bedrock request quota of the account, which this design has not verified. A burst that ends inside the floor, such as 600 records in 20 s, ends before the alarm can act and is not stopped (Requirement 8.6, 14.11).
+**Worked example (Requirement 8.7).** The default threshold is 300 records per 60 s, which is 5 records per second. A sustained rate below 300 per period never trips the Speed_Alarm, and two adjacent periods can each hold 299, so 598 records can pass in a little over one period without a trip. For a burst at the lowest tripping rate of 5 per second, the invocations inside the floor are 5 x 110 = 550. At 20 per second they are 20 x 110 = 2,200. The alarm sets no upper bound for faster bursts: the bound is the Bedrock request quota of the account, which this design has not verified. A burst that ends inside the floor, such as 600 records in 20 s, ends before the alarm can act and is not stopped (Requirement 8.6, 14.11).
 
-**Live bound N (Requirement 14.1).** N is 10 minutes. It is about 4.3 times the floor of 138 s. The margin covers the evaluation jitter of CloudWatch and the Lambda cold start of the Breaker. A larger N would hide a regression in the alarm path, and a smaller one would make the test flaky. If the measured floor exceeds 5 minutes, the test fails and the floor is re-measured before N is raised.
+**Live bound N (Requirement 14.1).** N is 10 minutes. It is about 5.5 times the floor of 110 s. The live run of 2026-12-22 measured 49 s and about 74 s from send to the deny write. The margin covers the evaluation jitter of CloudWatch and the Lambda cold start of the Breaker. A larger N would hide a regression in the alarm path, and a smaller one would make the test flaky. If the measured floor exceeds 5 minutes, the test fails and the floor is re-measured before N is raised.
 
 ### Notification volume (Requirement 5.6)
 
-One SNS message is sent for each `InvocationEnriched` event with `notifyToolCount` above 0. An agent that requests a `notify` tool in every model call causes one message per raw log record. At the default Speed_Alarm threshold, such an agent can cause up to 299 messages per minute before the Speed_Alarm trips, and up to about 690 messages inside the floor at the lowest tripping rate. No deduplication window is built. Email subscribers would see every message. This is recorded as a known gap (K4), with the revisit trigger that an operator reports notification volume as a problem.
+One SNS message is sent for each `InvocationEnriched` event with `notifyToolCount` above 0. An agent that requests a `notify` tool in every model call causes one message per raw log record. At the default Speed_Alarm threshold, such an agent can cause up to 299 messages per minute before the Speed_Alarm trips, and up to about 550 messages inside the floor at the lowest tripping rate. No deduplication window is built. Email subscribers would see every message. This is recorded as a known gap (K4), with the revisit trigger that an operator reports notification volume as a problem.
 
 ### Catalog size
 
@@ -439,13 +463,13 @@ One SNS message is sent for each `InvocationEnriched` event with `notifyToolCoun
 
 From the Phase 3 adjacent-services evaluation in `architecture.md` ("Adjacent AWS services evaluation (2026-12-21)"): none is built.
 
-| Option                                                  | Status in the evaluation                  | Why it is not built here                                                                                                  |
-| ------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| AWS Greenlight                                          | Preview, not generally available          | Fails the general-availability test. Enforces at AgentCore Gateway or Strands Box only.                                   |
-| Strands Box on AgentCore Runtime                        | Preview                                   | Fails the test. Confines agents deployed to AgentCore Runtime, not the managed harness.                                   |
-| Stateful guardrails in Amazon Bedrock Guardrails        | Gated preview                             | Fails the test and needs an allowlist.                                                                                    |
-| Third-party guardrails in AgentCore policy              | Generally available, in the Dev_Region    | Verdict `hybrid`. Runs only for traffic through an AgentCore gateway with a provider account. Does not feed this platform's flag or store. |
-| Amazon Bedrock Gateway                                  | Gated preview                             | Fails the test. Governs only traffic sent to it.                                                                          |
+| Option                                           | Status in the evaluation               | Why it is not built here                                                                                                                   |
+| ------------------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| AWS Greenlight                                   | Preview, not generally available       | Fails the general-availability test. Enforces at AgentCore Gateway or Strands Box only.                                                    |
+| Strands Box on AgentCore Runtime                 | Preview                                | Fails the test. Confines agents deployed to AgentCore Runtime, not the managed harness.                                                    |
+| Stateful guardrails in Amazon Bedrock Guardrails | Gated preview                          | Fails the test and needs an allowlist.                                                                                                     |
+| Third-party guardrails in AgentCore policy       | Generally available, in the Dev_Region | Verdict `hybrid`. Runs only for traffic through an AgentCore gateway with a provider account. Does not feed this platform's flag or store. |
+| Amazon Bedrock Gateway                           | Gated preview                          | Fails the test. Governs only traffic sent to it.                                                                                           |
 
 ## Correctness Properties
 
@@ -555,21 +579,21 @@ For any raw invocation record whose prompt, completion and tool input positions 
 
 ## Error Handling
 
-| Condition                                                                         | Behavior                                                                                                                                                                                  |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Invalid catalog entry, over 50 entries, or a duplicate pattern                    | `parseTelemetryConfig` returns `invalid` with the entry path. `loadTelemetryConfig` throws an Error that lists each issue, so synthesis fails.                                            |
-| `telemetryConfig` context value is a path that cannot be read                     | `loadTelemetryConfig` throws `Invalid Telemetry_Config: cannot read or parse the document` with the reason. Existing behavior for a string.                                               |
-| `trip` entry with the metrics sink or projection disabled, or `required: false`    | `assertDetectionConfig` throws and names the entry and the setting. Synthesis fails.                                                                                                      |
-| Speed or tool alarm reads a metric with no enabled projection                     | `assertDetectionConfig` throws and names the alarm. Synthesis fails.                                                                                                                      |
-| Detection threshold not a positive integer, or a period not a multiple of 60       | `validateDetectionThresholds` throws, naming the field and the value.                                                                                                                     |
-| Context value is not a decimal string                                              | The reader throws, naming the key.                                                                                                                                                        |
-| Component alarms above 100, or estimated rule length above 10,240                  | `assertCompositeWithinLimits` throws, naming both numbers.                                                                                                                                |
-| Lambda environment above 4,096 bytes                                               | `assertLambdaEnvironmentSize` throws, naming the total, the limit and the largest variable.                                                                                               |
-| `PutMetricData` fails                                                              | The metrics sink returns `failed`. With a `trip` entry the sink is required, so `mustRetry` is true and the batch is retried. Without one, the datum is lost and counted (known gap).   |
-| `PutMetricData` for the lag datum fails                                            | Logged as `pipeline-metrics-publish-failed`. The retry decision is unchanged (Requirement 9.7).                                                                                           |
-| A retried batch                                                                    | Metrics are published again, so `Invocations` and `TripToolUseCount` sums can count a record twice. This errs toward tripping, never away from it. Known gap.                              |
-| Record without the new fields                                                      | Reads as `ok`. No datum for `TripToolUseCount`. No notification.                                                                                                                          |
-| Notification target fails                                                          | The rule's retry policy, then the Routing_DLQ, as for the other rules. The Enrichment_Lambda is not re-invoked.                                                                           |
+| Condition                                                                       | Behavior                                                                                                                                                                              |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invalid catalog entry, over 50 entries, or a duplicate pattern                  | `parseTelemetryConfig` returns `invalid` with the entry path. `loadTelemetryConfig` throws an Error that lists each issue, so synthesis fails.                                        |
+| `telemetryConfig` context value is a path that cannot be read                   | `loadTelemetryConfig` throws `Invalid Telemetry_Config: cannot read or parse the document` with the reason. Existing behavior for a string.                                           |
+| `trip` entry with the metrics sink or projection disabled, or `required: false` | `assertDetectionConfig` throws and names the entry and the setting. Synthesis fails.                                                                                                  |
+| Speed or tool alarm reads a metric with no enabled projection                   | `assertDetectionConfig` throws and names the alarm. Synthesis fails.                                                                                                                  |
+| Detection threshold not a positive integer, or a period not a multiple of 60    | `validateDetectionThresholds` throws, naming the field and the value.                                                                                                                 |
+| Context value is not a decimal string                                           | The reader throws, naming the key.                                                                                                                                                    |
+| Component alarms above 100, or estimated rule length above 10,240               | `assertCompositeWithinLimits` throws, naming both numbers.                                                                                                                            |
+| Lambda environment above 4,096 bytes                                            | `assertLambdaEnvironmentSize` throws, naming the total, the limit and the largest variable.                                                                                           |
+| `PutMetricData` fails                                                           | The metrics sink returns `failed`. With a `trip` entry the sink is required, so `mustRetry` is true and the batch is retried. Without one, the datum is lost and counted (known gap). |
+| `PutMetricData` for the lag datum fails                                         | Logged as `pipeline-metrics-publish-failed`. The retry decision is unchanged (Requirement 9.7).                                                                                       |
+| A retried batch                                                                 | Metrics are published again, so `Invocations` and `TripToolUseCount` sums can count a record twice. This errs toward tripping, never away from it. Known gap.                         |
+| Record without the new fields                                                   | Reads as `ok`. No datum for `TripToolUseCount`. No notification.                                                                                                                      |
+| Notification target fails                                                       | The rule's retry policy, then the Routing_DLQ, as for the other rules. The Enrichment_Lambda is not re-invoked.                                                                       |
 
 No log line holds a tool name, a pattern or a record field value. Log fields stay counts, sink names and error classes, as today.
 
@@ -584,7 +608,7 @@ No log line holds a tool name, a pattern or a record field value. Log fields sta
 - A retried batch can double count metrics.
 - The catalog is bounded by the 4 KB Lambda environment, about 20 entries in practice.
 - The `pipelineSpeedBreaker` AppConfig flag is unread.
-- The CloudWatch evaluation time and the Breaker run time in the floor are assumptions until the live run measures them.
+- The CloudWatch evaluation time (9 s and 36 s) and the Breaker run time (under 1 s) in the floor come from two samples in one live run (2026-12-22). The log delivery part is still the DEF-P2-06 figure, because the live run sends synthetic records straight to the Enrichment_Lambda.
 
 ## Testing Strategy
 
@@ -616,12 +640,12 @@ Step 4 and step 5 use separate request IDs. Step 5 waits for the tool alarm peri
 
 ### Merge request order
 
-| MR  | Contents                                                                                                                                                               |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MR  | Contents                                                                                                                                                                                                                                                                                                                          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | MR1 | Constants (`ALARM_METRICS.speed`, `PROJECTED_METRICS`, `DETECTION_*`, `PIPELINE_METRICS.logDeliveryLagMs`, naming), `Invocations` enabled, lag builder and use-case wiring and dashboard series, thresholds module, modulator Speed_Alarm and outputs, composite guard, `assertDetectionConfig` for the speed alarm, synth tests. |
-| MR2 | Catalog schema, resolver, Tool_Classifier, record fields, derivation, `tripToolCount` source, `TripToolUseCount` projection, `ALARM_METRICS.tool`, Tool_Alarm, `trip` checks, notify rule, environment guard, golden and replay, response DTO, synth tests. |
-| MR3 | Live fixtures, `global-setup.ts` context, budget constants, live scenario, and the run after the user approves spend.                                                   |
-| MR4 | `decisions.md`, planning documents, README, limitations section, Definition of Done.                                                                                    |
+| MR2 | Catalog schema, resolver, Tool_Classifier, record fields, derivation, `tripToolCount` source, `TripToolUseCount` projection, `ALARM_METRICS.tool`, Tool_Alarm, `trip` checks, notify rule, environment guard, golden and replay, response DTO, synth tests.                                                                       |
+| MR3 | Live fixtures, `global-setup.ts` context, budget constants, live scenario, and the run after the user approves spend.                                                                                                                                                                                                             |
+| MR4 | `decisions.md`, planning documents, README, limitations section, Definition of Done.                                                                                                                                                                                                                                              |
 
 ## Open questions
 

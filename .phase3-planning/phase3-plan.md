@@ -59,8 +59,8 @@ Exit criteria (suggestion): web UI shows fleet and breaker state from API routes
 | Q6 | Operator dashboard | Decided | Phase 3.1. Core Phase 3 proves wiring first. 3.1 lands before Phase 4. | User. |
 | Q7 | Keystones | Decided | OpenClaw out of Phase 3. AgentCore Runtime keystone in Phase 3, specifically 3.1 with the dashboarding. | User. |
 | Q8 | Multi-profile condition (DEF-P2-08) | Decided | Fix in Phase 3. | User. |
-| Q9 | Speed breaker | Decided | Build it and document limitations (log delivery delay p95 about 12.8 s). | User. |
-| Q10 | AppConfig runtime tunables | Decided (delegated) | User asked which is better and why. Recommendation Proposed below. | User delegated. |
+| Q9 | Speed breaker | Decided, delivered by Spec E | Build it and document limitations (log delivery delay p95 about 12.8 s). Built as a Speed_Alarm on the `Invocations` projection, with the `LogDeliveryLagMs` metric. Measured Detection_Floor about 110 s (live run 2026-12-22). | User. |
+| Q10 | AppConfig runtime tunables | Decided (delegated), by Spec E | Deploy-time config. Detection thresholds come from a seed field or a CDK context key (K8). The tool catalog sits in the Telemetry_Config. AppConfig is not used. | User delegated. Recorded in `decisions.md` by Spec E. |
 | Q11 | Hardening P3-9..11 | Decided | Defer to 3.1. | User. |
 | Q12 | Spec shape | Decided | A series of specs for the core MRs of Phase 3 and 3.1; 3.1 work is deferred and marked until its time. | User. |
 | Q13 | Housekeeping | Decided | Done inside the first spec/MR of Phase 3. | User. |
@@ -88,8 +88,8 @@ Phase 3 core specs are lettered A..F (section 5). "3.1" = Phase 3.1. Sources are
 | P3-1 | Adjacent AWS services evaluation | Core, spec A (research MR) | Q1: read/research only. Gates design of P3-2, P3-4, P3-7 and registry work per `Hecatoncheires.md` line 175. | `Hecatoncheires.md` Phase 3; `architecture.md` snapshot section |
 | P3-2 | Breaker re-arm | Core, spec B | Q2, Q3. | DEF-P2-15, DEF-P2-13 |
 | P3-3 | Time-boxed grants and auto-revocation | Core, spec C | Q4. Existing ledger and revoke use-case. | `decisions.md` O8 |
-| P3-4 | Sensitive-tool detection | Core, spec E | Needs B (recoverable trip) and D (store/accumulation). | DEF-P2-04, DEF-P2-05 |
-| P3-5 | Pipeline-speed breaker | Core, spec E | Q9. Needs B and D. | DEF-P2-06 |
+| P3-4 | Sensitive-tool detection | Core, spec E. Delivered 2026-12-22 | Needs B (recoverable trip) and D (store/accumulation). | DEF-P2-04, DEF-P2-05 |
+| P3-5 | Pipeline-speed breaker | Core, spec E. Delivered 2026-12-22 | Q9. Needs B and D. | DEF-P2-06 |
 | P3-6 | Per-config dashboards | 3.1 | Assumed with the operator web UI (Open). Q6. | DEF-P2-07 |
 | P3-7 | Persistence and queryability | Core, spec D | Q5 lean. | DEF-P2-09/10/11 |
 | P3-8 | Config Rule drift supplement | Core, spec F (Proposed, Open) | Same area as drift detection (`drift-detect.event.ts`). | Phase 1 drift item |
@@ -108,9 +108,9 @@ Phase 3 core specs are lettered A..F (section 5). "3.1" = Phase 3.1. Sources are
 | S4 | Breaker state widget | Core B (API state read); dashboard widget in 3.1 | Q3 removes the need for a metric. Widget is dashboard work. | DEF-P2-13, D1 |
 | S5 | SQS consumer queues on ops bus | Open | Depends on Q5 feed-path choice. | DEF-P2-11, O2 |
 | S6 | Enriched record store, Athena/Glue | Core D (= P3-7) | Q5 lean is DynamoDB; Athena/Glue not planned for core. | DEF-P2-09/10 |
-| S7 | Sensitive-tool flagging, telemetry breaker trigger | Core E (= P3-4) | | DEF-P2-04/05 |
-| S8 | Runtime tunables consumer | Open (Q10 Proposed) | Port and adapter exist; no handler reads them; no Lambda has AppConfig read; `iam-scope.test.ts:52` asserts none. | `architecture.md` |
-| S9 | AppConfig hot reload of Telemetry_Config | Not planned | Trigger (recurring need) has not fired. Shares the Q10 decision. Revisit trigger: recurring need to change telemetry config without deploy. | DEF-P2-14, D5 |
+| S7 | Sensitive-tool flagging, telemetry breaker trigger | Closed. Delivered by Spec E (= P3-4) | Catalog in the Telemetry_Config, `notifyToolCount` and `tripToolCount` on the record, a Tool_Alarm for `trip` and a bus rule for `notify`. Live-verified on itest 2026-12-22. | DEF-P2-04/05 |
+| S8 | Runtime tunables consumer | Closed as not planned (Q10 decided) | Port and adapter exist; no handler reads them; no Lambda has AppConfig read; `iam-scope.test.ts:52` asserts none. Spec E chose deploy-time config, so no consumer is planned. Revisit trigger: a breaker that evaluates thresholds in code against the store. | `architecture.md` |
+| S9 | AppConfig hot reload of Telemetry_Config | Closed as not planned | Trigger (recurring need) has not fired. Shares the Q10 decision. Revisit trigger: recurring need to change telemetry config without deploy. Spec E put the tool catalog in the Telemetry_Config and kept it deploy-time. | DEF-P2-14, D5 |
 | S10 | `onboard-agent` has handler, no API route | Phase 4 (assumed, Open) | `shared-infra.stack.ts:239-240` adds only `grants` and `fleet`. Phase 4 lists an onboarding endpoint. | Report 3.1 |
 | S11 | OpenClaw stack subclass, seed, live keystone | Not planned for Phase 3 (Q7). Record as deferral with revisit trigger | Revisit trigger (suggestion): an external OpenClaw instance is available, or Phase 3.1 Runtime work shows `AgentConfigStack` needs a second non-managed pattern. `app.ts:86` filters to `agentcore-managed` only. | O4 |
 | S12 | Guardrail condition on managed/runtime roles | Open; doc close-out in spec A (Proposed) | Guardrail condition exists only for `openclaw` by design; reversing it would break the managed harness. | `Hecatoncheires.md` Phase 1 |
@@ -119,8 +119,8 @@ Phase 3 core specs are lettered A..F (section 5). "3.1" = Phase 3.1. Sources are
 | S15 | Extra SNS subscribers | Open; not planned | Only if an operator integration is wanted. | `subscriber-config.ts` |
 | S16 | `DeleteEvent` floor fix | Not planned (closed 2026-12-21) | | DEF-P2-02 |
 | S17 | Detect-only guardrail alarm unverified on dev | Open | Needs a detect-mode filter on dev. | `decisions.md` O9 |
-| S18 | Live-tier hard spend enforcement | Open | Needs the full breaker set; the speed breaker (E) is part of it. Guards today: stage name, opt-in, budget constants. | `architecture.md:558` |
-| S19 | Log-delivery delay limit | Core E (constraint on speed breaker) | Documented limitation under Q9. | DEF-P2-06 |
+| S18 | Live-tier hard spend enforcement | Open | Spec E delivered the speed breaker, but both breakers are detective with a Detection_Floor of about 110 s, so neither bounds spend inside the floor. Guards today: stage name, opt-in, budget constants (60 records, 4 alarm waits). Revisit trigger: Phase 3.1 load testing (P3-11), or a live test that needs more than the current invocation budget. | `architecture.md:558` |
+| S19 | Log-delivery delay limit | Closed. Documented by Spec E | Documented as the Detection_Floor in the "Detection limitations" section of `architecture.md`, with the lag metric to observe it. | DEF-P2-06 |
 | S20 | Signals bus and per-agent queues | Not planned (separate workstream) | `shared-infra.stack.ts` has no `signals` reference (verified: 0 matches). Construct `agent-bus-channel.construct.ts` exists. | Report 3.3 |
 
 ## 5. Spec series
@@ -181,6 +181,8 @@ Common rules for every spec (from repo rules): `core` pure tests with no mocks; 
 - **MRs:** D1 access patterns and key design doc plus schema; D2 sink adapter and table; D3 accumulation; D4 feed path (if SQS) and live test.
 
 ### Spec E: Detection and speed
+
+- **Status:** Delivered 2026-12-22 (P3-4, P3-5, S7, S19 closed; Q9 and Q10 decided; S8 and S9 closed as not planned; S18 left open). Live-verified on itest.
 
 - **Objective:** sensitive-tool flags, telemetry breaker trigger, speed breaker.
 - **In scope:** P3-4, P3-5, S19 limitation docs, lag metric (Proposed Q9), Q10 AppConfig decision for thresholds (Proposed).
@@ -270,10 +272,10 @@ The rule applies to specs created after it landed. These new specs qualify.
 | 6 | P3-6 per-config dashboards: assumed 3.1 with the operator web UI. | 3.1 |
 | 7 | Q4 extension rule (O8) and the 12 legacy duplicate rows on dev; backfill of the numeric attribute. | C |
 | 8 | Q5 access-pattern list and feed path; final store decision. | D |
-| 9 | Q10 final decision and its timing (per consumer). | E |
+| 9 | ~~Q10 final decision and its timing (per consumer).~~ Decided by Spec E: deploy-time config. | E |
 | 10 | S15 SNS subscribers. | none yet |
 | 11 | S18 live-tier hard spend enforcement. | F or 3.1 |
-| 12 | S8/S9 AppConfig items (tied to Q10). | E |
+| 12 | ~~S8/S9 AppConfig items (tied to Q10).~~ Closed as not planned by Spec E. | E |
 | 13 | Phase 3 and Phase 3.1 target dates (current 2026-08-24 is stale). | A |
 | 14 | Whether 3.1 needs its own milestone row. | A |
 | 15 | Which multi-profile files change (what `multi-profile-identity` already did). Unverified. | A |

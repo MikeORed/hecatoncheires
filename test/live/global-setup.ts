@@ -7,7 +7,8 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import {
   BedrockClient,
@@ -71,8 +72,20 @@ function runCdk(args: string): Promise<void> {
   });
 }
 
+/** Absolute path of the live Telemetry_Config: the default document plus two sensitive tools. */
+export const LIVE_TELEMETRY_CONFIG_PATH = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  'fixtures',
+  'itest-telemetry-config.json',
+);
+
+/** Context for deploy and destroy. A low speed threshold keeps the burst within the budget. */
 function contextArgs(stage: string): string {
-  return `-c stage=${stage} -c manageBedrockLogging=false`;
+  return (
+    `-c stage=${stage} -c manageBedrockLogging=false ` +
+    `-c telemetryConfig="${LIVE_TELEMETRY_CONFIG_PATH}" ` +
+    `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60`
+  );
 }
 
 async function isAccountLoggingEnabled(bedrock: BedrockClient): Promise<boolean> {
