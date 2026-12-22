@@ -168,17 +168,17 @@ The open questions in `design.md` have defaults. Follow the defaults and ask the
     - Ask the user for approval first, because it deploys the `itest` stage and costs money. Run it, record the result, the date, the measured time from send to deny and the printed lag in `notes.md` in this spec's folder, replace the assumed CloudWatch evaluation and Breaker times of the Detection_Floor with the measured ones in the planning documents, and confirm that global teardown removed the stage and the cleanup helper found nothing left.
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.9, 14.10_
 
-- [~] 14. Records and Definition of Done
-  - [-] 14.1 Append the decision sections
+- [x] 14. Records and Definition of Done
+  - [x] 14.1 Append the decision sections
     - Append sections after the last one in `.initial-planning/decisions.md`, in the existing field order, for: the trip path through alarms and the rejection of a direct trip (K1); the catalog in the Telemetry_Config and the match semantics (K2); the additive record change and its effect on the golden files and the stored record (K3); the notify delivery by bus rule (K4); the required metrics sink with a trip entry (K5); the speed alarm and the lag metric (K6, K7, K9); the Detection_Thresholds and Q10 (K8); the composite and environment guards (K10, K11); the live test shape (K12); S18 left open (K13); and the closing of S8 and S9 as not planned. Record the answers to the open questions. Do not edit existing sections.
     - _Requirements: 17.2_
-  - [-] 14.2 Update `architecture.md`
+  - [x] 14.2 Update `architecture.md`
     - Add one limitations section, linked from the README, that lists for each breaker signal (token, guardrail block, guardrail observation, speed, sensitive tool) its source, its alarm period and its Detection_Floor, with the Q9 limitation, the Masking behavior, the lost datum, the detective nature of detection (a request in the log is not proof the tool ran, a `trip` removes capability for later calls only), the count of log records and not calls, the second-precision error of the lag metric, the verified composite limits with sources and dates, the default Speed_Alarm threshold with its reason, the preventive options that are not built, and the S18 state with the guards that remain. Link it from the telemetry section. Add rows to the tracked table with the next free identifiers: DEF-P3-19 onward for the deferrals of Requirement 17.6 (store-reading evaluator, AppConfig for catalog or thresholds, faster signal source, preventive tool control, tool access path in the Invocation_Store, per-profile speed alarms, notification deduplication, the bundled-file catalog) and the dropped accumulation items, and GAP-P3-15 onward for the gaps of Requirement 17.7 and the design (Masking, lost datum, notification volume, log records versus calls, lag precision, tool request versus tool run, retried batch double count, environment size, unread `pipelineSpeedBreaker` flag, unverified account alarm quota). Show DEF-P2-04, DEF-P2-05 and DEF-P2-06 closed with evidence. Use targeted edits and keep line endings.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 8.5, 8.6, 9.5, 10.5, 10.6, 11.2, 11.4, 11.5, 11.6, 15.1, 15.2, 15.4, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 17.3, 17.5, 17.6, 17.7, 17.8, 17.9, 17.10_
-  - [-] 14.3 Update the status documents
+  - [x] 14.3 Update the status documents
     - In `.phase3-planning/phase3-plan.md` mark S7 and S19 closed, S8 and S9 closed as not planned, Q9 and Q10 decided, S18 open with its trigger, and Spec E, P3-4 and P3-5 delivered. In `.initial-planning/Hecatoncheires.md` update the Phase 3 list and the weekly log. In `README.md` update the status table and link the limitations section. In `.kiro/steering/product.md` update the status wording.
     - _Requirements: 7.4, 15.1, 15.2, 17.3, 17.4_
-  - [ ] 14.4 Run the full check set
+  - [x] 14.4 Run the full check set
     - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth`, and confirm they pass including the Hygiene_Check. Confirm the five items of `.kiro/steering/definition-of-done.md` in `notes.md` of this spec. Ask the user if questions arise.
     - _Requirements: 12.2, 17.1_
 

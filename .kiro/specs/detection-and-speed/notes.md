@@ -1,5 +1,30 @@
 # Notes
 
+## Task 14.4: full check set and Definition of Done (Requirements 12.2, 17.1)
+
+Checks, run with a temporary `pnpm.cmd` shim (`corepack pnpm %*`) on the shell PATH only, because `pnpm` is not on the PATH of the agent shell and the recursive `pnpm build` calls `pnpm` itself. `pnpm install --frozen-lockfile` was run first, because `@aws-sdk/util-dynamodb` was declared and in the lockfile but missing from `packages/api/node_modules`. The lockfile did not change.
+
+| Command               | Result                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm build`          | Pass (core, api, cdk, web)                                                                                               |
+| `pnpm lint`           | Pass                                                                                                                     |
+| `pnpm format:check`   | Pass (it covers `{packages,test}/**/*.ts` only)                                                                          |
+| `pnpm typecheck:test` | Pass                                                                                                                     |
+| `pnpm test`           | Pass, through `run-and-capture.ps1`: 219 files passed, 1 skipped; 1,934 tests passed, 5 todo; then the synth run below   |
+| `pnpm test:synth`     | Pass, run alone through `run-and-capture.ps1`: 17 files, 156 tests, including `repo-hygiene.test.ts` (the Hygiene_Check) |
+
+The live test and deploy were not run.
+
+Docs format: `format:check` does not cover Markdown, so it flags none of the docs from tasks 14.1 to 14.3. `prettier --check` on the Markdown files reports six files, including `diagrams.md`, which this spec did not touch. The docs were not formatted with Prettier before this spec, so they were left as they are to avoid large unrelated diffs.
+
+Definition of Done (`.kiro/steering/definition-of-done.md`):
+
+1. Hygiene_Check: passes in `pnpm test:synth` (above).
+2. Decisions: D31 to D41 appended to `.initial-planning/decisions.md` (trip path, catalog, additive fields, notify rule, required metrics sink, speed alarm and lag metric, thresholds and Q10, synth guards, live test shape, S18 open, S8 and S9 closed).
+3. Status documents: README status table, `.initial-planning/Hecatoncheires.md`, `.initial-planning/architecture.md`, `.phase3-planning/phase3-plan.md` and `.kiro/steering/product.md` updated by task 14.2 and 14.3.
+4. Deferrals: DEF-P3-19 to DEF-P3-27 in the tracked table of `architecture.md`, each with a reason and a target or trigger. DEF-P2-04, DEF-P2-05 and DEF-P2-06 are shown closed.
+5. Known gaps: GAP-P3-15 to GAP-P3-25 in the same table.
+
 ## Task 8.2: golden file diff (Requirements 13.1, 13.2, 13.5)
 
 Each of the five existing files under `packages/core/src/domain/telemetry/__golden__/` changes by the same two fields and nothing else. The new fields are appended after `bodyOverflowed`:
