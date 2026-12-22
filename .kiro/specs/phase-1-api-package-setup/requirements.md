@@ -1,5 +1,8 @@
 # Requirements Document
 
+> [!warning] Superseded on 2026-12-21, mapper items on 2026-12-22
+> The code these requirements describe exists in `packages/api`. Any requirement that implies an event mapper is dropped by [D44](../../../.initial-planning/decisions.md#d44-the-gap-p3-02-event-mapper-is-dropped). See `tasks.md` in this folder.
+
 ## Introduction
 
 This document specifies the requirements for the `packages/api` runtime layer of the Hecatoncheires governance platform — Phase 1 scope. It covers DynamoDB, IAM, and EventBridge adapters; the grant-shape, revoke-shape, trip-breaker, query-fleet-state, and onboard-agent use-cases; Lambda handlers for HTTP and CloudWatch Alarm triggers; request/response DTOs with Zod validation; adapter port interfaces; and the standard response envelope with error mapping.

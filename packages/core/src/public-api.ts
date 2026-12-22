@@ -20,6 +20,8 @@ export * from './domain/capability/index.js';
 export * from './domain/telemetry/index.js';
 // Fleet domain (breaker state rules)
 export * from './domain/fleet/index.js';
+// Identity domain (agent role compliance)
+export * from './domain/identity/index.js';
 // Utilities (ID generator)
 export * from './utilities/index.js';
 // Test generators (fast-check arbitraries). Test-only; "sideEffects": false

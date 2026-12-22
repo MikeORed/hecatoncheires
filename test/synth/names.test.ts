@@ -92,7 +92,11 @@ const CHECKS: Record<string, Check> = {
   'AWS::Events::Rule.Name': (v, c) => {
     const rules = c.naming.notificationRuleNames();
     return (
-      v === rules.breaker || v === rules.drift || v === rules.rearm || v === rules.sensitiveTool
+      v === rules.breaker ||
+      v === rules.drift ||
+      v === rules.driftState ||
+      v === rules.rearm ||
+      v === rules.sensitiveTool
     );
   },
   'AWS::SQS::Queue.QueueName': (v, c) =>
@@ -111,6 +115,9 @@ const CHECKS: Record<string, Check> = {
   'AWS::ApiGateway::UsagePlan.UsagePlanName': (v, c) => v === `${c.naming.apiGatewayName()}-plan`,
   'AWS::AppConfig::Application.Name': (v, c) => v === c.naming.appConfigApplicationName(),
   'AWS::CloudWatch::Dashboard.DashboardName': (v, c) => v === c.naming.fleetDashboardName(),
+  'AWS::Config::ConfigRule.ConfigRuleName': (v, c) => v === c.naming.roleDriftRuleName(),
+  'AWS::Config::ConfigurationRecorder.Name': (v, c) => v === c.naming.configRecorderName(),
+  'AWS::Config::DeliveryChannel.Name': (v, c) => v === c.naming.configDeliveryChannelName(),
   'AWS::Logs::SubscriptionFilter.FilterName': (v, c) =>
     v === c.naming.enrichmentSubscriptionFilterName(),
   'AWS::Logs::LogGroup.LogGroupName': (v, c) => v === c.naming.bedrockLogGroupName(),
@@ -222,5 +229,33 @@ describe.each(scenarios)('resource names (%s scenario)', (scenario) => {
       toolAlarms += 1;
     }
     expect(toolAlarms).toBeGreaterThan(0);
+  });
+});
+
+describe.each(scenarios)('Config drift resources (%s scenario)', (scenario) => {
+  it('creates the rule always and the recorder and delivery channel only when managed', async () => {
+    const { stage } = SYNTH_SCENARIOS[scenario];
+    const assembly = await loadAssembly(stage, inject('synthOutdirs')[scenario]);
+    const naming = new NamingGenerator(stage);
+    const resources = assembly.templates[naming.stackName('SharedInfra')]?.Resources ?? {};
+    const named = (type: string): unknown[] =>
+      Object.values(resources)
+        .filter((r) => r.Type === type)
+        .map((r) => r.Properties?.[type === 'AWS::Config::ConfigRule' ? 'ConfigRuleName' : 'Name']);
+    const managed = scenario === 'recorder';
+
+    expect(named('AWS::Config::ConfigRule')).toEqual([naming.roleDriftRuleName()]);
+    expect(named('AWS::Config::ConfigurationRecorder')).toEqual(
+      managed ? [naming.configRecorderName()] : [],
+    );
+    expect(named('AWS::Config::DeliveryChannel')).toEqual(
+      managed ? [naming.configDeliveryChannelName()] : [],
+    );
+    const lambdas = Object.values(resources).filter(
+      (r) =>
+        r.Type === 'AWS::Lambda::Function' &&
+        r.Properties?.FunctionName === naming.roleDriftLambdaName(),
+    );
+    expect(lambdas).toHaveLength(1);
   });
 });

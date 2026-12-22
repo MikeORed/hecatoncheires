@@ -183,4 +183,42 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])('tags (%s scenari
       expect(tags[STAGE_TAG], resource?.Type).toBe(stage);
     }
   });
+
+  it('tags the role-drift Lambda and role, and the recorder bucket when managed', () => {
+    const naming = new NamingGenerator(stage);
+    const resources = assembly.templates[naming.stackName('SharedInfra')]?.Resources ?? {};
+    const fn = Object.values(resources).find(
+      (r) =>
+        r.Type === 'AWS::Lambda::Function' &&
+        r.Properties?.FunctionName === naming.roleDriftLambdaName(),
+    );
+    const roleId = (fn?.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+      'Fn::GetAtt'
+    ]?.[0];
+    const rules = Object.values(resources).filter(
+      (r) =>
+        r.Type === 'AWS::Config::ConfigRule' &&
+        r.Properties?.ConfigRuleName === naming.roleDriftRuleName(),
+    );
+    expect(rules).toHaveLength(1);
+    // AWS::Config::ConfigRule, the recorder and the delivery channel have no Tags property.
+    const targets = [fn, resources[roleId as string]];
+    const buckets = Object.values(resources).filter(
+      (r) =>
+        r.Type === 'AWS::S3::Bucket' &&
+        JSON.stringify(r.Properties?.LifecycleConfiguration).includes(
+          'ExpireConfigDeliveryObjects',
+        ),
+    );
+    const recorded = Object.values(resources).some(
+      (r) => r.Type === 'AWS::Config::ConfigurationRecorder',
+    );
+    expect(buckets).toHaveLength(recorded ? 1 : 0);
+    targets.push(...buckets);
+    for (const resource of targets) {
+      const tags = tagMap(resource?.Properties?.Tags);
+      expect(tags[MANAGED_TAG], resource?.Type).toBe('true');
+      expect(tags[STAGE_TAG], resource?.Type).toBe(stage);
+    }
+  });
 });

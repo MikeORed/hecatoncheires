@@ -113,6 +113,30 @@ export const DriftDetectedDetailSchema = z
   .strict();
 
 /**
+ * `drift.state-detected`: the AWS Config rule found an agent role out of compliance (missing or
+ * wrong tag, or missing permission boundary).
+ *
+ * - `summary` holds finding codes and tag keys, never tag values.
+ * - `timestamp` is the ISO datetime of the evaluation.
+ */
+export const DriftStateDetectedDetailSchema = z
+  .object({
+    ...EnvelopeFields,
+    roleName: z.string(),
+    configName: z.string(),
+    findings: z.array(
+      z
+        .object({
+          code: z.enum(['missing-tag', 'wrong-tag-value', 'missing-boundary']),
+          tagKey: z.string().optional(),
+        })
+        .strict(),
+    ),
+    summary: z.string(),
+    timestamp: z.string().datetime(),
+  })
+  .strict();
+/**
  * `InvocationEnriched` (Enriched_Event): one whole Enriched_Invocation, so the Ops_Bus archive
  * holds every canonical record (Requirement 31.1).
  *
@@ -179,6 +203,13 @@ export const OpsEventSchema = z.discriminatedUnion('detailType', [
       source: z.literal(EVENT_SOURCE.DRIFT),
       detailType: z.literal(EVENT_DETAIL_TYPE.DRIFT_DETECTED),
       detail: DriftDetectedDetailSchema,
+    })
+    .strict(),
+  z
+    .object({
+      source: z.literal(EVENT_SOURCE.DRIFT),
+      detailType: z.literal(EVENT_DETAIL_TYPE.DRIFT_STATE_DETECTED),
+      detail: DriftStateDetectedDetailSchema,
     })
     .strict(),
   z

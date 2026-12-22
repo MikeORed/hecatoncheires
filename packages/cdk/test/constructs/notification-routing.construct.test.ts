@@ -8,6 +8,7 @@ import {
   BreakerRearmedDetailSchema,
   BreakerTrippedDetailSchema,
   DriftDetectedDetailSchema,
+  DriftStateDetectedDetailSchema,
   EnrichedInvocationSchemaV1,
   NamingGenerator,
 } from '@hecaton/core';
@@ -81,6 +82,12 @@ const RULES = [
     detailFields: Object.keys(DriftDetectedDetailSchema.shape),
   },
   {
+    label: 'notify-drift-state',
+    name: ruleNames.driftState,
+    pattern: BUS_RULE_CONTRACT.driftStateDetected,
+    detailFields: Object.keys(DriftStateDetectedDetailSchema.shape),
+  },
+  {
     label: 'notify-rearm',
     name: ruleNames.rearm,
     pattern: BUS_RULE_CONTRACT.breakerRearmed,
@@ -100,8 +107,8 @@ const ALL_RULES = [
 
 describe('NotificationRouting construct', () => {
   describe('Ops_Bus rules', () => {
-    it('creates exactly four rules, all on the Ops_Bus', () => {
-      template.resourceCountIs('AWS::Events::Rule', 4);
+    it('creates exactly five rules, all on the Ops_Bus', () => {
+      template.resourceCountIs('AWS::Events::Rule', 5);
       const rules = Object.values(template.findResources('AWS::Events::Rule'));
       for (const rule of rules) {
         expect(rule.Properties.EventBusName).toEqual({ Ref: busId });
@@ -113,11 +120,18 @@ describe('NotificationRouting construct', () => {
         .map((rule) => rule.Properties.Name as string)
         .sort();
       expect(names).toEqual(
-        [ruleNames.breaker, ruleNames.drift, ruleNames.rearm, ruleNames.sensitiveTool].sort(),
+        [
+          ruleNames.breaker,
+          ruleNames.drift,
+          ruleNames.driftState,
+          ruleNames.rearm,
+          ruleNames.sensitiveTool,
+        ].sort(),
       );
       expect(names).toEqual([
         'hecaton-test-notify-breaker',
         'hecaton-test-notify-drift',
+        'hecaton-test-notify-drift-state',
         'hecaton-test-notify-rearm',
         'hecaton-test-notify-sensitive-tool',
       ]);
@@ -171,6 +185,18 @@ describe('NotificationRouting construct', () => {
       });
     });
 
+    it('formats the drift state notification from roleName, summary, and timestamp', () => {
+      expect(transformerOf(ruleNames.driftState)).toEqual({
+        InputPathsMap: {
+          'detail-roleName': '$.detail.roleName',
+          'detail-summary': '$.detail.summary',
+          'detail-timestamp': '$.detail.timestamp',
+        },
+        InputTemplate:
+          '"Agent role drift detected. Role: <detail-roleName>.' +
+          ' Findings: <detail-summary>. Time: <detail-timestamp>"',
+      });
+    });
     it('formats the re-arm notification from configName, requestedBy, reason, and timestamp', () => {
       expect(transformerOf(ruleNames.rearm)).toEqual({
         InputPathsMap: {
@@ -242,7 +268,7 @@ describe('NotificationRouting construct', () => {
       expect(dlq.UpdateReplacePolicy).toBe('Delete');
     });
 
-    it('lets EventBridge send messages only from the four notification rules', () => {
+    it('lets EventBridge send messages only from the five notification rules', () => {
       const policies = Object.values(template.findResources('AWS::SQS::QueuePolicy'));
       expect(policies).toHaveLength(1);
       expect(policies[0].Properties.Queues).toEqual([{ Ref: dlqId }]);
@@ -251,7 +277,7 @@ describe('NotificationRouting construct', () => {
         Effect: string;
       }[];
       const allows = statements.filter((s) => s.Effect === 'Allow');
-      expect(allows).toHaveLength(4);
+      expect(allows).toHaveLength(5);
       for (const { name } of ALL_RULES) {
         expect(allows).toContainEqual(
           expect.objectContaining({

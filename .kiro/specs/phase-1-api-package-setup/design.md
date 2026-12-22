@@ -1,5 +1,8 @@
 # Design Document: Phase 1 API Package Setup
 
+> [!warning] Superseded on 2026-12-21, mapper items on 2026-12-22
+> The code this design describes exists in `packages/api`. The event mapper (`adapters/eventbridge/dto/event.mapper.ts`) and Property 5 (event mapper output consistency) are dropped by [D44](../../../.initial-planning/decisions.md#d44-the-gap-p3-02-event-mapper-is-dropped): the core factories build the events and the adapter only sends them.
+
 ## Overview
 
 This design specifies the runtime layer (`packages/api`) for Hecatoncheires Phase 1. The API package implements the clean-architecture Layer 3: handlers, use-cases, and adapters that orchestrate pure domain logic from `@hecaton/core` into AWS-backed workflows.

@@ -31,6 +31,7 @@ import {
 } from '@hecaton/core';
 import type { EnrichedInvocation } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
+import { cfnOutputKey } from '../support/output-key.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
 interface Seed {
@@ -205,8 +206,7 @@ describe('invocation store (live)', () => {
     if (agent === undefined) throw new Error(`Agent ${configName} not found in fleet state.`);
     const profileEntityId = output(
       agentStackPurpose,
-      // `cdk deploy --outputs-file` keys use the logical ID, which CDK strips to alphanumerics.
-      `ProfileEntityId${binding.label.replace(/[^A-Za-z0-9]/g, '')}`,
+      cfnOutputKey(`ProfileEntityId-${binding.label}`),
     );
 
     // Step 1. A raw record inside the Hot_Window, unique to this run, at second precision.

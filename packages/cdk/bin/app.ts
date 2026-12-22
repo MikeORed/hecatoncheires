@@ -61,6 +61,13 @@ const manageBedrockLoggingContext: unknown = app.node.tryGetContext('manageBedro
 const manageBedrockLogging =
   manageBedrockLoggingContext !== false && manageBedrockLoggingContext !== 'false';
 
+// --- Config recorder management switch (defaults to not managed) ---
+// A Config recorder is one per account and Region. Dev owns it once with
+// `-c manageConfigRecorder=true`, which arrives as the string 'true'.
+const manageConfigRecorderContext: unknown = app.node.tryGetContext('manageConfigRecorder');
+const manageConfigRecorder =
+  manageConfigRecorderContext === true || manageConfigRecorderContext === 'true';
+
 // --- Subscriber_Config: Notification_Topic subscriptions (defaults to none) ---
 // A JSON array of { protocol, endpoint } entries, protocol `email` or `https`. CLI
 // `-c notificationSubscribers='[{"protocol":"email","endpoint":"ops@example.com"}]'` arrives as a
@@ -133,6 +140,7 @@ assertDetectionConfig(
 const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
   stage,
   manageBedrockLogging,
+  manageConfigRecorder,
   notificationSubscribers,
   telemetryConfig,
   env,

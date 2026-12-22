@@ -12,6 +12,7 @@ import {
   type BreakerTrippedDetail,
   type BusRulePattern,
   type DriftDetectedDetail,
+  type DriftStateDetectedDetail,
   type EnrichedInvocation,
 } from '@hecaton/core';
 import {
@@ -45,6 +46,8 @@ export interface NotificationRoutingOutputs {
   breakerRule: events.IRule;
   /** Rule `hecaton-{stage}-notify-drift`, which routes `drift.detected` events. */
   driftRule: events.IRule;
+  /** Rule `hecaton-{stage}-notify-drift-state`, which routes `drift.state-detected` events. */
+  driftStateRule: events.IRule;
   /** Rule `hecaton-{stage}-notify-rearm`, which routes `BreakerRearmed` events. */
   rearmRule: events.IRule;
   /** Rule `hecaton-{stage}-notify-sensitive-tool`, which routes notify-action tool matches. */
@@ -70,8 +73,8 @@ const SNS_PROTOCOL: Record<SubscriberProtocol, sns.SubscriptionProtocol> = {
  * Creates:
  * 1. The Routing_DLQ, an SQS queue with SQS-managed encryption, TLS-only access, and 14-day
  *    retention. Its queue policy lets EventBridge send messages only from these rules.
- * 2. One Ops_Bus rule per routed detail type, `notify-breaker`, `notify-drift` and
- *    `notify-rearm`, because each rule target carries one input transformer and the message
+ * 2. One Ops_Bus rule per routed detail type, `notify-breaker`, `notify-drift`,
+ *    `notify-drift-state`, `notify-rearm` and `notify-sensitive-tool`, because each rule target carries one input transformer and the message
  *    templates differ. The event
  *    patterns are the `BUS_RULE_CONTRACT` entries from `@hecaton/core`.
  * 3. One SNS target per rule, with an input transformer that reads only fields of the
@@ -143,6 +146,27 @@ export class NotificationRouting extends Construct {
       }),
     );
 
+    // notify-drift-state: drift.state-detected events (Config Rule findings) to the topic. The
+    // message reads roleName and summary only, never tag values.
+    const driftStateRule = new events.Rule(this, 'NotifyDriftStateRule', {
+      ruleName: ruleNames.driftState,
+      eventBus: props.opsBus,
+      eventPattern: toEventPattern(BUS_RULE_CONTRACT.driftStateDetected),
+    });
+    driftStateRule.addTarget(
+      new targets.SnsTopic(props.notificationTopic, {
+        message: events.RuleTargetInput.fromText(
+          'Agent role drift detected.' +
+            ` Role: ${detailField<DriftStateDetectedDetail>('roleName')}.` +
+            ` Findings: ${detailField<DriftStateDetectedDetail>('summary')}.` +
+            ` Time: ${detailField<DriftStateDetectedDetail>('timestamp')}`,
+        ),
+        deadLetterQueue: routingDlq,
+        retryAttempts: TARGET_RETRY_ATTEMPTS,
+        maxEventAge: TARGET_MAX_EVENT_AGE,
+      }),
+    );
+
     // notify-rearm: BreakerRearmed events to the Notification_Topic. The message carries the
     // operator text (requestedBy, reason) and nothing else from the request.
     const rearmRule = new events.Rule(this, 'NotifyRearmRule', {
@@ -196,7 +220,14 @@ export class NotificationRouting extends Construct {
       });
     }
 
-    this.outputs = { routingDlq, breakerRule, driftRule, rearmRule, sensitiveToolRule };
+    this.outputs = {
+      routingDlq,
+      breakerRule,
+      driftRule,
+      driftStateRule,
+      rearmRule,
+      sensitiveToolRule,
+    };
   }
 }
 

@@ -1,5 +1,7 @@
 > [!warning] Superseded on 2026-12-21
 > The work this plan describes exists in `packages/api`. The task boxes below were never ticked, so they do not show progress. Evidence per task group: `.kiro/specs/phase-3-foundations/notes.md`. Decisions: `.initial-planning/decisions.md`. Gap found by the audit: group 2 (DTOs and mappers), where `src/adapters/eventbridge/dto/event.mapper.ts` is not tracked. Do not run these tasks.
+>
+> **Mapper items superseded on 2026-12-22 (D44).** The event mapper is dropped: events are built by the core factories in `packages/core/src/entity/ops-event.factory.ts`, and the EventBridge adapter only sends them. Tasks 2.6 (`event.mapper.ts`) and 2.7 (Property 5, event mapper output consistency) are superseded by the core factory tests. See [D44](../../../.initial-planning/decisions.md#d44-the-gap-p3-02-event-mapper-is-dropped). The unchecked tasks are left unchanged.
 
 # Implementation Plan: Phase 1 API Package Setup
 

@@ -329,6 +329,11 @@ export const BUS_RULE_CONTRACT = {
     source: [EVENT_SOURCE.DRIFT],
     'detail-type': [EVENT_DETAIL_TYPE.DRIFT_DETECTED],
   },
+  /** Role compliance drift found by the AWS Config rule (drift.state-detected). */
+  driftStateDetected: {
+    source: [EVENT_SOURCE.DRIFT],
+    'detail-type': [EVENT_DETAIL_TYPE.DRIFT_STATE_DETECTED],
+  },
   /** `InvocationEnriched` events of a record with at least one notify-action tool match. */
   notifySensitiveTool: {
     source: [EVENT_SOURCE.ENRICHMENT],

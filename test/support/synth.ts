@@ -126,7 +126,7 @@ export async function synthesize(options: SynthOptions): Promise<SynthAssembly> 
 }
 
 /** Scenario names provided by the global setup. */
-export type SynthScenario = 'default' | 'nologging';
+export type SynthScenario = 'default' | 'nologging' | 'recorder';
 
 export const SYNTH_SCENARIOS: Record<
   SynthScenario,
@@ -134,4 +134,6 @@ export const SYNTH_SCENARIOS: Record<
 > = {
   default: { stage: 'synth', context: {} },
   nologging: { stage: 'synthnl', context: { manageBedrockLogging: false } },
+  /** The stage owns the Config recorder (manageConfigRecorder=true). */
+  recorder: { stage: 'synthrec', context: { manageConfigRecorder: 'true' } },
 };

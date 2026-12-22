@@ -7,6 +7,7 @@ import {
   createBreakerTrippedEvent,
   createCapabilityChangedEvent,
   createDriftDetectedEvent,
+  createDriftStateDetectedEvent,
   createGrantChangedEvent,
   createInvocationEnrichedEvent,
 } from '../entity/ops-event.factory.js';
@@ -66,6 +67,13 @@ const FACTORY_EVENTS: Readonly<Record<BusRuleName, OpsEvent>> = {
     modifyingPrincipalArn: 'arn:aws:iam::111111111111:user/intruder',
     apiAction: 'PutRolePolicy',
     timestamp: '2024-03-15T10:30:00Z',
+  }),
+  driftStateDetected: createDriftStateDetectedEvent({
+    roleName: 'hecaton-dev-test-managed-agent-role',
+    configName: 'test-managed',
+    findings: [{ code: 'missing-tag', tagKey: 'hecatoncheires:managed' }],
+    summary: 'missing-tag:hecatoncheires:managed',
+    timestamp: TIMESTAMP,
   }),
 };
 
@@ -188,7 +196,7 @@ function objectShape(schema: z.ZodTypeAny): z.ZodRawShape | undefined {
 }
 
 describe('BUS_RULE_CONTRACT', () => {
-  it('pins the seven patterns', () => {
+  it('pins the eight patterns', () => {
     expect(BUS_RULE_CONTRACT).toStrictEqual({
       invocationEnriched: {
         source: ['hecatoncheires.enrichment'],
@@ -199,6 +207,10 @@ describe('BUS_RULE_CONTRACT', () => {
       capabilityChanged: { source: ['hecatoncheires.api'], 'detail-type': ['CapabilityChanged'] },
       grantChanged: { source: ['hecatoncheires.api'], 'detail-type': ['GrantChanged'] },
       driftDetected: { source: ['hecatoncheires.drift'], 'detail-type': ['drift.detected'] },
+      driftStateDetected: {
+        source: ['hecatoncheires.drift'],
+        'detail-type': ['drift.state-detected'],
+      },
       notifySensitiveTool: {
         source: ['hecatoncheires.enrichment'],
         'detail-type': ['InvocationEnriched'],

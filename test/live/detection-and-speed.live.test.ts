@@ -2,9 +2,10 @@
  * Live scenario: the speed breaker and the sensitive-tool breaker on the isolated `itest` stage.
  *
  * Opt-in only (`HECATON_LIVE=1 pnpm test:live`). The guard in global-setup runs before any AWS
- * call, so without the switch this file never reaches a test body. There is no model call: the
- * deployed Enrichment_Lambda is invoked directly with synthetic log records, so the only spend is
- * Lambda, CloudWatch and DynamoDB use at test volume.
+ * call, so without the switch this file never reaches a test body. The deployed
+ * Enrichment_Lambda is invoked directly with synthetic log records (no model call), plus one real
+ * harness invocation at the end, so the spend is Lambda, CloudWatch and DynamoDB use at test
+ * volume and one tiny model call.
  *
  * Every assertion runs inside the single test body. Global teardown starts only after all test
  * files finish, so nothing asserted here can be skipped by the teardown (Requirement 14.10).
@@ -12,6 +13,9 @@
  * The test never uses `SetAlarmState`: the alarms move on their own from the metrics the pipeline
  * publishes. It asserts nothing about a burst shorter than the Detection_Floor (Requirement 14.11).
  * The time from send to deny and the lag are printed and never asserted.
+ *
+ * One real harness invocation at the end (1 of MAX_HARNESS_INVOCATIONS) reads the real
+ * LogDeliveryLagMs datum. It is the only model spend of this file.
  *
  * Budget (./budget.ts): records are counted when sent (25 + 1 + 1 = 27 of MAX_SYNTHETIC_RECORDS).
  * Waits for an alarm to change state are counted when they start (enter ALARM, leave ALARM, enter
@@ -27,6 +31,7 @@ import {
   DescribeAlarmsCommand,
   GetMetricStatisticsCommand,
 } from '@aws-sdk/client-cloudwatch';
+import { BedrockAgentCoreClient, InvokeHarnessCommand } from '@aws-sdk/client-bedrock-agentcore';
 import { GetRolePolicyCommand, IAMClient } from '@aws-sdk/client-iam';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { encodeSubscriptionPayload } from '@hecaton/api';
@@ -39,7 +44,12 @@ import {
 } from '@hecaton/core';
 import type { EnrichedInvocation } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
-import { MAX_ALARM_WAITS, MAX_SYNTHETIC_RECORDS } from './budget.js';
+import {
+  MAX_ALARM_WAITS,
+  MAX_HARNESS_INVOCATIONS,
+  MAX_OUTPUT_TOKENS_PER_INVOCATION,
+  MAX_SYNTHETIC_RECORDS,
+} from './budget.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
 interface PolicyStatement {
@@ -288,7 +298,12 @@ async function readCompositeState(): Promise<string | undefined> {
   return response.CompositeAlarms?.[0]?.StateValue;
 }
 
-async function readLagDatumCount(sinceMs: number): Promise<number> {
+interface LagReading {
+  count: number;
+  maxMs: number;
+}
+
+async function readLagDatum(sinceMs: number): Promise<LagReading> {
   const response = await cloudwatch.send(
     new GetMetricStatisticsCommand({
       Namespace: METRIC_NAMESPACE,
@@ -301,14 +316,55 @@ async function readLagDatumCount(sinceMs: number): Promise<number> {
     }),
   );
   const points = response.Datapoints ?? [];
-  const lagMs = Math.max(0, ...points.map((p) => p.Maximum ?? 0));
-  if (points.length > 0) console.log(`[live] LogDeliveryLagMs maximum: ${String(lagMs)} ms`);
-  return points.length;
+  return { count: points.length, maxMs: Math.max(0, ...points.map((p) => p.Maximum ?? 0)) };
 }
 
 /** Counters against budget.ts. */
 let syntheticRecords = 0;
 let alarmWaits = 0;
+let harnessInvocations = 0;
+
+/**
+ * One governed harness invoke on the default model, counted against MAX_HARNESS_INVOCATIONS.
+ * The agent must hold a grant. Returns when the response stream has ended.
+ */
+async function invokeHarnessOnce(): Promise<void> {
+  harnessInvocations += 1;
+  expect(harnessInvocations).toBeLessThanOrEqual(MAX_HARNESS_INVOCATIONS);
+  const harnessArn = output(agentStackPurpose, 'HarnessArn');
+  const client = new BedrockAgentCoreClient({ region });
+  const response = await pollUntil(
+    'the harness to accept the role',
+    async () => {
+      try {
+        return await client.send(
+          new InvokeHarnessCommand({
+            harnessArn,
+            runtimeSessionId: `hecaton-live-${randomUUID()}`,
+            messages: [
+              { role: 'user', content: [{ text: 'Reply with exactly one word: ready.' }] },
+            ],
+            maxIterations: 1,
+            maxTokens: MAX_OUTPUT_TOKENS_PER_INVOCATION,
+          }),
+        );
+      } catch (err) {
+        // IAM changes can take a few seconds to propagate.
+        if (err instanceof Error && /AccessDenied/i.test(`${err.name} ${err.message}`)) {
+          return undefined;
+        }
+        throw err;
+      }
+    },
+    (value) => value !== undefined,
+    POLICY_TIMEOUT_MS,
+  );
+  let events = 0;
+  for await (const _event of response?.stream ?? []) {
+    events += 1;
+  }
+  expect(events).toBeGreaterThan(0);
+}
 function countAlarmWait(): void {
   alarmWaits += 1;
   expect(alarmWaits).toBeLessThanOrEqual(MAX_ALARM_WAITS);
@@ -454,7 +510,10 @@ describe('detection and speed (live)', () => {
       const agentId = agent.agentId;
       try {
         // Start from the resting state: armed, then one grant so a deny is observable.
-        if (agent.breakerState === 'tripped') await rearm(agentId);
+        if (agent.breakerState === 'tripped') {
+          // An earlier live file must leave the breaker armed. Fail here with the cause if not.
+          expect((await rearm(agentId)).status).toBe(200);
+        }
         await revokeAll(await fetchAgent());
         await callOk('POST', 'grants', {
           agentId,
@@ -493,14 +552,18 @@ describe('detection and speed (live)', () => {
         );
         await sendAndWaitForDeny(burst, 'speed burst');
         expect(await readCompositeState()).toBe('ALARM');
-        const lagDatumCount = await pollUntil(
+        const burstLag = await pollUntil(
           'a LogDeliveryLagMs datum',
-          () => readLagDatumCount(burstStartMs),
-          (count) => count > 0,
+          () => readLagDatum(burstStartMs),
+          (reading) => reading.count > 0,
           LAG_TIMEOUT_MS,
           15_000,
         );
-        expect(lagDatumCount).toBeGreaterThan(0);
+        expect(burstLag.count).toBeGreaterThan(0);
+        console.log(
+          `[live] synthetic burst: LogDeliveryLagMs maximum ${String(burstLag.maxMs)} ms ` +
+            '(synthetic records, not the real delivery lag)',
+        );
 
         // Step 3. The alarm clears without SetAlarmState, then the re-arm restores the policy.
         await waitClearAndRearm(agentId, 'the speed burst');
@@ -527,6 +590,23 @@ describe('detection and speed (live)', () => {
         await sleep(toolPeriodSeconds * 1_000 + TOOL_PERIOD_MARGIN_MS);
         expect(await readCompositeState()).not.toBe('ALARM');
         expect(allowsInvoke(await readOperatingPolicy())).toBe(true);
+
+        // Step 6. One real harness invocation. Its log record reaches the pipeline through the
+        // CloudWatch subscription, so the LogDeliveryLagMs datum is the real delivery lag.
+        const invokeStartedAtMs = Date.now();
+        await invokeHarnessOnce();
+        const realLag = await pollUntil(
+          'the LogDeliveryLagMs datum of the real invocation',
+          () => readLagDatum(invokeStartedAtMs),
+          (reading) => reading.count > 0,
+          LAG_TIMEOUT_MS,
+          15_000,
+        );
+        expect(realLag.count).toBeGreaterThan(0);
+        console.log(
+          `[live] real invocation: LogDeliveryLagMs maximum ${String(realLag.maxMs)} ms, ` +
+            `${String(Date.now() - invokeStartedAtMs)} ms from invoke to datum (not asserted)`,
+        );
       } finally {
         // Best effort: leave the agent without grants. Global teardown destroys the stage.
         try {
@@ -538,7 +618,8 @@ describe('detection and speed (live)', () => {
         }
         console.log(
           `[live] budget: ${String(syntheticRecords)}/${String(MAX_SYNTHETIC_RECORDS)} records, ` +
-            `${String(alarmWaits)}/${String(MAX_ALARM_WAITS)} alarm waits`,
+            `${String(alarmWaits)}/${String(MAX_ALARM_WAITS)} alarm waits, ` +
+            `${String(harnessInvocations)}/${String(MAX_HARNESS_INVOCATIONS)} harness invocations`,
         );
       }
     },

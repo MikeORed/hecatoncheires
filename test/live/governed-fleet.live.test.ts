@@ -17,7 +17,7 @@ import { CloudWatchClient, SetAlarmStateCommand } from '@aws-sdk/client-cloudwat
 import { GetRolePolicyCommand, IAMClient } from '@aws-sdk/client-iam';
 import { AppConfigRuntimeTunablesAdapter, CloudWatchMetricEmitterAdapter } from '@hecaton/api';
 import { METRIC_NAMESPACE, NamingGenerator } from '@hecaton/core';
-import { beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { MAX_HARNESS_INVOCATIONS, MAX_OUTPUT_TOKENS_PER_INVOCATION } from './budget.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
@@ -31,7 +31,7 @@ interface FleetAgent {
   agentId: string;
   configName: string;
   breakerState: string;
-  grants: { shapeName: string }[];
+  grants: { grantId: string; shapeName: string }[];
 }
 
 interface Seed {
@@ -179,6 +179,36 @@ async function fetchAgent(): Promise<FleetAgent> {
   return agent;
 }
 
+/** Returns the agent to armed with no grants. Moves the alarms to OK first so re-arm is not refused. */
+async function resetAgent(): Promise<void> {
+  const compositeAlarmName = naming.compositeAlarmName(configName);
+  const childAlarmName = naming.perProfileAlarmNames(configName, 'default').token;
+  for (const AlarmName of [childAlarmName, compositeAlarmName]) {
+    await cloudwatch.send(
+      new SetAlarmStateCommand({
+        AlarmName,
+        StateValue: 'OK',
+        StateReason: 'Live test reset. No tokens were spent.',
+      }),
+    );
+  }
+  const agent = await fetchAgent();
+  if (agent.breakerState === 'tripped') {
+    await api('POST', 'breakers/rearm', {
+      agentId: agent.agentId,
+      requestedBy: 'live-test',
+      reason: 'Live governed-fleet test reset.',
+    });
+  }
+  for (const grant of (await fetchAgent()).grants) {
+    await fetch(`${apiBaseUrl}grants`, {
+      method: 'DELETE',
+      headers: { 'x-api-key': apiKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ agentId: agent.agentId, grantId: grant.grantId }),
+    });
+  }
+}
+
 describe('governed fleet (live)', () => {
   let agentId = '';
 
@@ -189,10 +219,18 @@ describe('governed fleet (live)', () => {
     expect(MAX_HARNESS_INVOCATIONS).toBeGreaterThanOrEqual(1);
   });
 
+  afterAll(async () => {
+    // The trip test leaves the agent tripped. Return it to the resting state for later live files.
+    if (apiKey === '') return;
+    await resetAgent();
+  });
+
   it('denies everything at rest', async () => {
+    // No Sid is asserted: the deploy-time policy carries Sid DenyByDefault, but every writer (onboard,
+    // trip, re-arm, revoke) replaces the whole document with Sid-less statements, so it is not an
+    // invariant once any earlier live file has touched the agent.
     const statements = await readOperatingPolicy();
     expect(isDenyAll(statements)).toBe(true);
-    expect(statements.some((s) => s.Sid === 'DenyByDefault')).toBe(true);
     expect(allowsInvoke(statements)).toBe(false);
   });
 

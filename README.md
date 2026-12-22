@@ -12,19 +12,19 @@ Autonomous agents act faster than a human can review them, so they need a govern
 
 Statuses come from the milestone table in [Hecatoncheires.md](./.initial-planning/Hecatoncheires.md).
 
-| Workstream                      | Scope                                                        | Status         |
-| ------------------------------- | ------------------------------------------------------------ | -------------- |
-| Phase 1                         | Identity, IAM boundaries, alarm breakers, capability control | 🟡 In progress |
-| Phase 2                         | Telemetry pipeline, ops bus, fleet dashboard                 | 🟡 In progress |
-| Phase 3                         | Advanced control, hardening (core)                           | 🟡 In progress |
-| Phase 3.1                       | Per-config dashboards, operator web UI, Runtime keystone     | ⏸️ Not started |
-| Phase 4                         | Fleet onboarding, self-service provisioning                  | ⏸️ Not started |
-| Event augmentation: plugin      | OpenClaw channel plugin (written, not merged upstream)       | 🟡 In progress |
-| Event augmentation: signals bus | Shared signals bus and per-agent queues                      | ⏸️ Not started |
+| Workstream                      | Scope                                                        | Status                          |
+| ------------------------------- | ------------------------------------------------------------ | ------------------------------- |
+| Phase 1                         | Identity, IAM boundaries, alarm breakers, capability control | 🟢 Delivered                    |
+| Phase 2                         | Telemetry pipeline, ops bus, fleet dashboard                 | 🟡 Delivered, keystone deferred |
+| Phase 3                         | Advanced control, hardening (core)                           | 🟡 Core delivered               |
+| Phase 3.1                       | Per-config dashboards, operator web UI, Runtime keystone     | ⏸️ Not started                  |
+| Phase 4                         | Fleet onboarding, self-service provisioning                  | ⏸️ Not started                  |
+| Event augmentation: plugin      | OpenClaw channel plugin (written, not merged upstream)       | 🟡 In progress                  |
+| Event augmentation: signals bus | Shared signals bus and per-agent queues                      | ⏸️ Not started                  |
 
-Single-account deployment for now. Multi-account is a documented future path. Phases 1 and 2 are delivered and verified on a dev stage, with two items open. Phase 1 still lacks the drift tag check, which moved to Phase 3 (P3-8). Phase 2 still lacks its keystone, a live OpenClaw agent under governance, which is deferred with no phase assigned. SQS consumer queues and Athena-ready log partitioning are deferred.
+Single-account deployment for now. Multi-account is a documented future path. Phase 1 is delivered and verified on a dev stage. Its drift tag check moved to Phase 3 (P3-8) and is delivered. Phase 2 is delivered and verified on a dev stage except its keystone, a live OpenClaw agent under governance, which is still deferred with no phase assigned. SQS consumer queues and Athena-ready log partitioning are deferred.
 
-Phase 3 has started. Breaker re-arm and time-boxed grant expiry are delivered and live-verified on the itest stage (4 scenarios passed, the per-profile scenario skipped). Grant expiry uses a scheduled sweep over an `expiry-index`, which replaces the DynamoDB TTL. The telemetry store (P3-7) is also delivered and live-verified on itest: enriched records are written to a DynamoDB table and read back by config and time window or by request ID through `GET /invocations`. Sensitive-tool detection and the pipeline-speed breaker (Spec E, P3-4 and P3-5) are delivered and live-verified on itest: a tool catalog in the Telemetry_Config and a Speed_Alarm both feed the circuit breaker. Both are detective, with a detection floor of about 110 s, so a short burst can finish before a trip. The limits are listed in [Detection limitations](./.initial-planning/architecture.md#detection-limitations). The rest of the core is a Config Rule drift supplement (P3-8, Spec F). Per-config dashboards, the operator web UI, the AgentCore Runtime keystone, and the hardening documents are Phase 3.1, which lands before Phase 4.
+Phase 3 core is delivered and live-verified. All nine exit criteria are met, including the Definition-of-done sweep of 2026-12-22 (see the exit criteria check in `.phase3-planning/phase3-plan.md`, section 2). Breaker re-arm and time-boxed grant expiry are delivered and live-verified on the itest stage (the per-profile scenario now runs with two model bindings and passed in the close-out run). Grant expiry uses a scheduled sweep over an `expiry-index`, which replaces the DynamoDB TTL. The telemetry store (P3-7) is also delivered and live-verified on itest: enriched records are written to a DynamoDB table and read back by config and time window or by request ID through `GET /invocations`. Sensitive-tool detection and the pipeline-speed breaker (Spec E, P3-4 and P3-5) are delivered and live-verified on itest: a tool catalog in the Telemetry_Config and a Speed_Alarm both feed the circuit breaker. Both are detective, with a detection floor of about 110 s, so a short burst can finish before a trip. The limits are listed in [Detection limitations](./.initial-planning/architecture.md#detection-limitations). The Config Rule drift supplement (P3-8, Spec F) is the last core item. A custom AWS Config rule checks the tags and permissions boundary of every agent role and emits a `drift.state-detected` event, alongside the CloudTrail drift path. It is live-verified on itest, with 82 s and 92 s from a tag removal to `NON_COMPLIANT` in two runs. It does not evaluate inline policies, which only the CloudTrail path sees. The close-out live run of 2026-12-22 passed 15 of 15 tests. Per-config dashboards, the operator web UI, the AgentCore Runtime keystone, and the hardening documents are Phase 3.1, which lands before Phase 4.
 
 ## What it does
 
@@ -78,11 +78,11 @@ The diagram shows the target fleet. Only AgentCore Managed is delivered. OpenCla
 
 Each harness type is the keystone of a phase: bringing it into the fleet is how that phase closes, proving governance over a fleet more heterogeneous than the phase before. See the keystone-sequencing decision in [decisions.md](./.initial-planning/decisions.md).
 
-| Harness           | Description                            | Keystone for                                     |
-| ----------------- | -------------------------------------- | ------------------------------------------------ |
-| AgentCore Managed | Config-driven, AWS-hosted agent loop   | Phase 1 (IAM governance), primary test rig       |
-| OpenClaw          | External agent assumes a governed role | Phase 2 (telemetry), deferred, no phase assigned |
-| AgentCore Runtime | Container-based custom agent code      | Phase 3.1, planned, not delivered                |
+| Harness           | Description                            | Keystone for                                          |
+| ----------------- | -------------------------------------- | ----------------------------------------------------- |
+| AgentCore Managed | Config-driven, AWS-hosted agent loop   | Phase 1 (IAM governance), delivered, primary test rig |
+| OpenClaw          | External agent assumes a governed role | Phase 2 (telemetry), deferred, no phase assigned      |
+| AgentCore Runtime | Container-based custom agent code      | Phase 3.1, planned, not delivered                     |
 
 ## Governance layering
 
@@ -163,6 +163,7 @@ pnpm --filter @hecaton/cdk deploy --all
 
 Prerequisites:
 
+- The account has an AWS Config recorder in the target Region. The drift scenario (`role-drift.live.test.ts`) needs one, because a Region has one recorder and the `itest` stage does not manage it. Deploy dev with `-c manageConfigRecorder=true` to create it. Without a recorder the drift scenario fails with a message that names the missing prerequisite.
 - The default AWS profile (or the default credential chain) resolves to the account and region you want to test in. The run prints the account ID and region at the start.
 - The account is CDK bootstrapped.
 - Account-level Bedrock invocation logging is already enabled. The live stage deploys with `manageBedrockLogging=false`, so it never calls `PutModelInvocationLoggingConfiguration` or `DeleteModelInvocationLoggingConfiguration` and cannot repoint the logging that the `dev` stage uses. If logging is off, the run aborts before deploying.
@@ -183,13 +184,15 @@ $env:HECATON_LIVE = '1'; pnpm test:live
 
 Without `HECATON_LIVE=1` the suite exits before making any AWS call.
 
+The live config sets `disableConsoleIntercept: true`, so `console.log` output from the tests reaches the terminal as it happens, including in non-TTY captures. If you would rather have vitest's own per-test output, run with `--reporter=verbose`.
+
 The stage defaults to `itest`. Set `HECATON_LIVE_STAGE` to use another name, for example `itest-a`. The name must match `^itest[a-z0-9-]{0,20}$`. Anything else, including `dev` and `prod`, is rejected before any AWS call, so the suite cannot read, write, or delete `dev` resources.
 
-The run deploys every stack for the stage, then checks in order: deny-at-rest on the agent role, a capability grant taking effect, a governed harness invoke, the breaker trip removing invocation permission, the AppConfig reader returning the deployed tunables, and the CloudWatch emitter publishing one datum. Stack outputs (including the API key) are written to a temporary directory outside the repository and are not logged.
+The run deploys every stack for the stage, then runs the scenarios in `test/live/`, among them: deny-at-rest on the agent role, a capability grant taking effect, a governed harness invoke, the breaker trip removing invocation permission, the AppConfig reader returning the deployed tunables, and the CloudWatch emitter publishing one datum. Stack outputs (including the API key) are written to a temporary directory outside the repository and are not logged.
 
 Teardown runs after success and after failure. It runs `cdk destroy --all --force` for the stage, then deletes the resources CDK retains: the `hecaton-{stage}-grant-ledger` and `hecaton-{stage}-agent-registry` DynamoDB tables, the `/aws/bedrock/invocations/{stage}` log group, and the stage's Bedrock overflow bucket (emptied first). It then removes the temporary outputs file. If teardown itself fails, check the account for leftover `itest` resources. `scripts/cleanup-retained-resources.ps1` is the manual fallback.
 
-Cost: the only model spend is the governed harness invoke. The run makes at most 2 invocations with at most 64 output tokens each (`test/live/budget.ts`). The suite is designed to stay under 3 US dollars per day of AWS spend. That figure is an upper bound on the design, not a limit anything enforces. No hard spend enforcement exists beyond the alarm-driven breaker.
+Cost: the only model spend is the governed harness invoke. Each live file makes at most 6 harness invocations with at most 64 output tokens each, plus 1 attempt through an unassigned profile (`test/live/budget.ts`). The suite is designed to stay under 3 US dollars per day of AWS spend. That figure is an upper bound on the design, not a limit anything enforces. No hard spend enforcement exists beyond the alarm-driven breaker.
 
 ## Tech stack
 

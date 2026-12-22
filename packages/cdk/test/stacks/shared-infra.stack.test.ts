@@ -173,12 +173,18 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('the only Ops_Bus rules are notify-breaker, notify-drift, notify-rearm and notify-sensitive-tool (Requirement 8.3)', () => {
+    it('the only Ops_Bus rules are notify-breaker, notify-drift, notify-drift-state, notify-rearm and notify-sensitive-tool (Requirement 8.3)', () => {
       const names = opsBusRules()
         .map((rule) => rule.Properties.Name as string)
         .sort();
       expect(names).toEqual(
-        [ruleNames.breaker, ruleNames.drift, ruleNames.rearm, ruleNames.sensitiveTool].sort(),
+        [
+          ruleNames.breaker,
+          ruleNames.drift,
+          ruleNames.driftState,
+          ruleNames.rearm,
+          ruleNames.sensitiveTool,
+        ].sort(),
       );
     });
 
@@ -189,7 +195,7 @@ describe('SharedInfraStack', () => {
         }),
       )[0];
       const rules = opsBusRules();
-      expect(rules).toHaveLength(4);
+      expect(rules).toHaveLength(5);
       for (const rule of rules) {
         expect(rule.Properties.Targets).toEqual([
           expect.objectContaining({
@@ -198,6 +204,73 @@ describe('SharedInfraStack', () => {
           }),
         ]);
       }
+    });
+  });
+
+  describe('Role drift Config rule and recorder switch', () => {
+    const withRecorder = Template.fromStack(
+      new SharedInfraStack(new App(), 'RecorderOnStack', {
+        stage: 'test',
+        manageConfigRecorder: true,
+      }),
+    );
+
+    it('creates the rule and its Lambda with the recorder switch off (default)', () => {
+      template.resourceCountIs('AWS::Config::ConfigRule', 1);
+      template.hasResourceProperties('AWS::Config::ConfigRule', {
+        ConfigRuleName: naming.roleDriftRuleName(),
+        Scope: { ComplianceResourceTypes: ['AWS::IAM::Role'] },
+      });
+      template.hasResourceProperties('AWS::Lambda::Function', {
+        FunctionName: naming.roleDriftLambdaName(),
+      });
+      template.hasResourceProperties('AWS::Lambda::Permission', {
+        Principal: 'config.amazonaws.com',
+        SourceAccount: Match.anyValue(),
+      });
+    });
+
+    it('creates no recorder, delivery channel or Config delivery bucket with the switch off', () => {
+      template.resourceCountIs('AWS::Config::ConfigurationRecorder', 0);
+      template.resourceCountIs('AWS::Config::DeliveryChannel', 0);
+      const bucketNames = Object.values(template.findResources('AWS::S3::Bucket')).map(
+        (bucket) => bucket.Properties.LifecycleConfiguration?.Rules?.[0]?.Id,
+      );
+      expect(bucketNames).not.toContain('ExpireConfigDeliveryObjects');
+    });
+
+    it('creates the recorder and delivery channel with the switch on', () => {
+      withRecorder.resourceCountIs('AWS::Config::ConfigurationRecorder', 1);
+      withRecorder.resourceCountIs('AWS::Config::DeliveryChannel', 1);
+      withRecorder.hasResourceProperties('AWS::Config::ConfigurationRecorder', {
+        Name: naming.configRecorderName(),
+        RecordingGroup: Match.objectLike({ ResourceTypes: ['AWS::IAM::Role'] }),
+      });
+      withRecorder.hasResourceProperties('AWS::Config::DeliveryChannel', {
+        Name: naming.configDeliveryChannelName(),
+      });
+    });
+
+    it('makes the rule depend on the recorder and delivery channel with the switch on', () => {
+      const rule = Object.values(withRecorder.findResources('AWS::Config::ConfigRule'))[0];
+      expect(rule.DependsOn).toEqual(
+        expect.arrayContaining([
+          ...Object.keys(withRecorder.findResources('AWS::Config::ConfigurationRecorder')),
+          ...Object.keys(withRecorder.findResources('AWS::Config::DeliveryChannel')),
+        ]),
+      );
+    });
+
+    it('keeps one rule with the switch on', () => {
+      withRecorder.resourceCountIs('AWS::Config::ConfigRule', 1);
+    });
+
+    it('role holds config:PutEvaluations and events:PutEvents, no sns:Publish and no iam action', () => {
+      const actions = allowedActionsOfFunctionRole(naming.roleDriftLambdaName());
+      expect(actions).toContain('config:PutEvaluations');
+      expect(actions).toContain('events:PutEvents');
+      expect(actions).not.toContain('sns:Publish');
+      expect(actions.filter((action) => action.startsWith('iam:'))).toEqual([]);
     });
   });
 

@@ -8,6 +8,7 @@ import {
   BreakerTrippedDetailSchema,
   CapabilityChangedDetailSchema,
   DriftDetectedDetailSchema,
+  DriftStateDetectedDetailSchema,
   GrantChangedDetailSchema,
   InvocationEnrichedDetailSchema,
   OpsEventSchema,
@@ -70,6 +71,21 @@ const DRIFT_DETECTED: OpsEvent = {
   },
 };
 
+const DRIFT_STATE_DETECTED: OpsEvent = {
+  source: 'hecatoncheires.drift',
+  detailType: 'drift.state-detected',
+  detail: {
+    envelopeVersion: 1,
+    roleName: 'hecaton-dev-test-managed-agent-role',
+    configName: 'test-managed',
+    findings: [
+      { code: 'wrong-tag-value', tagKey: 'hecatoncheires:stage' },
+      { code: 'missing-boundary' },
+    ],
+    summary: 'wrong-tag-value:hecatoncheires:stage, missing-boundary',
+    timestamp: '2026-01-20T09:00:00.000Z',
+  },
+};
 const INVOCATION_ENRICHED: OpsEvent = {
   source: 'hecatoncheires.enrichment',
   detailType: 'InvocationEnriched',
@@ -117,6 +133,7 @@ const VALID_EVENTS: readonly OpsEvent[] = [
     },
   },
   DRIFT_DETECTED,
+  DRIFT_STATE_DETECTED,
   INVOCATION_ENRICHED,
 ];
 
@@ -139,6 +156,7 @@ describe('OpsEventSchema', () => {
       [EVENT_SOURCE.API, EVENT_DETAIL_TYPE.BREAKER_TRIPPED],
       [EVENT_SOURCE.API, EVENT_DETAIL_TYPE.BREAKER_REARMED],
       [EVENT_SOURCE.DRIFT, EVENT_DETAIL_TYPE.DRIFT_DETECTED],
+      [EVENT_SOURCE.DRIFT, EVENT_DETAIL_TYPE.DRIFT_STATE_DETECTED],
       [EVENT_SOURCE.ENRICHMENT, EVENT_DETAIL_TYPE.INVOCATION_ENRICHED],
     ]);
     expect(pairs.map(([source]) => source)).not.toContain(EVENT_SOURCE.SIGNALS);
@@ -247,6 +265,35 @@ describe('OpsEventSchema', () => {
   });
 });
 
+describe('DriftStateDetectedDetailSchema', () => {
+  const detail = DRIFT_STATE_DETECTED.detail;
+  it('rejects an unknown finding code, an undeclared finding key, and a non-datetime timestamp', () => {
+    expect(
+      DriftStateDetectedDetailSchema.safeParse({ ...detail, findings: [{ code: 'other' }] })
+        .success,
+    ).toBe(false);
+    expect(
+      DriftStateDetectedDetailSchema.safeParse({
+        ...detail,
+        findings: [{ code: 'missing-tag', tagValue: 'x' }],
+      }).success,
+    ).toBe(false);
+    expect(
+      DriftStateDetectedDetailSchema.safeParse({ ...detail, timestamp: 'yesterday' }).success,
+    ).toBe(false);
+  });
+  it('accepts an empty findings list and a finding without tagKey', () => {
+    expect(DriftStateDetectedDetailSchema.safeParse({ ...detail, findings: [] }).success).toBe(
+      true,
+    );
+    expect(
+      DriftStateDetectedDetailSchema.safeParse({
+        ...detail,
+        findings: [{ code: 'missing-boundary' }],
+      }).success,
+    ).toBe(true);
+  });
+});
 describe('Ops_Event detail schemas', () => {
   it('define the fields of the current builders plus the envelope fields, and nothing else', () => {
     const envelope = ['envelopeVersion', 'correlationId'];
@@ -291,6 +338,14 @@ describe('Ops_Event detail schemas', () => {
       'timestamp',
       'policyName',
       'policyArn',
+    ]);
+    expect(Object.keys(DriftStateDetectedDetailSchema.shape)).toEqual([
+      ...envelope,
+      'roleName',
+      'configName',
+      'findings',
+      'summary',
+      'timestamp',
     ]);
     expect(Object.keys(InvocationEnrichedDetailSchema.shape)).toEqual([
       ...envelope,

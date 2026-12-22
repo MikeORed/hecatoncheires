@@ -20,6 +20,7 @@ describe('EVENT_DETAIL_TYPE', () => {
       BREAKER_TRIPPED: 'BreakerTripped',
       BREAKER_REARMED: 'BreakerRearmed',
       DRIFT_DETECTED: 'drift.detected',
+      DRIFT_STATE_DETECTED: 'drift.state-detected',
       INVOCATION_ENRICHED: 'InvocationEnriched',
     });
   });

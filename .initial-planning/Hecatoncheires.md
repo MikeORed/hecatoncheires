@@ -47,7 +47,7 @@ status: Active
 
 ## Project Status
 
-**Current Status:** 🟡 In Progress -- Phases 1 and 2 delivered on dev, Phase 3 started
+**Current Status:** 🟡 In Progress -- Phase 1 delivered on dev, Phase 2 delivered on dev except its keystone (a live OpenClaw agent under governance, still deferred with no phase), Phase 3 core delivered and live-verified (60%), Phase 3.1 not started
 
 > Options: 🟢 On track, 🟡 In Progress, 🟠 At risk, 🔴 Blocked
 
@@ -65,17 +65,17 @@ Two workstreams under one project:
 
 ## Milestones
 
-| Date       | Goal                                                                                                                        | Owner   | Status |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ------- | ------ |
-| 2026-06-08 | Problem space exploration complete                                                                                          | Michael | 🟢     |
-| 2026-06-22 | Requirements and design finalized                                                                                           | Michael | 🟡     |
-| 2026-07-13 | Phase 1: Identity + Boundaries + Basic Safety deployed. Note: the checklist names a drift tag check, which moved to P3-8.   | Michael | 🟡     |
-| 2026-08-03 | Phase 2: Telemetry Pipeline + Ops Bus + Dashboard live. Note: the checklist names the OpenClaw keystone, which is deferred. | Michael | 🟡     |
-| TBD        | Phase 3: Advanced Control + Hardening complete                                                                              | Michael | 🟡     |
-| TBD        | Phase 3.1: Per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents                          | Michael | ⏸️     |
-| TBD        | Phase 4: Fleet Onboarding + Self-Service Provisioning                                                                       | Michael | ⏸️     |
-| TBD        | Event Augmentation: OpenClaw channel plugin merged upstream                                                                 | Michael | 🟡     |
-| TBD        | Event Augmentation: Signals bus + multi-agent infra deployed                                                                | Michael | ⏸️     |
+| Date       | Goal                                                                                                                                                                                                                                                                                                                                                                                       | Owner   | Status |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------ |
+| 2026-06-08 | Problem space exploration complete                                                                                                                                                                                                                                                                                                                                                         | Michael | 🟢     |
+| 2026-06-22 | Requirements and design finalized                                                                                                                                                                                                                                                                                                                                                          | Michael | 🟡     |
+| 2026-07-13 | Phase 1: Identity + Boundaries + Basic Safety deployed. Delivered and verified on dev (2026-12-20). The drift tag check moved to P3-8 and is delivered (2026-12-22).                                                                                                                                                                                                                       | Michael | 🟢     |
+| 2026-08-03 | Phase 2: Telemetry Pipeline + Ops Bus + Dashboard live. Delivered and verified on dev (2026-12-20), except the keystone: a live OpenClaw agent under governance is still deferred with no phase.                                                                                                                                                                                           | Michael | 🟡     |
+| 2026-12-22 | Phase 3 core (Specs A to F): breaker re-arm, time-boxed grants, record store, sensitive-tool detection, pipeline-speed breaker, Config Rule drift supplement. Delivered and live-verified on itest; the Definition-of-done sweep passed on 2026-12-22 (`.phase3-planning/phase3-plan.md` section 2). The original 2026-08-24 target was stale (Phase 2 was verified on dev on 2026-12-20). | Michael | 🟢     |
+| TBD        | Phase 3.1: Per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents. No date yet (set on 2026-12-22): it needs a UI framework decision and a container for the keystone (D11) and spends money (P3-11). It lands before Phase 4.                                                                                                                            | Michael | ⏸️     |
+| TBD        | Phase 4: Fleet Onboarding + Self-Service Provisioning                                                                                                                                                                                                                                                                                                                                      | Michael | ⏸️     |
+| TBD        | Event Augmentation: OpenClaw channel plugin merged upstream                                                                                                                                                                                                                                                                                                                                | Michael | 🟡     |
+| TBD        | Event Augmentation: Signals bus + multi-agent infra deployed                                                                                                                                                                                                                                                                                                                               | Michael | ⏸️     |
 
 > [!example] Milestone granularity  
 > Core phases: ~3 weeks each. Event augmentation: timeline depends on upstream PR lifecycle.
@@ -132,8 +132,9 @@ Decisions that closed after these lists were written are recorded in [decisions.
   - Evidence: `packages/cdk/lib/config/seeds/example-agentcore-managed.json`, and `packages/cdk/bin/app.ts`, which creates one stack per `agentcore-managed` seed. `test/synth/cross-stack.test.ts` synthesizes the app and asserts that at least one agent stack exists.
 - [x] SNS notification topic + email subscription
   - Evidence: the topic is `NotificationTopic` in `packages/cdk/lib/stacks/shared-infra.stack.ts`, and subscribers come from the opt-in `notificationSubscribers` prop of the same stack (tests: `packages/cdk/test/stacks/shared-infra.stack.test.ts`). DEF-P2-01 in the "Phase 2 deferrals (tracked)" table of [architecture.md](./architecture.md) closed on 2026-12-20 (Task 9.4): dev was redeployed with one confirmed email subscriber, and a real token-alarm trip published one SNS message that was delivered and confirmed by email.
-- [ ] Drift detection Lambda (CloudTrail -> tag check -> alert)
-  - Unchecked, missing from the repository: the tag check. The CloudTrail rule (`DriftDetectionRule` in `packages/cdk/lib/stacks/shared-infra.stack.ts`) matches role-policy and boundary changes on roles named `hecaton-{stage}-*`. `packages/api/src/handlers/drift-detect.event.ts` alerts through the ops bus and SNS when the modifying principal is not in `KNOWN_PRINCIPALS`. Neither reads a role tag.
+- [x] Drift detection Lambda (CloudTrail -> tag check -> alert)
+  - Resolved on 2026-12-22 by P3-8 (Spec F, D42). The tag check is the Config Rule `hecaton-{stage}-agent-role-drift`, which finds a missing or wrong tag or a missing permissions boundary on an agent role. The CloudTrail path and the Config Rule are complementary, and the "Drift detection" section of [architecture.md](./architecture.md#drift-detection) states what each misses. Live-verified on itest, 82 s and 92 s from tag removal to `NON_COMPLIANT`. The rest of this item is the state before that close-out.
+  - Before 2026-12-22, missing from the repository: the tag check. The CloudTrail rule (`DriftDetectionRule` in `packages/cdk/lib/stacks/shared-infra.stack.ts`) matches role-policy and boundary changes on roles named `hecaton-{stage}-*`. `packages/api/src/handlers/drift-detect.event.ts` alerts through the ops bus and SNS when the modifying principal is not in `KNOWN_PRINCIPALS`. Neither reads a role tag.
   - Close-out decision: unchecked, because the item names a tag check, and the repository filters by role-name prefix and modifying principal instead. The tag check moves to P3-8 (Config Rule supplement for drift detection), scheduled in Spec F.
 - [x] Enable Bedrock Invocation Logs (account-level)
   - Evidence: the `BedrockLoggingConfig` custom resource in `packages/cdk/lib/stacks/shared-infra.stack.ts` calls `PutModelInvocationLoggingConfiguration` with the stage log group and overflow bucket when `manageBedrockLogging` is enabled, which is the default. Test: `test/synth/logging-switch.test.ts`. The effect on the account was not verified, because that needs a deployed run.
@@ -185,20 +186,20 @@ Keystone:
 
 Phase 3 items:
 
-| ID    | Item                                                         | Placement | Status                                                                                                                            |
-| ----- | ------------------------------------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| P3-1  | Adjacent AWS services evaluation                             | Spec A    | delivered (research only; section "Adjacent AWS services evaluation" in [architecture.md](./architecture.md), verdicts in D14)    |
-| P3-2  | Breaker re-arm path                                          | Spec B    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
-| P3-3  | Time-boxed capability grants with auto-revocation            | Spec C    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
-| P3-4  | Sensitive-tool detection in the enrichment Lambda            | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                                                           |
-| P3-5  | Pipeline-speed circuit breaker                               | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                                                           |
-| P3-6  | Per-config drill-down dashboards                             | Phase 3.1 | deferred                                                                                                                          |
-| P3-7  | Persistence and queryability of the Phase 2 output           | Spec D    | delivered (live-verified on itest, 2026-12-21)                                                                                    |
-| P3-8  | Config Rule supplement for drift detection (and the tag check) | Spec F    | planned (placement proposed, still open)                                                                                          |
-| P3-9  | Service limit documentation                                  | Phase 3.1 | deferred                                                                                                                          |
-| P3-10 | Operational runbooks                                         | Phase 3.1 | deferred                                                                                                                          |
-| P3-11 | Load testing / quota validation                              | Phase 3.1 | deferred                                                                                                                          |
-| P3-12 | Keystone: AgentCore Runtime into the fleet                   | Phase 3.1 | deferred                                                                                                                          |
+| ID    | Item                                                           | Placement | Status                                                                                                                         |
+| ----- | -------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| P3-1  | Adjacent AWS services evaluation                               | Spec A    | delivered (research only; section "Adjacent AWS services evaluation" in [architecture.md](./architecture.md), verdicts in D14) |
+| P3-2  | Breaker re-arm path                                            | Spec B    | delivered (live-verified on itest, 2026-12-21)                                                                                 |
+| P3-3  | Time-boxed capability grants with auto-revocation              | Spec C    | delivered (live-verified on itest, 2026-12-21)                                                                                 |
+| P3-4  | Sensitive-tool detection in the enrichment Lambda              | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                 |
+| P3-5  | Pipeline-speed circuit breaker                                 | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                 |
+| P3-6  | Per-config drill-down dashboards                               | Phase 3.1 | deferred                                                                                                                       |
+| P3-7  | Persistence and queryability of the Phase 2 output             | Spec D    | delivered (live-verified on itest, 2026-12-21)                                                                                 |
+| P3-8  | Config Rule supplement for drift detection (and the tag check) | Spec F    | delivered (live-verified on itest, 2026-12-22)                                                                                 |
+| P3-9  | Service limit documentation                                    | Phase 3.1 | deferred                                                                                                                       |
+| P3-10 | Operational runbooks                                           | Phase 3.1 | deferred                                                                                                                       |
+| P3-11 | Load testing / quota validation                                | Phase 3.1 | deferred                                                                                                                       |
+| P3-12 | Keystone: AgentCore Runtime into the fleet                     | Phase 3.1 | deferred                                                                                                                       |
 
 Spec A also holds the multi-profile Profile_Condition fix (closes DEF-P2-08), the planning-doc reconciliation and the decision records.
 
@@ -225,31 +226,35 @@ Core Phase 3 (Specs A to F):
   - Phase 2 puts Enriched_Events on the ops bus and its archive, and nothing can browse or query them as records. The CloudWatch dashboard shows aggregate metrics only. The controls in this phase (sensitive-tool detection, the breaker trigger, the pipeline-speed breaker) need durable, queryable storage of the enriched records.
   - Scope: a durable store with a partitioned layout and a query path, with a defined retention and access rule. The store technology is not chosen here. Athena and Glue over the `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` layout (DEF-P2-09, [architecture.md](./architecture.md)) is one candidate. A consumer path from the ops bus (DEF-P2-11) is expected to feed it.
   - Content_Fields stay out of the store unless the data-handling decision in DEF-P2-10 is taken.
-- [ ] P3-8: Config Rule supplement for drift detection, hardens the CloudTrail-based approach and carries the Phase 1 tag check (Spec F)
+- [x] P3-8: Config Rule supplement for drift detection, hardens the CloudTrail-based approach and carries the Phase 1 tag check (Spec F)
+  - Delivered. A custom Config rule (`hecaton-{stage}-agent-role-drift`) runs the `evaluate-role-drift` Lambda. The pure core function `evaluateRoleCompliance` checks the four Required_Tag_Set tags and the permissions boundary of agent roles. The Lambda reports to AWS Config, and for a `NON_COMPLIANT` role it emits `drift.state-detected`, which a fifth bus rule routes to the Notification_Topic. The CloudTrail path stays, and the two are complementary (D42). The recorder is a switch, `manageConfigRecorder`, default off, with dev as the owner (D43).
+  - Live-verified on the itest stage on 2026-12-22 (close-out run, 15 of 15 tests passed): `NON_COMPLIANT` 82 s and 92 s after a tag removal (two runs), `COMPLIANT` 132 s after the restore. Both figures include the recorder delay.
+  - Also closed in Spec F: DEF-P3-02 (the per-profile scenario now runs with two bindings), DEF-P3-04 (S17, a `GuardrailObservedCount` datapoint on dev, D46), GAP-P3-02 (event mapper dropped, D44), GAP-P3-04, GAP-P3-05, GAP-P3-06, GAP-P3-12, GAP-P3-13 and GAP-P3-25. GAP-P3-14 stays open. S18 stays open as an accepted risk (D45, revisit at P3-11).
+  - Limits: inline policy changes are not evaluated (the CloudTrail path covers them), repeated findings are not deduplicated (DEF-P3-28), an oversized configuration item is unprocessable (GAP-P3-26), and the `itest` drift scenario depends on the dev recorder (GAP-P3-29). Details are in the "Drift detection" section of [architecture.md](./architecture.md#drift-detection).
 
 Spec series and dependency order:
 
-| Spec | Scope                                                                                              | Depends on                |
-| ---- | -------------------------------------------------------------------------------------------------- | ------------------------- |
-| A    | Foundations: P3-1 research, multi-profile fix, planning-doc reconciliation, decision records       | none                      |
-| B    | Breaker control: P3-2                                                                              | A                         |
-| C    | Grant expiry: P3-3                                                                                 | A (B interacts: re-arm skips expired grants) |
-| D    | Telemetry store and accumulation: P3-7                                                             | A                         |
-| E    | Detection and speed: P3-4, P3-5                                                                    | B, D                      |
-| F    | Core close-out: P3-8, end-to-end live tests, definition-of-done sweep                              | B, C, D, E                |
+| Spec | Scope                                                                                        | Depends on                                   |
+| ---- | -------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| A    | Foundations: P3-1 research, multi-profile fix, planning-doc reconciliation, decision records | none                                         |
+| B    | Breaker control: P3-2                                                                        | A                                            |
+| C    | Grant expiry: P3-3                                                                           | A (B interacts: re-arm skips expired grants) |
+| D    | Telemetry store and accumulation: P3-7                                                       | A                                            |
+| E    | Detection and speed: P3-4, P3-5                                                              | B, D                                         |
+| F    | Core close-out: P3-8, end-to-end live tests, definition-of-done sweep                        | B, C, D, E                                   |
 
 Order: A first. B, C and D can then run in parallel or in any order. E needs B and D. F is last and closes Phase 3 core.
 
 Undecided questions:
 
-| Question                                                          | Owner  |
-| ----------------------------------------------------------------- | ------ |
-| Grant expiry design (sweep, numeric TTL attribute, active-grant index) | Spec C |
-| Extension rule for time-boxed grants                              | Spec C |
+| Question                                                                                                                                                                       | Owner  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Grant expiry design (sweep, numeric TTL attribute, active-grant index)                                                                                                         | Spec C |
+| Extension rule for time-boxed grants                                                                                                                                           | Spec C |
 | ~~Telemetry store technology and feed path from the ops bus~~ Closed, see [D24 to D30](./decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope) | Spec D |
-| ~~AppConfig runtime tunables consumer (no handler reads them today)~~ Closed by Spec E: deploy-time config, no AppConfig | Spec E |
-| Re-arm hardening details (actor identity, handling of expired grants) | Spec B |
-| Placement of P3-8 (Spec F is proposed)                            | Spec F |
+| ~~AppConfig runtime tunables consumer (no handler reads them today)~~ Closed by Spec E: deploy-time config, no AppConfig                                                       | Spec E |
+| Re-arm hardening details (actor identity, handling of expired grants)                                                                                                          | Spec B |
+| ~~Placement of P3-8 (Spec F is proposed)~~ Closed, see [D42](./decisions.md#d42-the-config-rule-is-a-custom-lambda-rule-with-its-own-event-type)                               | Spec F |
 
 None of these is recorded as a decision in [decisions.md](./decisions.md). Each owning spec decides and records it.
 
@@ -351,14 +356,15 @@ specifications, and nothing in this repo should be read as depending on them.
 
 ## Weekly Status Updates
 
-| Date       | Status | Progress | Notes                                                                                                                                |
-| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-06-08 | 🟡     | 10%      | Project created. Exploration complete -- all decisions resolved. Moving to requirements.                                             |
-| 2026-06-08 | 🟡     | 15%      | Requirements doc drafted (45 reqs, 10 domains). Remaining: construct interfaces, AppConfig schemas, component diagram.               |
-| 2026-07-19 | 🟡     | 20%      | EventBridge channel plugin complete (79 tests, merged main). Handoff ingested. Starting core project architecture and CDK structure. |
-| 2026-12-21 | 🟡     | 50%      | Two of four core phases delivered on dev (Phase 1 and Phase 2). Phase 3 started. Last previous entry was 2026-07-19.                 |
-| 2026-12-21 | 🟡     | 50%      | Spec D delivered (P3-7, telemetry store, live-verified on itest). Specs A to D done. Next: Spec E (detection and speed), which consumes the store. |
-| 2026-12-22 | 🟡     | 50%      | Spec E delivered (P3-4 and P3-5, sensitive-tool detection and the speed breaker, live-verified on itest). Specs A to E done. Next: Spec F (P3-8 Config Rule supplement, close-out). |
+| Date       | Status | Progress | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-06-08 | 🟡     | 10%      | Project created. Exploration complete -- all decisions resolved. Moving to requirements.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 2026-06-08 | 🟡     | 15%      | Requirements doc drafted (45 reqs, 10 domains). Remaining: construct interfaces, AppConfig schemas, component diagram.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 2026-07-19 | 🟡     | 20%      | EventBridge channel plugin complete (79 tests, merged main). Handoff ingested. Starting core project architecture and CDK structure.                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-12-21 | 🟡     | 50%      | Two of four core phases delivered on dev (Phase 1 and Phase 2). Phase 3 started. Last previous entry was 2026-07-19.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-12-21 | 🟡     | 50%      | Spec D delivered (P3-7, telemetry store, live-verified on itest). Specs A to D done. Next: Spec E (detection and speed), which consumes the store.                                                                                                                                                                                                                                                                                                                                                                         |
+| 2026-12-22 | 🟡     | 50%      | Spec E delivered (P3-4 and P3-5, sensitive-tool detection and the speed breaker, live-verified on itest). Specs A to E done. Next: Spec F (P3-8 Config Rule supplement, close-out).                                                                                                                                                                                                                                                                                                                                        |
+| 2026-12-22 | 🟡     | 60%      | Spec F delivered (P3-8, Config Rule drift supplement, live-verified on itest: 82 s and 92 s to `NON_COMPLIANT`). Phase 3 core (Specs A to F) is delivered: the exit criteria check (`.phase3-planning/phase3-plan.md`, section 2) has all nine criteria met, the last being the Definition-of-done sweep (task 11.5, passed 2026-12-22). Progress moves to 60%. The Phase 1 drift tag check is resolved. Phase 2 keystone (live OpenClaw agent) still deferred with no phase. Next: Phase 3.1, which lands before Phase 4. |
 
 > [!note] Update during weekly review  
 > Track progress changes and status updates here to maintain project history.
