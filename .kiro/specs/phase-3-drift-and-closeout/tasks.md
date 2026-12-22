@@ -148,7 +148,7 @@ Tasks 10.1, 10.2 and 10.3 touch the deployed `dev` stage or spend money on the `
     - Ask the user to approve the cost, then run `HECATON_LIVE=1 pnpm test:live` on `itest` with the console forwarded. Confirm teardown and the log group cleanup. Record the date, the scenarios that passed or skipped, the budget used, the measured drift delay and the measured delivery lag. If the run has to be repeated, record each attempt
     - _Requirements: 6.2, 7.1, 7.2, 7.3, 7.4, 10.2, 10.3, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7_
 
-- [ ] 11. Records and the Definition of Done
+- [x] 11. Records and the Definition of Done
   - [x] 11.1 Append the decisions
     - In `.initial-planning/decisions.md` append D42 to D47 as listed in the "Documentation plan" of `design.md`, each with question, decision and alternatives, and date. D44 records that the event mapper is dropped and D45 that S18 stays open as an accepted risk, with the guards and the Detection_Floor of about 110 s
     - _Requirements: 6.5, 14.1, 16.1, 16.2, 16.3, 16.4, 19.2_
@@ -161,7 +161,7 @@ Tasks 10.1, 10.2 and 10.3 touch the deployed `dev` stage or spend money on the `
   - [x] 11.4 Check the exit criteria and the links
     - Add the exit criteria table with evidence to `phase3-plan.md` section 2, state each change from the original plan, and mark Phase 3 core delivered only when every criterion has evidence (else record the open item with a reason and a trigger). Restate the Phase 3.1 scope and target without change. Check that every link and ID added to a changed document resolves
     - _Requirements: 17.9, 18.1, 18.2, 18.3, 18.4, 18.5_
-  - [-] 11.5 Run the Definition of Done checks
+  - [x] 11.5 Run the Definition of Done checks
     - Run `pnpm test:synth` (the Hygiene_Check), then `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test` and `pnpm test`. Confirm that decisions, deferrals and gaps use the next free identifiers and that each deferral has a reason and a trigger
     - _Requirements: 4.6, 15.6, 19.1, 19.2, 19.3, 19.4, 19.6_
 

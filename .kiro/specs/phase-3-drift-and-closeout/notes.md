@@ -68,6 +68,7 @@
 - Post-backfill check of expire-grants (read-only, profile core, us-east-1; read 2026-12-22 about 18:41 UTC): `/aws/lambda/hecaton-dev-expire-grants` events from 18:39:00 UTC show 3 START, 3 END and 3 REPORT lines (durations 14 to 40 ms). No `backfilling` message and no ERROR line. CloudWatch `AWS/Lambda` `Errors` (Sum, 1-minute period) is 0 for 18:39 and 18:40 UTC; `Invocations` is 2 and 1. Result: at least one successful run after the index finished backfilling, so the earlier gap in this section (no successful invocation read) is closed. The metric window covers only about 2 minutes, so it is not a long-run result.
 
 ## Task 10.2: S17 detect-only guardrail check on dev (passed)
+
 - Date: 2026-12-22 (UTC). Profile core, us-east-1, dev stage. User approved. (Note: `Get-Date -Format u` on this machine prints local time with a Z suffix, about 6 h behind real UTC. Times below are real UTC from Lambda logs and CloudWatch.)
 - Guardrail: `hecaton-dev-test-managed-guardrail`, id `evqw6zd7hs21`, version DRAFT. Saved `get-guardrail` output before the change: `s17-guardrail-before.json` in this folder.
 - Change: `update-guardrail` set the INSULTS content filter (MEDIUM/MEDIUM) to `inputAction NONE`, `outputAction NONE` (detect mode). The other five filters were unchanged. Applied file: `s17-content-policy.json`.
@@ -79,8 +80,10 @@
   - Restored with `update-guardrail` on the same guardrail using the saved values (`s17-content-policy-restore.json`, no action fields, the default). Not a destructive command.
   - Confirmation: `get-guardrail` after restore saved to `s17-guardrail-after.json`. Content policy (filters, strengths, tier) and both blocked messages are identical to the saved config; status READY. The guardrail was in detect mode from about 18:47 to 19:03 UTC.
 - Open: the CFN template is not drift-aware, so a redeploy is not a restore. Suggest correcting the D46/S17 wording (restore with `update-guardrail` from the saved file, or a CloudFormation drift-detect plus a forced guardrail property change). Not applied.
+
 ## Task 10.3: close-out live run on itest (FAILED, 2 tests; not rerun)
-- Date: 2026-12-22 (real UTC; run 13:07 to 13:30 local per vitest/CDK clocks, not trusted for UTC). Profile core, us-east-1, stage itest. User approved the cost. Command: `$env:HECATON_LIVE='1'; pnpm test:live` (pnpm via a corepack shim on PATH). Full output: `.live-run-10-3.log` in the repo root (untracked, not committed).
+
+- Date: 2026-12-22 (real UTC; run 13:07 to 13:30 local per vitest/CDK clocks, not trusted for UTC). Profile core, us-east-1, stage itest. User approved the cost. Command: `$env:HECATON_LIVE='1'; pnpm test:live` (pnpm via a corepack shim on PATH). Full output: `.live-run-10-3.log` in this folder (moved from the repo root in task 11.5; untracked).
 - Result: Test Files 2 failed, 4 passed (6). Tests 2 failed, 13 passed (15), 0 skipped. Duration 977 s (tests 477 s). Exit code 1. No other exit-code cause. Not repeated.
 - Failed (1): `governed-fleet.live.test.ts` "denies everything at rest" (line 195): the operating policy was deny-all, but no statement had Sid `DenyByDefault`. Not investigated further.
 - Failed (2): `detection-and-speed.live.test.ts` "trips on a speed burst and on a trip tool, and only notifies on a notify tool" (3.7 s): `POST /grants` returned 409 `BREAKER_TRIPPED` for configName `test-managed` ("re-arm it before granting"), at line 515. The breaker was already tripped when the test began, so the speed-burst, trip-tool and send-to-deny steps never ran. Likely state left by an earlier file on the shared agent config (breaker-and-expiry) or by the failed at-rest check. This is a hypothesis, not confirmed.
@@ -91,7 +94,9 @@
 - Fixture: the drift test does not capture an `AWS::IAM::Role` configuration item, so no fixture was stored. No field names to note from this run.
 - Teardown (checked read-only afterwards, profile core, us-east-1): no `Hecaton-Itest-*` stacks (list-stacks, active statuses); event bus `hecaton-itest-ops` does not exist; no `hecaton-itest*` rules; no itest tables (`hecaton-itest-grant-ledger`, `agent-registry`, `invocation-store` reported deleted); no itest roles; the only Config rule is `hecaton-dev-agent-role-drift`; the dev recorder still records; no temporary SQS queues (only the two dev queues). Cleanup report: Bedrock log group `/aws/bedrock/invocations/itest` deleted, overflow bucket deleted, 24 Lambda log groups deleted, and `describe-log-groups` for `/aws/lambda/hecaton-itest` and `/aws/lambda/Hecaton-Itest` now returns none. Closes the log-group cleanup check (Req 11.5). CDK printed DELETE_SKIPPED for a few retained resources in SharedInfra; no itest leftovers were found in the checks above.
 - Gaps: the close-out live run did not pass. Per the task, a failed step closes no gap. Needs a user decision on whether to investigate (reset breaker state between files, check the `DenyByDefault` Sid expectation) and rerun.
+
 ## Task 10.3 follow-up: root causes and offline fixes (no live run, no AWS call)
+
 - Date: 2026-12-22.
 - Failure 1 (`governed-fleet` "denies everything at rest"): test expectation was wrong, not the code. Only the CDK deploy-time inline policy (`agent-identity.construct.ts`) has Sid `DenyByDefault`. Every runtime writer replaces the whole document with Sid-less statements: onboard-agent and trip-breaker write `{Effect: Deny, Action: *, Resource: *}`, and `assemblePolicy` output has no Sid (the statement schema has no `Sid` field, `assemble-policy.ts`). No requirement or decision calls for a Sid at rest, so the Sid assertion was removed; the deny-all and no-invoke assertions stay. No product code changed, so no new unit tests. The Sid only survives on a stage no live file has touched, so asserting it depended on file order.
 - Failure 2 (`detection-and-speed` 409 BREAKER_TRIPPED): `governed-fleet` "trips the breaker and removes invocation permission" sets the per-profile alarm to ALARM and never re-arms. `breaker-and-expiry` already resets in beforeAll/afterAll, and detection-and-speed never calls SetAlarmState by design, so the leftover was governed-fleet. Detection's start-up `rearm` also ignored its result. The 8.6 real harness invocation and the pipeline-speed breaker did not cause it (the invocation is after the burst steps; governed-fleet's later tests passed on an armed breaker).
@@ -99,7 +104,8 @@
 - Expected rerun cost: same as the first run (full `pnpm test:live`, about 16 min and the same small spend). Harness invocations unchanged (governed-fleet 1, breaker-and-expiry up to its per-file cap, detection 1), 27 synthetic records, 2 alarm waits. The fix adds only CloudWatch/API calls with no token spend. Not rerun; needs user approval.
 
 ## Task 10.3 attempt 2: close-out live run on itest (PASSED)
-- Date: 2026-12-22 (real UTC; run about 19:41 to 20:15 UTC, taken from the retained role creation time and the end of the run). Profile core, us-east-1, stage itest. User approved the rerun cost. Command: `$env:HECATON_LIVE='1'; corepack pnpm test:live --reporter=verbose --disableConsoleIntercept`. Full output: `.live-run-10-3b.log` in the repo root (untracked). Exit code 0.
+
+- Date: 2026-12-22 (real UTC; run about 19:41 to 20:15 UTC, taken from the retained role creation time and the end of the run). Profile core, us-east-1, stage itest. User approved the rerun cost. Command: `$env:HECATON_LIVE='1'; corepack pnpm test:live --reporter=verbose --disableConsoleIntercept`. Full output: `.live-run-10-3b.log` in this folder (moved from the repo root in task 11.5; untracked). Exit code 0.
 - Result: Test Files 6 passed (6). Tests 15 passed (15), 0 failed, 0 skipped. Duration 1864 s (tests 1376 s).
 - Scenarios (all passed): governed-fleet (6): denies everything at rest, grants a capability shape, invokes the governed harness, trips the breaker and removes invocation permission, reads tunables, publishes a metric datum. detection-and-speed (1, 943 s): trips on a speed burst and on a trip tool, and only notifies on a notify tool. role-drift (1, 222 s). breaker-and-expiry (5): trips with SetAlarmState, refuses re-arm with 409 in ALARM, re-arms and the agent can invoke again, invokes through each remaining inference profile and is denied on an unassigned one, removes an expired grant (123 s). telemetry-pipeline (1). invocation-store (1).
 - Budget (printed by detection-and-speed only): 27/60 records, 4/4 alarm waits, 1/6 harness invocations. invocation-store printed no budget line this time. breaker-and-expiry and governed-fleet print none.
@@ -109,3 +115,25 @@
 - Per-profile and unassigned-profile: passed (test "invokes through each remaining inference profile and is denied on an unassigned one", 7351 ms). No `[live]` detail line.
 - Teardown (read-only checks after the run): all Hecaton-Itest-* stacks are DELETE_COMPLETE, none active. No itest tables, rules or event bus, no itest S3 bucket (overflow bucket reported deleted), no itest SQS queues (only the dev and unrelated queues), and the only Config rule is `hecaton-dev-agent-role-drift`. Log groups: `/aws/lambda/hecaton-itest*`, `/aws/lambda/Hecaton-Itest*` and `/aws/bedrock/invocations/itest` return none, so the log-group cleanup check passes (Req 11.5).
 - Retained: 9 IAM roles named `Hecaton-Itest-SharedInfra-ApiGatewayCloudWatchRole...` (one per itest run, creation times 2026-12-19 to 2026-12-22 19:41 UTC, including this run's). CDK printed DELETE_SKIPPED for retained resources in SharedInfra, and the API Gateway account CloudWatch role is one of them. Not deleted (outside the test's own cleanup). They are an itest leftover that grows by one per run; suggest a decision on removal or a destroy policy.
+
+
+## Task 11.5: Definition of done checks (passed, 2026-12-22)
+
+Ran after the last document edit of tasks 11.1 to 11.4 and after the status edits below. pnpm ran through `corepack pnpm` and `.kiro\scripts\run-and-capture.ps1`, with a temporary `pnpm.cmd` shim (calls `corepack pnpm`) on PATH for nested calls. The shim and the `.test-*.tmp` files were removed afterwards.
+
+| Command | Result |
+| --- | --- |
+| `pnpm test:synth` (Hygiene_Check) | exit 0, 19 files, 199 tests passed |
+| `pnpm build` | exit 0 |
+| `pnpm lint` | exit 0 |
+| `pnpm format:check` | exit 0 (covers `{packages,test}/**/*.ts` only, so no markdown was checked and `architecture.md` was not touched by it) |
+| `pnpm typecheck:test` | exit 0 |
+| `pnpm test` | exit 0, 232 files passed and 1 skipped, 2033 tests passed and 5 todo, then the synth tier again with 199 passed |
+
+No file needed a fix. The Hygiene_Check passed with the untracked artifacts present.
+
+Artifacts. The two live logs held the AWS account ID in 28 places (ARNs, stack output), no keys or tokens (no `AKIA`, `ASIA`, secret or session-token match). They were already in HEAD and pushed to origin on `feat/phase-3-drift-and-closeout` (commit f6ecd2f), so history still holds them. They were moved from the repo root into this folder, and the root copies are staged as deleted. Their content is summarized in the "Task 10.3" and "Task 10.3 attempt 2" sections above. The moved copies are untracked; decide whether to commit them, delete them, or rewrite history. The `s17-guardrail-*.json` files hold one guardrail ARN with the account ID; the other two s17 files hold no account data. They were left as they are.
+
+Identifiers. Decisions D42 to D47 are the next free after D41 (no D48 exists). DEF-P3-28 follows DEF-P3-27. GAP-P3-26 to GAP-P3-30 follow GAP-P3-25. No identifier is defined twice. DEF-P3-28 and each of the five gaps has a reason and a revisit trigger in the tracked table of `architecture.md`.
+
+Status. Criterion 8 in `.phase3-planning/phase3-plan.md` is marked Met with the evidence above and the result paragraph now says Phase 3 core is delivered. "Phase 3 core delivered" is restored in `README.md` (status table row and text), `.kiro/steering/product.md` (Current Status), `.initial-planning/Hecatoncheires.md` (status line, milestone row, weekly log at 60%) and the closing paragraph of `architecture.md` ("Next steps").
