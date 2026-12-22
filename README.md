@@ -4,24 +4,27 @@
    <img src="assets/hecatoncheires-icon.svg" alt="Hecatoncheires" width="128" height="128">
 </p>
 
-> *The Hundred-Handed Ones: primordial giants who guarded the gates of Tartarus.*
+> _The Hundred-Handed Ones: primordial giants who guarded the gates of Tartarus._
 
-Autonomous agents act faster than a human can review them, so they need a governance plane that keeps pace. Hecatoncheires is a CDK-deployed AWS platform that applies identity, cost, and capability boundaries to agents that use Amazon Bedrock. Delivered so far: a three-layer IAM role model, a capability grant ledger, alarm-driven circuit breakers, and a telemetry pipeline that turns Bedrock invocation logs into events on an ops EventBridge bus and a fleet dashboard. The one delivered harness type is AgentCore Managed. OpenClaw, AgentCore Runtime, a pipeline-speed breaker, and a queryable record store are not built yet.
+Autonomous agents act faster than a human can review them, so they need a governance plane that keeps pace. Hecatoncheires is a CDK-deployed AWS platform that applies identity, cost, and capability boundaries to agents that use Amazon Bedrock. Delivered so far: a three-layer IAM role model, a capability grant ledger, alarm-driven circuit breakers, and a telemetry pipeline that turns Bedrock invocation logs into events on an ops EventBridge bus and a fleet dashboard. The one delivered harness type is AgentCore Managed. Also delivered: a queryable record store, sensitive-tool detection, and a pipeline-speed breaker. OpenClaw and AgentCore Runtime are not built yet.
 
 ## Status
 
 Statuses come from the milestone table in [Hecatoncheires.md](./.initial-planning/Hecatoncheires.md).
 
-| Workstream | Scope | Status |
-|------------|-------|--------|
-| Phase 1 | Identity, IAM boundaries, alarm breakers, capability control | 🟡 In progress |
-| Phase 2 | Telemetry pipeline, ops bus, fleet dashboard | 🟡 In progress |
-| Phase 3 | Advanced control, hardening | ⏸️ Not started |
-| Phase 4 | Fleet onboarding, self-service provisioning | ⏸️ Not started |
-| Event augmentation: plugin | OpenClaw channel plugin (written, not merged upstream) | 🟡 In progress |
-| Event augmentation: signals bus | Shared signals bus and per-agent queues | ⏸️ Not started |
+| Workstream                      | Scope                                                        | Status         |
+| ------------------------------- | ------------------------------------------------------------ | -------------- |
+| Phase 1                         | Identity, IAM boundaries, alarm breakers, capability control | 🟡 In progress |
+| Phase 2                         | Telemetry pipeline, ops bus, fleet dashboard                 | 🟡 In progress |
+| Phase 3                         | Advanced control, hardening (core)                           | 🟡 In progress |
+| Phase 3.1                       | Per-config dashboards, operator web UI, Runtime keystone     | ⏸️ Not started |
+| Phase 4                         | Fleet onboarding, self-service provisioning                  | ⏸️ Not started |
+| Event augmentation: plugin      | OpenClaw channel plugin (written, not merged upstream)       | 🟡 In progress |
+| Event augmentation: signals bus | Shared signals bus and per-agent queues                      | ⏸️ Not started |
 
-Single-account deployment for now. Multi-account is a documented future path. Phase 2 is deployed and verified on a dev stage. Its keystone, a live OpenClaw agent under governance, is not done. SQS consumer queues, Athena-ready log partitioning, and sensitive-tool flagging are deferred.
+Single-account deployment for now. Multi-account is a documented future path. Phases 1 and 2 are delivered and verified on a dev stage, with two items open. Phase 1 still lacks the drift tag check, which moved to Phase 3 (P3-8). Phase 2 still lacks its keystone, a live OpenClaw agent under governance, which is deferred with no phase assigned. SQS consumer queues and Athena-ready log partitioning are deferred.
+
+Phase 3 has started. Breaker re-arm and time-boxed grant expiry are delivered and live-verified on the itest stage (4 scenarios passed, the per-profile scenario skipped). Grant expiry uses a scheduled sweep over an `expiry-index`, which replaces the DynamoDB TTL. The telemetry store (P3-7) is also delivered and live-verified on itest: enriched records are written to a DynamoDB table and read back by config and time window or by request ID through `GET /invocations`. Sensitive-tool detection and the pipeline-speed breaker (Spec E, P3-4 and P3-5) are delivered and live-verified on itest: a tool catalog in the Telemetry_Config and a Speed_Alarm both feed the circuit breaker. Both are detective, with a detection floor of about 110 s, so a short burst can finish before a trip. The limits are listed in [Detection limitations](./.initial-planning/architecture.md#detection-limitations). The rest of the core is a Config Rule drift supplement (P3-8, Spec F). Per-config dashboards, the operator web UI, the AgentCore Runtime keystone, and the hardening documents are Phase 3.1, which lands before Phase 4.
 
 ## What it does
 
@@ -29,11 +32,11 @@ The platform wraps every agent in a three-layer IAM role model (permission bound
 
 Capability control happens through a modulated operating policy. The resting state is deny-by-default. An operator (or automation) grants capability shapes through the grant ledger, and the policy modulator rewrites the inline policy to match.
 
-The circuit breaker is alarm-driven. CloudWatch alarms trip when cumulative token thresholds are exceeded over a window. A trip writes a deny-all operating policy to the agent role, so the agent's next Bedrock call fails with AccessDenied. Nothing re-arms a tripped breaker yet. Recovery is a manual registry edit, and a re-arm path is planned for Phase 3. A pipeline-speed breaker that evaluates the invocation log stream is also planned for Phase 3 and does not exist today.
+The circuit breaker is alarm-driven. CloudWatch alarms trip when cumulative token thresholds are exceeded over a window. A trip writes a deny-all operating policy to the agent role, so the agent's next Bedrock call fails with AccessDenied. A tripped breaker is re-armed through `POST /breakers/rearm`, which rewrites the operating policy from the grant ledger and is refused while the alarm is still in ALARM. `GET /breakers` reads the state, and a `BreakerRearmed` notification is published. A pipeline-speed breaker counts enriched invocation records per minute and trips the same breaker, and a sensitive-tool catalog can do the same for named tools (see [Detection limitations](./.initial-planning/architecture.md#detection-limitations)).
 
-The telemetry pipeline (Phase 2) reads Bedrock invocation logs through an enrichment Lambda, resolves profile IDs back to config names, and puts structured events on an ops EventBridge bus. A fleet-level CloudWatch dashboard shows token burn, breaker trips, guardrail interventions, capability state, and pipeline health. Enriched events can't be queried as records yet. Phase 3 plans a durable store for them.
+The telemetry pipeline (Phase 2) reads Bedrock invocation logs through an enrichment Lambda, resolves profile IDs back to config names, and puts structured events on an ops EventBridge bus. A fleet-level CloudWatch dashboard shows token burn, breaker trips, guardrail interventions, capability state, and pipeline health. A required sink also writes each enriched record, without content fields, to a DynamoDB invocation store with a 30-day default retention. Records can be queried by config and time window or by request ID.
 
-Per-agent SQS FIFO signal queues on a shared signals bus are unbuilt event-augmentation work. No consumer queue exists.
+Per-agent SQS FIFO signal queues on a shared signals bus are unbuilt event-augmentation work. The `AgentBusChannel` construct exists and `agentcore-managed.stack.ts` instantiates it, but no signals bus is deployed and no consumer queue exists.
 
 ## Caution
 
@@ -75,11 +78,11 @@ The diagram shows the target fleet. Only AgentCore Managed is delivered. OpenCla
 
 Each harness type is the keystone of a phase: bringing it into the fleet is how that phase closes, proving governance over a fleet more heterogeneous than the phase before. See the keystone-sequencing decision in [decisions.md](./.initial-planning/decisions.md).
 
-| Harness | Description | Keystone for |
-|---------|-------------|--------------|
-| AgentCore Managed | Config-driven, AWS-hosted agent loop | Phase 1 (IAM governance), primary test rig |
-| OpenClaw | External agent assumes a governed role | Phase 2 (telemetry), planned keystone, not delivered |
-| AgentCore Runtime | Container-based custom agent code | Phase 3 (hardening), planned, not delivered |
+| Harness           | Description                            | Keystone for                                     |
+| ----------------- | -------------------------------------- | ------------------------------------------------ |
+| AgentCore Managed | Config-driven, AWS-hosted agent loop   | Phase 1 (IAM governance), primary test rig       |
+| OpenClaw          | External agent assumes a governed role | Phase 2 (telemetry), deferred, no phase assigned |
+| AgentCore Runtime | Container-based custom agent code      | Phase 3.1, planned, not delivered                |
 
 ## Governance layering
 
@@ -123,6 +126,12 @@ pnpm build
 
 ```bash
 pnpm test
+```
+
+On a CPU-constrained machine where the CDK tests time out, set `HECATON_TEST_ENV=small` to cap vitest at 2 workers and raise the CDK timeouts (see `vitest.workspace.ts`). In PowerShell:
+
+```powershell
+$env:HECATON_TEST_ENV='small'; pnpm test
 ```
 
 ### Lint and format
@@ -184,16 +193,16 @@ Cost: the only model spend is the governed harness invoke. The run makes at most
 
 ## Tech stack
 
-| Layer | Technology |
-|-------|-----------|
-| Language | TypeScript 5.5, strict mode, ESM-only |
-| Package manager | pnpm 10.34.10 with workspaces |
-| Validation | zod 3.23 |
-| Infrastructure | aws-cdk-lib 2.258+ |
-| Runtime | AWS Lambda (esbuild bundled) |
-| Testing | Vitest 4.x |
-| Linting | ESLint 8 + @typescript-eslint |
-| Formatting | Prettier (single quotes, trailing commas, 100 width) |
+| Layer           | Technology                                           |
+| --------------- | ---------------------------------------------------- |
+| Language        | TypeScript 5.5, strict mode, ESM-only                |
+| Package manager | pnpm 10.34.10 with workspaces                        |
+| Validation      | zod 3.23                                             |
+| Infrastructure  | aws-cdk-lib 2.258+                                   |
+| Runtime         | AWS Lambda (esbuild bundled)                         |
+| Testing         | Vitest 4.x                                           |
+| Linting         | ESLint 8 + @typescript-eslint                        |
+| Formatting      | Prettier (single quotes, trailing commas, 100 width) |
 
 ## Design decisions
 

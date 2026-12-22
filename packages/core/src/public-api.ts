@@ -18,6 +18,8 @@ export * from './shared/algorithms/index.js';
 export * from './domain/capability/index.js';
 // Telemetry domain (PutEvents batch planning, Profile_Entity_Id extraction)
 export * from './domain/telemetry/index.js';
+// Fleet domain (breaker state rules)
+export * from './domain/fleet/index.js';
 // Utilities (ID generator)
 export * from './utilities/index.js';
 // Test generators (fast-check arbitraries). Test-only; "sideEffects": false

@@ -13,6 +13,7 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
+      queryExpiredGrants: vi.fn().mockResolvedValue([]),
     },
     operatingPolicy: {
       writePolicy: vi.fn().mockResolvedValue(undefined),
@@ -117,6 +118,7 @@ describe('queryFleetState', () => {
         deleteGrant: vi.fn().mockResolvedValue(undefined),
         queryGrantsByConfig: vi.fn().mockResolvedValue([]),
         scanAllConfigs: vi.fn().mockResolvedValue([grantA, grantB]),
+        queryExpiredGrants: vi.fn().mockResolvedValue([]),
       },
     });
 
@@ -185,6 +187,7 @@ describe('queryFleetState', () => {
         deleteGrant: vi.fn().mockResolvedValue(undefined),
         queryGrantsByConfig: vi.fn().mockResolvedValue([]),
         scanAllConfigs: vi.fn().mockResolvedValue([grant1, grant2]),
+        queryExpiredGrants: vi.fn().mockResolvedValue([]),
       },
     });
 
@@ -214,6 +217,7 @@ describe('queryFleetState', () => {
         deleteGrant: vi.fn().mockResolvedValue(undefined),
         queryGrantsByConfig: vi.fn().mockResolvedValue([]),
         scanAllConfigs: vi.fn().mockResolvedValue([orphanGrant]),
+        queryExpiredGrants: vi.fn().mockResolvedValue([]),
       },
     });
 

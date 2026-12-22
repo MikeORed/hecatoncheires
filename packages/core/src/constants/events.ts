@@ -19,6 +19,7 @@ export const EVENT_DETAIL_TYPE = {
   GRANT_CHANGED: 'GrantChanged',
   CAPABILITY_CHANGED: 'CapabilityChanged',
   BREAKER_TRIPPED: 'BreakerTripped',
+  BREAKER_REARMED: 'BreakerRearmed',
   DRIFT_DETECTED: 'drift.detected',
   INVOCATION_ENRICHED: 'InvocationEnriched',
 } as const;

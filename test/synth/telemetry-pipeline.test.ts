@@ -1,9 +1,12 @@
 import {
   ALARM_METRICS,
   BEDROCK_METRICS,
+  EnvVar,
   METRIC_NAMESPACE,
   NamingGenerator,
+  parseTelemetryConfig,
   PIPELINE_METRICS,
+  PROJECTED_METRICS,
   STATE_METRICS,
   TELEMETRY_LIMITS,
 } from '@hecaton/core';
@@ -156,6 +159,37 @@ describe.each(SCENARIOS)('telemetry pipeline (%s scenario)', (scenario) => {
     });
   });
 
+  function lambdaEnvironment(): Record<string, string> {
+    const variables = (
+      resources[lambdaId]?.Properties?.Environment as { Variables?: Record<string, unknown> }
+    )?.Variables;
+    expect(variables).toBeDefined();
+    return Object.fromEntries(
+      Object.entries(variables ?? {}).map(([key, value]) => [key, flatten(value)]),
+    );
+  }
+  it('keeps the Enrichment_Lambda environment within the size limit', () => {
+    const environment = lambdaEnvironment();
+    let bytes = 0;
+    for (const [key, value] of Object.entries(environment)) {
+      bytes += Buffer.byteLength(key, 'utf8') + Buffer.byteLength(value, 'utf8');
+    }
+    expect(bytes).toBeLessThanOrEqual(TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes);
+  });
+  it('passes a default Telemetry_Config that parses, projects detection metrics, has no catalog', () => {
+    const raw = lambdaEnvironment()[EnvVar.TELEMETRY_CONFIG];
+    expect(raw).toBeDefined();
+    const parsed = parseTelemetryConfig(JSON.parse(raw as string));
+    expect(parsed.status).toBe('ok');
+    if (parsed.status !== 'ok') return;
+    const enabled = parsed.value.metricProjections
+      .filter((projection) => projection.enabled)
+      .map((projection) => projection.metricName);
+    expect(enabled).toEqual(
+      expect.arrayContaining([PROJECTED_METRICS.invocations, PROJECTED_METRICS.tripToolUseCount]),
+    );
+    expect(parsed.value.sensitiveTools ?? []).toEqual([]);
+  });
   it('has a Failure_Destination queue wired as the on-failure destination', () => {
     const queues = entriesOfType(resources, 'AWS::SQS::Queue').filter(
       ([, resource]) => resource.Properties?.QueueName === naming.enrichmentFailureQueueName(),

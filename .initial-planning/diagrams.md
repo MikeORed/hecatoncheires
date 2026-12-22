@@ -182,8 +182,8 @@ What happens when an agent exceeds thresholds.
 
 > [!note] Status: partly built
 > Built: the alarm to Lambda to IAM to SNS sequence. The three alarms in `AgentPolicyModulator` are dimensioned on `InferenceProfileId` and name the shared breaker Lambda directly as their alarm action. `packages/api/src/handlers/breaker-trip.alarm.ts` resolves that dimension to a role name through the agent registry table, a participant the diagram does not show.
-> Specification: nothing automates the reset. Re-granting is a manual `POST /grants` call, which is what the diagram's closing notes already say.
-> Gap: the diagram says the breaker revokes the invocation shape. `packages/api/src/use-cases/trip-breaker.ts` writes a full deny-all policy to the operating policy instead, so a trip removes every granted shape rather than only invocation. The SNS publish happens, but the topic has no subscription, so no email is delivered.
+> Built (2026-12-21, live-verified on itest): the reset. `POST /breakers/rearm` rewrites the operating policy from the ledger and sets `breakerState=armed`. It answers 409 while the alarm is in ALARM. `GET /breakers` reads the state, and a `BreakerRearmed` notification is published.
+> Gap: the diagram first drew the breaker revoking only the invocation shape. `packages/api/src/use-cases/trip-breaker.ts` writes a full deny-all policy to the operating policy, so a trip removes every granted shape. Decision D12 keeps the deny-all, and the diagram now draws it. The SNS publish happens. The topic has a subscriber only when the deploy passes the `notificationSubscribers` context value, which `cdk.json` does not set. Dev delivered one email through a confirmed subscriber (DEF-P2-01, closed 2026-12-20).
 
 ```mermaid
 sequenceDiagram
@@ -203,14 +203,14 @@ sequenceDiagram
     
     CW->>Alarm: Alarm -> ALARM state
     Alarm->>Lambda: Trigger
-    Lambda->>IAM: Revoke invocation shape (rewrite operating policy)
+    Lambda->>IAM: Write deny-all operating policy
     Lambda->>SNS: Publish breaker-trip notification
     SNS->>Op: Email (config, reason, metric value)
     
     Agent->>Bedrock: InvokeModel (next attempt)
-    Bedrock--xAgent: ACCESS DENIED (invocation shape revoked)
+    Bedrock--xAgent: ACCESS DENIED (deny-all operating policy)
 
-    Note over Op,Lambda: Reset = operator re-grants the invocation shape (same modulator engine)
+    Note over Op,Lambda: Reset = re-arm rewrites the operating policy from the grant ledger (planned, Phase 3 Spec B)
     Note over Op,Lambda: Phase 1: manual re-grant via CLI/console. No auto-reset.
 ```
 
@@ -273,8 +273,8 @@ How a sensitive AWS-backed capability is gated and granted. Replaces an earlier 
 
 > [!note] Status: partly built
 > Built: the grant path. The participant labelled "Policy Modulator" is API Gateway fronting a grant-shape Lambda: `POST /grants` reaches `packages/api/src/handlers/grant-shape.http.ts`, which resolves the agent through the registry, writes the grant to the ledger, and rewrites the operating policy. `DELETE /grants` is the revoke half. The deny-by-default resting state and the absence of any pause-resume step are both accurate.
-> Specification: the time-boxed grant block at the end. There is no expiry sweep and no scheduler.
-> Gap: the grant ledger has TTL on `expiresAt`, so DynamoDB deletes an expired grant row, and no code rewrites the operating policy when that happens. An expired grant keeps its IAM permissions after its ledger row is gone.
+> Built (2026-12-21, live-verified on itest): the time-boxed grant block. A scheduled sweep (`expire-grants`, once a minute) reads the `expiry-index` and removes expired grants from the policy and the ledger.
+> Gap closed: the table TTL on `expiresAt` was removed and the sweep replaces it, so an expired grant no longer keeps its IAM permissions.
 
 ```mermaid
 sequenceDiagram
@@ -370,7 +370,7 @@ What exists after each phase deploys.
 > [!note] Status: partly built
 > Built: the Phase 1 bars for IAM roles and boundaries, inference profiles and guardrails, the policy modulator, and drift detection with SNS. The AppConfig bar is built as a deploy-time write only.
 > Specification: every Phase 2, Phase 3, and Phase 4 bar, and the signals bus infrastructure bar.
-> Gap: the dates are the plan as drafted in June and are not maintained. Current milestone status is in the milestone table in [Hecatoncheires.md](./Hecatoncheires.md).
+> Gap: Per-Config Dashboards and Hardening + Runbooks now belong to Phase 3.1, which lands between Phase 3 and Phase 4, and the Phase 3 section has no bar for breaker re-arm. The dates are the plan as drafted in June and are not maintained. Current milestone status is in the milestone table in [Hecatoncheires.md](./Hecatoncheires.md).
 
 ```mermaid
 gantt
@@ -420,7 +420,7 @@ Every component and edge that a `cdk deploy --all` currently creates.
 > [!note] Status: built
 > Built: everything drawn, on the same transcription basis as diagram 3. Alarm thresholds are synth-time constants taken from the seed JSON, so the alarms have no runtime configuration input.
 > Specification: the telemetry pipeline, the fleet dashboard, and S3 retention are removed from this diagram rather than drawn as future work. They are in diagram 5. The signals bus is in diagram 7.
-> Gap: the AppConfig nodes are written at deploy time. A reader port and adapter exist in `packages/api`, and no handler or use-case calls them, so nothing reads the nodes. The SNS topic has no subscription, so the operator edge from it delivers nothing yet.
+> Gap: the AppConfig nodes are written at deploy time. A reader port and adapter exist in `packages/api`, and no handler or use-case calls them, so nothing reads the nodes. The SNS topic delivers to the operator only when the deploy passes `notificationSubscribers`, which `cdk.json` does not set. Dev ran with one confirmed email subscriber on 2026-12-20 (DEF-P2-01).
 
 ```mermaid
 flowchart TB
@@ -514,7 +514,7 @@ flowchart TB
     DriftL --> OpsBus
 
     subgraph "Notification"
-        SNSTopic["SNS Topic<br/>(no subscription)"]
+        SNSTopic["SNS Topic<br/>(subscribers opt-in)"]
     end
 
     BreakerLambda --> SNSTopic

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fc from 'fast-check';
 import {
   SHAPE_CATALOG,
+  BreakerTrippedError,
   ValidationError,
   ShapeNotFoundError,
   InvalidShapeParametersError,
@@ -10,6 +11,7 @@ import {
 import type { GrantRecord } from '@hecaton/core';
 
 import { grantShape } from './grant-shape.js';
+import type { AgentRegistryRecord } from '../ports/index.js';
 import type { Dependencies } from '../shared/dependencies.js';
 
 function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
@@ -20,6 +22,7 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
+      queryExpiredGrants: vi.fn().mockResolvedValue([]),
     },
     operatingPolicy: {
       writePolicy: vi.fn().mockResolvedValue(undefined),
@@ -258,6 +261,7 @@ describe('Feature: phase-1-api-package-setup', () => {
           deleteGrant: vi.fn().mockResolvedValue(undefined),
           queryGrantsByConfig: vi.fn().mockResolvedValue(existingGrants),
           scanAllConfigs: vi.fn().mockResolvedValue([]),
+          queryExpiredGrants: vi.fn().mockResolvedValue([]),
         },
       });
 
@@ -321,6 +325,7 @@ describe('Feature: phase-1-api-package-setup', () => {
           deleteGrant: vi.fn().mockResolvedValue(undefined),
           queryGrantsByConfig: vi.fn().mockResolvedValue([corruptGrant]),
           scanAllConfigs: vi.fn().mockResolvedValue([]),
+          queryExpiredGrants: vi.fn().mockResolvedValue([]),
         },
       });
 
@@ -333,6 +338,49 @@ describe('Feature: phase-1-api-package-setup', () => {
       expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
       expect(deps.busEmitter.emit).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Profile_Condition for a two-profile agent (grant-shape)', () => {
+  const PROFILE_A = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/aaa111';
+  const PROFILE_B = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/bbb222';
+  const TWO_PROFILE_AGENT: AgentRegistryRecord = {
+    agentId: '01912345-6789-7abc-8def-0123456789ab',
+    configName: 'test-agent',
+    roleName: 'test-role',
+    profiles: [
+      { profileArn: PROFILE_A, profileEntityId: 'aaa111', modelId: 'm-a', label: 'primary' },
+      { profileArn: PROFILE_B, profileEntityId: 'bbb222', modelId: 'm-b', label: 'secondary' },
+    ],
+    agentType: 'AgentCore Managed',
+    guardrailId: 'gr-123',
+    status: 'active',
+    breakerState: 'armed',
+  };
+  const grant: GrantRecord = {
+    grantId: '01912345-6789-7abc-8def-0123456789ab',
+    configName: 'test-agent',
+    shapeName: 'core-invocation',
+    parameters: { inferenceProfileArn: PROFILE_A },
+    grantedAt: '2026-07-20T12:00:00.000Z',
+    grantedBy: 'admin@company.com',
+  };
+
+  it('writes a policy whose Profile_Condition holds both profile ARNs', async () => {
+    const deps = createMockDeps();
+    vi.mocked(deps.agentRegistry.getByConfigName).mockResolvedValue(TWO_PROFILE_AGENT);
+
+    await grantShape(grant, 'test-role', deps);
+
+    const [, , policy] = vi.mocked(deps.operatingPolicy.writePolicy).mock.calls[0];
+    const conditioned = policy.Statement.filter(
+      (s) => s.Condition?.StringEquals?.['bedrock:InferenceProfileArn'] !== undefined,
+    );
+    expect(conditioned).toHaveLength(1);
+    expect(conditioned[0].Condition?.StringEquals?.['bedrock:InferenceProfileArn']).toEqual([
+      PROFILE_A,
+      PROFILE_B,
+    ]);
   });
 });
 
@@ -381,5 +429,75 @@ describe('ActiveGrantCount state metric (grant-shape)', () => {
     });
     await expect(grantShape(added, 'test-role', deps)).resolves.toEqual(added);
     expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Expiry and Tripped_Guard (grant-shape)', () => {
+  const NOW = new Date('2026-08-01T12:00:00.000Z');
+  const base: GrantRecord = {
+    grantId: '01912345-6789-7abc-8def-0123456789aa',
+    configName: 'test-agent',
+    shapeName: 'core-invocation',
+    parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
+    grantedAt: '2026-07-20T12:00:00.000Z',
+    grantedBy: 'admin@company.com',
+  };
+  const fresh: GrantRecord = { ...base, grantId: '01912345-6789-7abc-8def-0123456789ab' };
+
+  it('creates a new record when the identity has only expired rows, and leaves them out of the policy', async () => {
+    const deps = createMockDeps();
+    const expired = { ...base, expiresAt: '2026-08-01T12:00:00.000Z' };
+    vi.mocked(deps.grantLedger.queryGrantsByConfig).mockResolvedValue([expired]);
+    await expect(grantShape(fresh, 'test-role', deps, NOW)).resolves.toEqual(fresh);
+    expect(deps.grantLedger.putGrantIfAbsent).toHaveBeenCalledWith(fresh);
+    expect(deps.operatingPolicy.writePolicy).toHaveBeenCalledOnce();
+  });
+
+  it('returns the active row and changes nothing when an active row holds the identity', async () => {
+    const deps = createMockDeps();
+    const active = { ...base, expiresAt: '2026-08-01T12:00:01.000Z' };
+    const expired = { ...base, grantId: 'old', expiresAt: '2026-07-30T00:00:00.000Z' };
+    vi.mocked(deps.grantLedger.queryGrantsByConfig).mockResolvedValue([expired, active]);
+    await expect(grantShape(fresh, 'test-role', deps, NOW)).resolves.toEqual(active);
+    expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
+    expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
+  });
+
+  it('counts active grants only', async () => {
+    const deps = createMockDeps();
+    const other = {
+      ...base,
+      grantId: 'other',
+      parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/other' },
+      expiresAt: '2026-07-31T00:00:00.000Z',
+    };
+    vi.mocked(deps.grantLedger.queryGrantsByConfig).mockResolvedValue([other]);
+    await grantShape(fresh, 'test-role', deps, NOW);
+    expect(deps.metricEmitter.emit).toHaveBeenCalledWith([expect.objectContaining({ value: 1 })]);
+  });
+
+  it('rejects a request whose expiresAt is at or before now, before any read or write', async () => {
+    const deps = createMockDeps();
+    const request = { ...fresh, expiresAt: NOW.toISOString() };
+    await expect(grantShape(request, 'test-role', deps, NOW)).rejects.toThrow(ValidationError);
+    expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
+    expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
+  });
+
+  it('throws BreakerTrippedError for a tripped agent without any write', async () => {
+    const deps = createMockDeps();
+    vi.mocked(deps.agentRegistry.getByConfigName).mockResolvedValue({
+      agentId: 'a',
+      configName: 'test-agent',
+      roleName: 'test-role',
+      profiles: [],
+      agentType: 'AgentCore Managed',
+      guardrailId: 'gr',
+      status: 'breaker-tripped',
+      breakerState: 'tripped',
+    });
+    await expect(grantShape(fresh, 'test-role', deps, NOW)).rejects.toThrow(BreakerTrippedError);
+    expect(deps.grantLedger.putGrantIfAbsent).not.toHaveBeenCalled();
+    expect(deps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
   });
 });

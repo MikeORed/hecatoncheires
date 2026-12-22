@@ -7,7 +7,11 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { EnvVar, NamingGenerator, TELEMETRY_LIMITS } from '@hecaton/core';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
-import { TelemetryPipeline } from '../../lib/constructs/telemetry-pipeline.construct.js';
+import {
+  TelemetryPipeline,
+  assertLambdaEnvironmentSize,
+} from '../../lib/constructs/telemetry-pipeline.construct.js';
+import { loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
 
 // ---------------------------------------------------------------------------
 // TelemetryPipeline construct assertion tests
@@ -19,7 +23,7 @@ const STAGE = 'test';
 const naming = new NamingGenerator(STAGE);
 const CONFIG_JSON = '{"configVersion":1}';
 
-function synth(withArchive: boolean): Template {
+function synth(withArchive: boolean, storeDays?: number, configJson = CONFIG_JSON): Template {
   const stack = new Stack(new App(), 'TestStack');
   const bus = new events.EventBus(stack, 'OpsBus', { eventBusName: naming.busName() });
   const registry = new dynamodb.Table(stack, 'Registry', {
@@ -28,13 +32,24 @@ function synth(withArchive: boolean): Template {
   });
   const bucket = new s3.Bucket(stack, 'Overflow');
   const logGroup = new logs.LogGroup(stack, 'InvocationLogs');
+  const store = new dynamodb.Table(stack, 'Store', {
+    partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+    sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+  });
+  store.addGlobalSecondaryIndex({
+    indexName: 'gsi1',
+    partitionKey: { name: 'gsi1pk', type: dynamodb.AttributeType.STRING },
+  });
   new TelemetryPipeline(stack, 'TelemetryPipeline', {
     stage: STAGE,
     opsBus: bus,
     registryTable: registry,
     invocationLogGroup: logGroup,
-    telemetryConfigJson: CONFIG_JSON,
+    telemetryConfigJson: configJson,
     archiveBucket: withArchive ? bucket : undefined,
+    ...(storeDays === undefined
+      ? {}
+      : { invocationStoreTable: store, invocationStoreRetentionDays: storeDays }),
   });
   return Template.fromStack(stack);
 }
@@ -58,6 +73,7 @@ const actionsOf = (s: Statement): string[] => (Array.isArray(s.Action) ? s.Actio
 describe('TelemetryPipeline construct', () => {
   const noArchive = synth(false);
   const withArchive = synth(true);
+  const withStore = synth(false, 45);
 
   it('creates the Lambda with the runtime constant and the configured timeout', () => {
     noArchive.hasResourceProperties('AWS::Lambda::Function', {
@@ -147,6 +163,31 @@ describe('TelemetryPipeline construct', () => {
     expect(fn.Properties.Environment.Variables).toHaveProperty(EnvVar.ARCHIVE_BUCKET_NAME);
   });
 
+  it('adds no store variables and no DynamoDB write when the table is absent (Requirement 8.4)', () => {
+    const fn = Object.values(noArchive.findResources('AWS::Lambda::Function'))[0];
+    expect(fn.Properties.Environment.Variables).not.toHaveProperty(
+      EnvVar.INVOCATION_STORE_TABLE_NAME,
+    );
+    expect(fn.Properties.Environment.Variables).not.toHaveProperty(
+      EnvVar.INVOCATION_STORE_RETENTION_DAYS,
+    );
+    expect(roleStatements(noArchive).flatMap(actionsOf)).not.toContain('dynamodb:BatchWriteItem');
+  });
+  it('sets the store variables and one BatchWriteItem statement on the table ARN only (Requirements 8.4, 10.1, 10.4)', () => {
+    const fn = Object.values(withStore.findResources('AWS::Lambda::Function'))[0];
+    const vars = fn.Properties.Environment.Variables;
+    expect(vars[EnvVar.INVOCATION_STORE_TABLE_NAME].Ref).toMatch(/^Store/);
+    expect(vars[EnvVar.INVOCATION_STORE_RETENTION_DAYS]).toBe('45');
+    const writes = roleStatements(withStore).filter((s) =>
+      actionsOf(s).some((a) => a.includes('BatchWriteItem')),
+    );
+    expect(writes).toHaveLength(1);
+    expect(actionsOf(writes[0])).toEqual(['dynamodb:BatchWriteItem']);
+    const resource = writes[0].Resource as { 'Fn::GetAtt': string[] };
+    expect(resource['Fn::GetAtt'][0]).toMatch(/^Store/);
+    expect(resource['Fn::GetAtt']).toHaveLength(2);
+    expect(JSON.stringify(writes[0].Resource)).not.toContain('index');
+  });
   it('creates exactly one all-events subscription filter targeting the Lambda', () => {
     noArchive.resourceCountIs('AWS::Logs::SubscriptionFilter', 1);
     noArchive.hasResourceProperties('AWS::Logs::SubscriptionFilter', {
@@ -164,5 +205,45 @@ describe('TelemetryPipeline construct', () => {
       SourceArn: Match.objectLike({ 'Fn::GetAtt': Match.anyValue() }),
       SourceAccount: Match.objectLike({ Ref: 'AWS::AccountId' }),
     });
+  });
+});
+
+describe('assertLambdaEnvironmentSize (Requirements 1.6, 12.6)', () => {
+  const limit = TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes;
+
+  it('counts the UTF-8 bytes of keys and values', () => {
+    expect(() => assertLambdaEnvironmentSize({ K: 'a'.repeat(limit - 1) })).not.toThrow();
+    expect(() => assertLambdaEnvironmentSize({ K: 'a'.repeat(limit) })).toThrow(/over the limit/);
+    // U+00E9 is two bytes: 1 + 2 * 2048 = 4097.
+    expect(() => assertLambdaEnvironmentSize({ K: '\u00e9'.repeat(2048) })).toThrow(/4097 bytes/);
+  });
+
+  it('accepts the default document with the other pipeline variables', () => {
+    const json = loadTelemetryConfig().json;
+    expect(() => synth(true, 45, json)).not.toThrow();
+  });
+
+  it('accepts a catalog that fits', () => {
+    const base = loadTelemetryConfig().value;
+    const sensitiveTools = Array.from({ length: 5 }, (_, i) => ({
+      pattern: `tool-${i}-*`,
+      action: 'trip' as const,
+    }));
+    expect(() => synth(true, 45, JSON.stringify({ ...base, sensitiveTools }))).not.toThrow();
+  });
+
+  it('rejects a catalog that exceeds the limit, naming total, limit and largest variable', () => {
+    const base = loadTelemetryConfig().value;
+    const sensitiveTools = Array.from({ length: 50 }, (_, i) => ({
+      pattern: `${'x'.repeat(100)}-${i}`,
+      action: 'trip' as const,
+    }));
+    const json = JSON.stringify({ ...base, sensitiveTools });
+    expect(() => synth(true, 45, json)).toThrow(
+      new RegExp(
+        `over the limit of ${limit} bytes.*largest variable is ${EnvVar.TELEMETRY_CONFIG}`,
+      ),
+    );
+    expect(() => synth(true, 45, json)).toThrow(/is \d+ bytes/);
   });
 });

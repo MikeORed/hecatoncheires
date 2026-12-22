@@ -29,5 +29,7 @@
   "toolNames": [],
   "toolNamesTruncated": false,
   "toolUseCount": 0,
-  "bodyOverflowed": false
+  "bodyOverflowed": false,
+  "notifyToolCount": 0,
+  "tripToolCount": 0
 }

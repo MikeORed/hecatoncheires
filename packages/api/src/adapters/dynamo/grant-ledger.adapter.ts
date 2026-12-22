@@ -5,12 +5,17 @@ import {
   DeleteItemCommand,
   QueryCommand,
   ScanCommand,
+  type AttributeValue,
+  type QueryCommandOutput,
 } from '@aws-sdk/client-dynamodb';
 import type { GrantRecord } from '@hecaton/core';
 import { GrantConflictError, InternalError } from '@hecaton/core';
 
 import type { GrantLedgerPort, PutGrantResult } from '../../ports/grant-ledger.port.js';
 import { toPersistence, fromPersistence } from './dto/grant-record.mapper.js';
+
+const EXPIRY_INDEX_NAME = 'expiry-index';
+const EXPIRY_SCOPE = 'GRANT';
 
 export class GrantLedgerAdapter implements GrantLedgerPort {
   constructor(
@@ -119,6 +124,42 @@ export class GrantLedgerAdapter implements GrantLedgerPort {
       return (result.Items ?? []).map(fromPersistence);
     } catch (err) {
       throw new InternalError('Failed to scan all configs', {
+        originalError: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  async queryExpiredGrants(at: string): Promise<GrantRecord[]> {
+    const atInstant = new Date(at);
+    if (Number.isNaN(atInstant.getTime())) {
+      throw new InternalError('Failed to query expired grants', {
+        originalError: 'Invalid instant',
+      });
+    }
+    // The index sort key is the normalized form, so normalize the bound the same way.
+    const normalizedAt = atInstant.toISOString();
+    try {
+      const grants: GrantRecord[] = [];
+      let exclusiveStartKey: Record<string, AttributeValue> | undefined;
+      do {
+        const result: QueryCommandOutput = await this.client.send(
+          new QueryCommand({
+            TableName: this.tableName,
+            IndexName: EXPIRY_INDEX_NAME,
+            KeyConditionExpression: 'expiryScope = :scope AND expiryAt <= :at',
+            ExpressionAttributeValues: {
+              ':scope': { S: EXPIRY_SCOPE },
+              ':at': { S: normalizedAt },
+            },
+            ExclusiveStartKey: exclusiveStartKey,
+          }),
+        );
+        grants.push(...(result.Items ?? []).map(fromPersistence));
+        exclusiveStartKey = result.LastEvaluatedKey;
+      } while (exclusiveStartKey !== undefined);
+      return grants;
+    } catch (err) {
+      throw new InternalError('Failed to query expired grants', {
         originalError: err instanceof Error ? err.message : String(err),
       });
     }

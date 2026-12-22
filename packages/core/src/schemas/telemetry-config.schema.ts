@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+import {
+  DEFAULT_TOOL_ACTION,
+  SENSITIVE_TOOL_LIMITS,
+  TOOL_ACTIONS,
+} from '../constants/telemetry.js';
+import type { ToolAction } from '../constants/telemetry.js';
 import { formatPath } from './format-zod-issues.js';
 import { MetricUnitSchema } from './metric-datum.schema.js';
 
@@ -15,6 +21,7 @@ export const CANONICAL_NUMERIC_FIELDS = [
   'cacheWriteInputTokens',
   'latencyMs',
   'toolUseCount',
+  'tripToolCount',
 ] as const;
 
 /**
@@ -92,19 +99,106 @@ export const MetricProjectionSchema = z.object({
   when: WhenClauseSchema.optional(),
 });
 
+const SinksSchema = z.object({
+  opsEvents: SinkEntrySchema,
+  canonicalArchive: SinkEntrySchema,
+  metrics: SinkEntrySchema,
+  /** Optional so documents written before the invocation store still parse. Absent means enabled and required. */
+  invocationStore: SinkEntrySchema.optional(),
+});
+
+export interface ResolvedSinkSetting {
+  readonly enabled: boolean;
+  readonly required: boolean;
+}
+
+export interface ResolvedSinkPolicy {
+  readonly opsEvents: ResolvedSinkSetting;
+  readonly canonicalArchive: ResolvedSinkSetting;
+  readonly metrics: ResolvedSinkSetting;
+  readonly invocationStore: ResolvedSinkSetting;
+}
+
+/**
+ * One Sensitive_Tool_Catalog entry. `pattern` is an exact tool name, or uses `*` as the only
+ * wildcard. `action` defaults to `notify`.
+ */
+export const SensitiveToolEntrySchema = z
+  .object({
+    pattern: z
+      .string()
+      .min(1)
+      .max(SENSITIVE_TOOL_LIMITS.maxPatternLength)
+      .refine((p) => p === p.trim(), 'pattern must not have leading or trailing whitespace'),
+    action: z.enum(TOOL_ACTIONS).optional(),
+  })
+  .strict();
+
+export type SensitiveToolEntry = z.infer<typeof SensitiveToolEntrySchema>;
+
+export interface ResolvedCatalogEntry {
+  readonly pattern: string;
+  readonly action: ToolAction;
+}
+
+type SensitiveToolsInput = { readonly sensitiveTools?: readonly SensitiveToolEntry[] | undefined };
+
+/** The catalog with `action` filled in. An absent list resolves to the empty catalog. */
+export function resolveSensitiveToolCatalog(
+  config: SensitiveToolsInput,
+): readonly ResolvedCatalogEntry[] {
+  return (config.sensitiveTools ?? []).map((entry) => ({
+    pattern: entry.pattern,
+    action: entry.action ?? DEFAULT_TOOL_ACTION,
+  }));
+}
+
+function resolveSinks(
+  sinks: z.infer<typeof SinksSchema>,
+  catalog: readonly ResolvedCatalogEntry[] = [],
+): ResolvedSinkPolicy {
+  const { opsEvents, canonicalArchive, metrics, invocationStore } = sinks;
+  const hasTrip = catalog.some((entry) => entry.action === 'trip');
+  return {
+    opsEvents: { enabled: opsEvents.enabled, required: opsEvents.required ?? true },
+    canonicalArchive: {
+      enabled: canonicalArchive.enabled,
+      required: canonicalArchive.required ?? false,
+    },
+    metrics: { enabled: metrics.enabled, required: metrics.required ?? hasTrip },
+    invocationStore: {
+      enabled: invocationStore?.enabled ?? true,
+      required: invocationStore?.required ?? true,
+    },
+  };
+}
+
 export const TelemetryConfigSchema = z
   .object({
     configVersion: z.literal(1),
-    sinks: z.object({
-      opsEvents: SinkEntrySchema,
-      canonicalArchive: SinkEntrySchema,
-      metrics: SinkEntrySchema,
-    }),
+    sinks: SinksSchema,
     metricProjections: z.array(MetricProjectionSchema).max(20),
+    sensitiveTools: z
+      .array(SensitiveToolEntrySchema)
+      .max(SENSITIVE_TOOL_LIMITS.maxEntries)
+      .optional(),
   })
   .superRefine((config, ctx) => {
-    const { opsEvents, canonicalArchive, metrics } = config.sinks;
-    if (!opsEvents.enabled && !canonicalArchive.enabled && !metrics.enabled) {
+    const seenPatterns = new Map<string, number>();
+    (config.sensitiveTools ?? []).forEach((entry, index) => {
+      const first = seenPatterns.get(entry.pattern);
+      if (first === undefined) {
+        seenPatterns.set(entry.pattern, index);
+        return;
+      }
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['sensitiveTools', index],
+        message: `duplicate pattern, same as sensitiveTools[${first}]`,
+      });
+    });
+    const resolved = resolveSinks(config.sinks);
+    if (!Object.values(resolved).some((sink) => sink.enabled)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['sinks'],
@@ -155,26 +249,10 @@ export function parseTelemetryConfig(input: unknown): TelemetryConfigParseResult
   };
 }
 
-export interface ResolvedSinkSetting {
-  readonly enabled: boolean;
-  readonly required: boolean;
-}
-
-export interface ResolvedSinkPolicy {
-  readonly opsEvents: ResolvedSinkSetting;
-  readonly canonicalArchive: ResolvedSinkSetting;
-  readonly metrics: ResolvedSinkSetting;
-}
-
-/** Applies the default `required` values: true for ops events, false for archive and metrics (Requirement 30.8). */
+/**
+ * Applies the default `required` values: true for ops events, false for archive and metrics
+ * (Requirement 30.8). An absent `invocationStore` entry resolves to enabled and required (Requirement 4.2).
+ */
 export function resolveSinkPolicy(config: TelemetryConfig): ResolvedSinkPolicy {
-  const { opsEvents, canonicalArchive, metrics } = config.sinks;
-  return {
-    opsEvents: { enabled: opsEvents.enabled, required: opsEvents.required ?? true },
-    canonicalArchive: {
-      enabled: canonicalArchive.enabled,
-      required: canonicalArchive.required ?? false,
-    },
-    metrics: { enabled: metrics.enabled, required: metrics.required ?? false },
-  };
+  return resolveSinks(config.sinks, resolveSensitiveToolCatalog(config));
 }

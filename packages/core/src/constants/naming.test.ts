@@ -41,6 +41,16 @@ describe('NamingGenerator', () => {
       });
     });
 
+    it('speedAlarmName and toolAlarmName produce correct patterns', () => {
+      expect(naming.speedAlarmName(configName)).toBe('hecaton-dev-sre-ops-speed-alarm');
+      expect(naming.toolAlarmName(configName)).toBe('hecaton-dev-sre-ops-tool-alarm');
+    });
+
+    it('parseCompositeAlarmName returns undefined for the speed and tool alarm names', () => {
+      expect(naming.parseCompositeAlarmName(naming.speedAlarmName(configName))).toBeUndefined();
+      expect(naming.parseCompositeAlarmName(naming.toolAlarmName(configName))).toBeUndefined();
+    });
+
     it('multiProfileName produces correct pattern', () => {
       expect(naming.multiProfileName(configName, 'primary')).toBe(
         'hecaton-dev-sre-ops-primary-profile',
@@ -95,6 +105,10 @@ describe('NamingGenerator', () => {
 
     it('apiGatewayName produces correct pattern', () => {
       expect(naming.apiGatewayName()).toBe('hecaton-dev-api');
+    });
+
+    it('invocationStoreTableName produces correct pattern', () => {
+      expect(naming.invocationStoreTableName()).toBe('hecaton-dev-invocation-store');
     });
 
     it('agentRegistryTableName produces correct pattern', () => {
@@ -195,7 +209,12 @@ describe('NamingGenerator', () => {
         subscriptionFilter: 'hecaton-dev-enrich-invocation-log',
         failureQueue: 'hecaton-dev-enrich-failures',
         routingDlq: 'hecaton-dev-routing-dlq',
-        rules: { breaker: 'hecaton-dev-notify-breaker', drift: 'hecaton-dev-notify-drift' },
+        rules: {
+          breaker: 'hecaton-dev-notify-breaker',
+          drift: 'hecaton-dev-notify-drift',
+          rearm: 'hecaton-dev-notify-rearm',
+          sensitiveTool: 'hecaton-dev-notify-sensitive-tool',
+        },
         dashboard: 'hecaton-dev-fleet',
       },
       {
@@ -204,7 +223,12 @@ describe('NamingGenerator', () => {
         subscriptionFilter: 'hecaton-itest-enrich-invocation-log',
         failureQueue: 'hecaton-itest-enrich-failures',
         routingDlq: 'hecaton-itest-routing-dlq',
-        rules: { breaker: 'hecaton-itest-notify-breaker', drift: 'hecaton-itest-notify-drift' },
+        rules: {
+          breaker: 'hecaton-itest-notify-breaker',
+          drift: 'hecaton-itest-notify-drift',
+          rearm: 'hecaton-itest-notify-rearm',
+          sensitiveTool: 'hecaton-itest-notify-sensitive-tool',
+        },
         dashboard: 'hecaton-itest-fleet',
       },
     ])('follow hecaton-{stage}-{purpose} for stage $stage', (expected) => {

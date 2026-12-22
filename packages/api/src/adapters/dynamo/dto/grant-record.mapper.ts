@@ -18,6 +18,9 @@ export function toPersistence(grant: GrantRecord): Record<string, AttributeValue
 
   if (grant.expiresAt !== undefined) {
     item['expiresAt'] = { S: grant.expiresAt };
+    // Sparse expiry-index keys: constant partition, normalized fixed-width sort key.
+    item['expiryScope'] = { S: 'GRANT' };
+    item['expiryAt'] = { S: new Date(grant.expiresAt).toISOString() };
   }
 
   return item;

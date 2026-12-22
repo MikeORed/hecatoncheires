@@ -46,6 +46,42 @@ export const METRIC_DIMENSIONS = {
   sink: 'Sink',
 } as const;
 
+/**
+ * Metric names that a Telemetry_Config projection publishes and a detection alarm reads, defined
+ * once so the projection, the alarm, and the synth check cannot drift apart.
+ */
+export const PROJECTED_METRICS = {
+  invocations: 'Invocations',
+  tripToolUseCount: 'TripToolUseCount',
+} as const;
+
+/** Actions of a Sensitive_Tool_Catalog entry. `trip` wins over `notify`. */
+export const TOOL_ACTIONS = ['notify', 'trip'] as const;
+export type ToolAction = (typeof TOOL_ACTIONS)[number];
+/** Action of a catalog entry that gives none. */
+export const DEFAULT_TOOL_ACTION: ToolAction = 'notify';
+
+/** Limits of the Sensitive_Tool_Catalog in the Telemetry_Config. */
+export const SENSITIVE_TOOL_LIMITS = { maxEntries: 50, maxPatternLength: 128 } as const;
+
+/** Defaults of the Detection_Thresholds: Speed_Alarm and Tool_Alarm. */
+export const DETECTION_DEFAULTS = {
+  speed: { periodSeconds: 60, threshold: 300 },
+  tool: { periodSeconds: 60, threshold: 1 },
+} as const;
+
+/** Limits of the detection alarms and the Composite_Alarm. */
+export const DETECTION_LIMITS = {
+  /** CloudWatch: underlying alarms of one composite alarm. */
+  maxCompositeComponents: 100,
+  /** CloudWatch: length of a composite alarm rule expression. */
+  maxCompositeRuleLength: 10_240,
+  /** The projected metrics are standard resolution, so periods are multiples of 60 seconds. */
+  periodStepSeconds: 60,
+  /** Design cap, not a CloudWatch limit. */
+  maxPeriodSeconds: 3_600,
+} as const;
+
 /** Metric identity that one alarm reads: namespace, metric name, and dimension names. */
 export interface AlarmMetric {
   readonly namespace: string;
@@ -89,7 +125,22 @@ export const ALARM_METRICS = {
       METRIC_DIMENSIONS.profileEntityId,
     ],
   },
-} as const satisfies Record<'token' | 'block' | 'observation', AlarmMetric>;
+  /**
+   * Records per config and stage, for the Speed_Alarm. The `Invocations` metric has no profile
+   * dimension, so the alarm is per config.
+   */
+  speed: {
+    namespace: METRIC_NAMESPACE,
+    metricName: PROJECTED_METRICS.invocations,
+    dimensions: [METRIC_DIMENSIONS.configName, METRIC_DIMENSIONS.stage],
+  },
+  /** Trip-action tool requests per config and stage, for the Tool_Alarm. */
+  tool: {
+    namespace: METRIC_NAMESPACE,
+    metricName: PROJECTED_METRICS.tripToolUseCount,
+    dimensions: [METRIC_DIMENSIONS.configName, METRIC_DIMENSIONS.stage],
+  },
+} as const satisfies Record<'token' | 'block' | 'observation' | 'speed' | 'tool', AlarmMetric>;
 
 /**
  * Pipeline health metrics that the Enrichment_Lambda publishes once per batch from its use-case
@@ -109,6 +160,11 @@ export const PIPELINE_METRICS = {
    * the batch; one datum per non-empty batch (Requirement 16.7). Dimensions: Stage only.
    */
   subscriptionLagMs: 'SubscriptionLagMs',
+  /**
+   * Largest (handler start minus `occurredAt`) of the derived records of a batch. Includes the
+   * Bedrock delivery delay. Dimensions: Stage.
+   */
+  logDeliveryLagMs: 'LogDeliveryLagMs',
 } as const;
 
 /** Reasons for skipping a record: the `Reason` dimension values of `RecordsSkipped`. */
@@ -122,6 +178,7 @@ export const FAILED_SINK_VALUES = [
   'metrics',
   'decode',
   'registry',
+  'invocation-store',
 ] as const;
 export type FailedSink = (typeof FAILED_SINK_VALUES)[number];
 
@@ -159,6 +216,43 @@ export const TELEMETRY_LIMITS = {
   overflowRetentionDays: 90,
   /** Overflow_Bucket abort of incomplete multipart uploads (Requirement 20.2). */
   multipartAbortDays: 7,
+  /** Invocation_Store Hot_Window: `ttl` is `occurredAt` plus this many days. */
+  invocationStoreRetentionDays: 30,
+  /** Maximum span of one window query, in days. */
+  invocationQueryMaxWindowDays: 7,
+  /** Maximum page size of a window query. */
+  invocationQueryMaxLimit: 500,
+  /** Page size of a window query when the caller gives none. */
+  invocationQueryDefaultLimit: 100,
+  /** `BatchWriteItem` maximum entries per request. */
+  invocationStoreWriteChunk: 25,
+  /** Item size cap, below the 400 KB DynamoDB item limit. */
+  invocationStoreMaxItemBytes: 400_000,
+  /** Attempts of one `BatchWriteItem` chunk, counting the first. */
+  invocationStoreRetryMaxAttempts: 4,
+  /** Backoff base delay of unprocessed-item retries. */
+  invocationStoreRetryBaseDelayMs: 50,
+  /** Backoff delay cap of unprocessed-item retries. */
+  invocationStoreRetryMaxDelayMs: 1_000,
+  /** Lambda limit on the total size of the environment variables: 4 KB. */
+  lambdaEnvironmentMaxBytes: 4_096,
+} as const;
+
+/**
+ * Invocation_Store key attribute names: the contract between the CDK table definition and the
+ * DynamoDB adapter.
+ */
+export const INVOCATION_STORE_ATTRIBUTES = {
+  pk: 'pk',
+  sk: 'sk',
+  gsi1pk: 'gsi1pk',
+  gsi1sk: 'gsi1sk',
+  ttl: 'ttl',
+} as const;
+
+/** Invocation_Store index names: `requestLookup` is a keys-only GSI on the request ID. */
+export const INVOCATION_STORE_INDEXES = {
+  requestLookup: 'gsi1',
 } as const;
 
 /**
@@ -219,6 +313,10 @@ export const BUS_RULE_CONTRACT = {
     source: [EVENT_SOURCE.API],
     'detail-type': [EVENT_DETAIL_TYPE.BREAKER_TRIPPED],
   },
+  breakerRearmed: {
+    source: [EVENT_SOURCE.API],
+    'detail-type': [EVENT_DETAIL_TYPE.BREAKER_REARMED],
+  },
   capabilityChanged: {
     source: [EVENT_SOURCE.API],
     'detail-type': [EVENT_DETAIL_TYPE.CAPABILITY_CHANGED],
@@ -230,5 +328,11 @@ export const BUS_RULE_CONTRACT = {
   driftDetected: {
     source: [EVENT_SOURCE.DRIFT],
     'detail-type': [EVENT_DETAIL_TYPE.DRIFT_DETECTED],
+  },
+  /** `InvocationEnriched` events of a record with at least one notify-action tool match. */
+  notifySensitiveTool: {
+    source: [EVENT_SOURCE.ENRICHMENT],
+    'detail-type': [EVENT_DETAIL_TYPE.INVOCATION_ENRICHED],
+    detail: { invocation: { notifyToolCount: [{ numeric: ['>', 0] }] } },
   },
 } as const satisfies Record<string, BusRulePattern>;

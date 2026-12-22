@@ -54,6 +54,37 @@ const arbGrantRecord: fc.Arbitrary<GrantRecord> = fc
     ...(expiresAt !== undefined ? { expiresAt } : {}),
   }));
 
+describe('expiry-index attributes', () => {
+  const base: GrantRecord = {
+    configName: 'cfg',
+    shapeName: 'shape',
+    parameters: {},
+    grantedAt: '2025-01-01T00:00:00.000Z',
+    grantedBy: 'alice',
+  };
+
+  it('writes expiryScope and a normalized expiryAt when expiresAt is present', () => {
+    const item = toPersistence({ ...base, expiresAt: '2025-01-02T03:04:05Z' });
+    expect(item['expiryScope']).toEqual({ S: 'GRANT' });
+    expect(item['expiryAt']).toEqual({ S: '2025-01-02T03:04:05.000Z' });
+    expect(item['expiresAt']).toEqual({ S: '2025-01-02T03:04:05Z' });
+  });
+
+  it('omits both attributes when expiresAt is absent', () => {
+    const item = toPersistence(base);
+    expect(item).not.toHaveProperty('expiryScope');
+    expect(item).not.toHaveProperty('expiryAt');
+  });
+
+  it('fromPersistence ignores expiryScope and expiryAt', () => {
+    const grant = { ...base, expiresAt: '2025-01-02T03:04:05Z' };
+    const restored = fromPersistence(toPersistence(grant));
+    expect(restored).toEqual(grant);
+    expect(restored).not.toHaveProperty('expiryScope');
+    expect(restored).not.toHaveProperty('expiryAt');
+  });
+});
+
 describe('Feature: phase-1-api-package-setup', () => {
   describe('Property 1: Persistence mapper round-trip', () => {
     it('for any valid GrantRecord, toPersistence then fromPersistence produces an equivalent object', () => {

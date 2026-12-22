@@ -51,19 +51,95 @@ const arbFoundationModelId = fc.constantFrom(
 
 const arbTokenCount = fc.integer({ min: 0, max: 2_000_000 });
 
-/**
- * ISO 8601 UTC timestamp, either at second precision, as Bedrock writes the raw `timestamp`, or
- * with milliseconds, which the schema also accepts.
- */
-const arbOccurredAt = fc
-  .tuple(
-    fc.date({ min: new Date('2024-01-01T00:00:00Z'), max: new Date('2030-12-31T23:59:59Z') }),
-    fc.boolean(),
-  )
-  .map(([date, withMillis]) =>
-    withMillis ? date.toISOString() : `${date.toISOString().slice(0, 19)}Z`,
-  );
+/** Format an instant as second-precision (`...:56Z`) or millisecond-precision (`...:56.123Z`). */
+function formatInstant(date: Date, withMillis: boolean): string {
+  return withMillis ? date.toISOString() : `${date.toISOString().slice(0, 19)}Z`;
+}
 
+/** How `occurredAt` is generated. */
+export type OccurredAtMode =
+  /** Any instant, with or without fractional seconds. The default. */
+  | 'any'
+  /** Second precision only: `2026-12-19T21:39:56Z`. */
+  | 'whole-seconds'
+  /** Millisecond precision only: `2026-12-19T21:39:56.123Z`. */
+  | 'fractional'
+  /** Within one second of a UTC midnight, with and without fractional seconds. */
+  | 'day-boundary';
+
+/** How `configName` or `requestId` is generated. */
+export type SeparatorMode =
+  /** Never contains `#`. The default. */
+  | 'free'
+  /** Always contains at least one `#`. */
+  | 'containing'
+  /** Either of the above. */
+  | 'mixed';
+
+/** Options of `arbEnrichedInvocationWith`. Every option defaults to the plain behavior. */
+export interface EnrichedInvocationOptions {
+  readonly configName?: SeparatorMode;
+  readonly requestId?: SeparatorMode;
+  readonly occurredAt?: OccurredAtMode;
+}
+
+const arbAnyDate = fc.date({
+  min: new Date('2024-01-01T00:00:00Z'),
+  max: new Date('2030-12-31T23:59:59Z'),
+});
+
+/** An instant within one second before or after a UTC midnight, in whole milliseconds. */
+const arbNearDayBoundary: fc.Arbitrary<Date> = fc
+  .tuple(
+    fc.integer({
+      min: Date.UTC(2024, 0, 2) / 86_400_000,
+      max: Date.UTC(2030, 11, 30) / 86_400_000,
+    }),
+    fc.integer({ min: -1000, max: 1000 }),
+  )
+  .map(([day, offsetMs]) => new Date(day * 86_400_000 + offsetMs));
+
+/**
+ * ISO 8601 UTC timestamp. The default is either second precision, as Bedrock writes the raw
+ * `timestamp`, or milliseconds, which the schema also accepts.
+ */
+function arbOccurredAtFor(mode: OccurredAtMode): fc.Arbitrary<string> {
+  switch (mode) {
+    case 'whole-seconds':
+      return arbAnyDate.map((date) => formatInstant(date, false));
+    case 'fractional':
+      return arbAnyDate.map((date) => formatInstant(date, true));
+    case 'day-boundary':
+      return fc
+        .tuple(arbNearDayBoundary, fc.boolean())
+        .map(([date, withMillis]) => formatInstant(date, withMillis));
+    case 'any':
+      return fc.tuple(arbAnyDate, fc.boolean()).map(([date, m]) => formatInstant(date, m));
+  }
+}
+
+const arbOccurredAt = arbOccurredAtFor('any');
+
+/** Insert `#` at a generated position of a token, so the result holds at least one. */
+function withSeparator(arb: fc.Arbitrary<string>): fc.Arbitrary<string> {
+  return fc
+    .tuple(arb, fc.nat(), fc.constantFrom('#', '##'))
+    .map(
+      ([value, at, sep]) =>
+        `${value.slice(0, at % (value.length + 1))}${sep}${value.slice(at % (value.length + 1))}`,
+    );
+}
+
+function arbWithMode(arb: fc.Arbitrary<string>, mode: SeparatorMode): fc.Arbitrary<string> {
+  switch (mode) {
+    case 'free':
+      return arb;
+    case 'containing':
+      return withSeparator(arb);
+    case 'mixed':
+      return fc.oneof(arb, withSeparator(arb));
+  }
+}
 /** Tool names in the form of Bedrock tool specs (`read`, `web_fetch`): one lowercase token. */
 const arbToolName = fc.stringMatching(/^[a-z][a-z0-9_-]{0,31}$/);
 
@@ -155,53 +231,71 @@ function arbOutputBodyFields(outcome: GuardrailOutcome): fc.Arbitrary<OutputBody
  * - Every string is a single identifier-like token: there is no text that resembles a prompt, a
  *   completion, or a tool input, so content-sentinel checks cannot match a generated value.
  */
-export const arbEnrichedInvocation: fc.Arbitrary<EnrichedInvocation> = fc
-  .record({
-    requestId: fc.uuid(),
-    occurredAt: arbOccurredAt,
-    accountId: fc.option(arbAccountId, { nil: null }),
-    region: fc.option(arbRegion, { nil: null }),
-    inferenceRegion: fc.option(arbRegion, { nil: null }),
-    operation: fc.option(arbOperation, { nil: null }),
-    stage: arbStage,
-    configName: arbConfigName,
-    agentId: fc.uuid(),
-    profileEntityId: arbResourceId,
-    profileLabel: arbModelBindingLabel,
-    foundationModelId: arbFoundationModelId,
-    inputTokens: arbTokenCount,
-    outputTokens: arbTokenCount,
-    cacheReadInputTokens: arbTokenCount,
-    cacheWriteInputTokens: arbTokenCount,
-    body: fc.constantFrom(...GuardrailOutcomeSchema.options).chain(arbOutputBodyFields),
-    bodyOverflowed: fc.boolean(),
-  })
-  .map((f): EnrichedInvocation => ({
-    canonicalVersion: 1,
-    invocationId: `bedrock:${f.requestId}`,
-    requestId: f.requestId,
-    occurredAt: f.occurredAt,
-    accountId: f.accountId,
-    region: f.region,
-    inferenceRegion: f.inferenceRegion,
-    operation: f.operation,
-    stage: f.stage,
-    configName: f.configName,
-    agentId: f.agentId,
-    roleName: new NamingGenerator(f.stage).roleName(f.configName),
-    profileEntityId: f.profileEntityId,
-    profileLabel: f.profileLabel,
-    foundationModelId: f.foundationModelId,
-    inputTokens: f.inputTokens,
-    outputTokens: f.outputTokens,
-    totalTokens: f.inputTokens + f.outputTokens,
-    cacheReadInputTokens: f.cacheReadInputTokens,
-    cacheWriteInputTokens: f.cacheWriteInputTokens,
-    latencyMs: f.body.latencyMs,
-    stopReason: f.body.stopReason,
-    guardrail: f.body.guardrail,
-    toolNames: f.body.toolNames,
-    toolNamesTruncated: f.body.toolNamesTruncated,
-    toolUseCount: f.body.toolUseCount,
-    bodyOverflowed: f.bodyOverflowed,
-  }));
+export function arbEnrichedInvocationWith(
+  options: EnrichedInvocationOptions = {},
+): fc.Arbitrary<EnrichedInvocation> {
+  const { configName = 'free', requestId = 'free', occurredAt = 'any' } = options;
+  return fc
+    .record({
+      requestId: arbWithMode(fc.uuid(), requestId),
+      occurredAt: occurredAt === 'any' ? arbOccurredAt : arbOccurredAtFor(occurredAt),
+      accountId: fc.option(arbAccountId, { nil: null }),
+      region: fc.option(arbRegion, { nil: null }),
+      inferenceRegion: fc.option(arbRegion, { nil: null }),
+      operation: fc.option(arbOperation, { nil: null }),
+      stage: arbStage,
+      configName: arbWithMode(arbConfigName, configName),
+      agentId: fc.uuid(),
+      profileEntityId: arbResourceId,
+      profileLabel: arbModelBindingLabel,
+      foundationModelId: arbFoundationModelId,
+      inputTokens: arbTokenCount,
+      outputTokens: arbTokenCount,
+      cacheReadInputTokens: arbTokenCount,
+      cacheWriteInputTokens: arbTokenCount,
+      body: fc.constantFrom(...GuardrailOutcomeSchema.options).chain(arbOutputBodyFields),
+      bodyOverflowed: fc.boolean(),
+      countsPresent: fc.boolean(),
+      notifySeed: fc.nat(),
+      tripSeed: fc.nat(),
+    })
+    .map((f): EnrichedInvocation => {
+      // Both counts are present or both absent. Present counts sum to at most `toolUseCount`.
+      const notifyToolCount = f.notifySeed % (f.body.toolUseCount + 1);
+      const tripToolCount = f.tripSeed % (f.body.toolUseCount - notifyToolCount + 1);
+      return {
+        canonicalVersion: 1,
+        invocationId: `bedrock:${f.requestId}`,
+        requestId: f.requestId,
+        occurredAt: f.occurredAt,
+        accountId: f.accountId,
+        region: f.region,
+        inferenceRegion: f.inferenceRegion,
+        operation: f.operation,
+        stage: f.stage,
+        configName: f.configName,
+        agentId: f.agentId,
+        roleName: new NamingGenerator(f.stage).roleName(f.configName),
+        profileEntityId: f.profileEntityId,
+        profileLabel: f.profileLabel,
+        foundationModelId: f.foundationModelId,
+        inputTokens: f.inputTokens,
+        outputTokens: f.outputTokens,
+        totalTokens: f.inputTokens + f.outputTokens,
+        cacheReadInputTokens: f.cacheReadInputTokens,
+        cacheWriteInputTokens: f.cacheWriteInputTokens,
+        latencyMs: f.body.latencyMs,
+        stopReason: f.body.stopReason,
+        guardrail: f.body.guardrail,
+        toolNames: f.body.toolNames,
+        toolNamesTruncated: f.body.toolNamesTruncated,
+        toolUseCount: f.body.toolUseCount,
+        bodyOverflowed: f.bodyOverflowed,
+        ...(f.countsPresent ? { notifyToolCount, tripToolCount } : {}),
+      };
+    });
+}
+
+/** The default generator: #-free configName and 
+equestId, any occurredAt. */
+export const arbEnrichedInvocation: fc.Arbitrary<EnrichedInvocation> = arbEnrichedInvocationWith();

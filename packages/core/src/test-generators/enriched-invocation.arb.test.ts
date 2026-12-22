@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { arbEnrichedInvocation } from './enriched-invocation.arb.js';
+import { arbEnrichedInvocation, arbEnrichedInvocationWith } from './enriched-invocation.arb.js';
+import { arbRawInvocationRecordWithFreeText } from './raw-invocation-record.arb.js';
 import { EnrichedInvocationSchemaV1, GuardrailOutcomeSchema } from '../schemas/index.js';
 import type { EnrichedInvocation } from '../types/index.js';
 
@@ -82,6 +83,63 @@ describe('arbEnrichedInvocation', () => {
     for (const inv of samples) {
       for (const text of stringsIn(inv)) {
         expect(text).toMatch(/^[\w.:-]+$/);
+      }
+    }
+  });
+});
+
+describe('arbEnrichedInvocationWith', () => {
+  const sample = (options: Parameters<typeof arbEnrichedInvocationWith>[0]) =>
+    fc.sample(arbEnrichedInvocationWith(options), { numRuns: 200, seed: 7 });
+
+  it('generates #-free values by default and #-containing values on request', () => {
+    for (const inv of sample({})) {
+      expect(inv.configName).not.toContain('#');
+      expect(inv.requestId).not.toContain('#');
+    }
+    const containing = sample({ configName: 'containing', requestId: 'containing' });
+    for (const inv of containing) {
+      expect(inv.configName).toContain('#');
+      expect(inv.requestId).toContain('#');
+      expect(inv.invocationId).toBe(`bedrock:${inv.requestId}`);
+      expect(EnrichedInvocationSchemaV1.parse(inv)).toStrictEqual(inv);
+    }
+    const mixed = sample({ configName: 'mixed' }).map((inv) => inv.configName.includes('#'));
+    expect(new Set(mixed)).toEqual(new Set([false, true]));
+  });
+
+  it('generates occurredAt with and without fractional seconds', () => {
+    const fractional = /\.\d{3}Z$/;
+    expect(
+      sample({ occurredAt: 'whole-seconds' }).every((i) => !fractional.test(i.occurredAt)),
+    ).toBe(true);
+    expect(sample({ occurredAt: 'fractional' }).every((i) => fractional.test(i.occurredAt))).toBe(
+      true,
+    );
+    expect(new Set(sample({}).map((i) => fractional.test(i.occurredAt)))).toEqual(
+      new Set([false, true]),
+    );
+  });
+
+  it('generates instants within one second of a UTC midnight', () => {
+    for (const inv of sample({ occurredAt: 'day-boundary' })) {
+      const ms = Date.parse(inv.occurredAt);
+      const sinceMidnight = ((ms % 86_400_000) + 86_400_000) % 86_400_000;
+      expect(Math.min(sinceMidnight, 86_400_000 - sinceMidnight)).toBeLessThanOrEqual(1000);
+      expect(EnrichedInvocationSchemaV1.parse(inv)).toStrictEqual(inv);
+    }
+  });
+});
+
+describe('arbRawInvocationRecordWithFreeText', () => {
+  it('places a sentinel in every content position, and each starts with its marker', () => {
+    const samples = fc.sample(arbRawInvocationRecordWithFreeText, { numRuns: 100, seed: 11 });
+    for (const { record, sentinels } of samples) {
+      expect(sentinels.length).toBeGreaterThan(0);
+      const json = JSON.stringify(record);
+      for (const sentinel of sentinels) {
+        expect(sentinel).toContain('sentinel-');
+        expect(json).toContain(JSON.stringify(sentinel).slice(1, -1));
       }
     }
   });

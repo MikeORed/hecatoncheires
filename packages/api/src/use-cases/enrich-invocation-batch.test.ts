@@ -23,10 +23,10 @@ const config: TelemetryConfig = parsed.value;
 const arn = (id: string): string =>
   `arn:aws:bedrock:us-east-1:111111111111:application-inference-profile/${id}`;
 
-function raw(requestId: string, profileId: string): string {
+function raw(requestId: string, profileId: string, timestamp = '2026-12-19T21:39:56Z'): string {
   return JSON.stringify({
     requestId,
-    timestamp: '2026-12-19T21:39:56Z',
+    timestamp,
     modelId: arn(profileId),
     input: { inputTokenCount: 10, inputBodyJson: { secret: 'prompt text' } },
     output: {
@@ -232,5 +232,118 @@ describe('enrichInvocationBatch', () => {
     const out = await enrichInvocationBatch(payload([raw('r1', 'aaa'), raw('r2', 'aaa')]), deps);
     expect(out.mustRetry).toBe(true);
     expect(out.failedSinks).toEqual(['ops-events']);
+  });
+
+  describe('LogDeliveryLagMs datum', () => {
+    const lagData = (e: FakeEmitter) => e.data.filter((d) => d.metricName === 'LogDeliveryLagMs');
+
+    it('publishes one datum equal to the largest lag in the batch', async () => {
+      const emitter = new FakeEmitter();
+      const { deps } = setup({ metricEmitter: emitter });
+      await enrichInvocationBatch(
+        payload([
+          raw('r1', 'aaa', '2026-12-19T21:39:56Z'),
+          raw('r2', 'aaa', '2026-12-19T21:39:30Z'),
+          raw('r3', 'aaa', '2026-12-19T21:39:59Z'),
+        ]),
+        deps,
+      );
+      expect(lagData(emitter)).toEqual([
+        expect.objectContaining({
+          value: 30_000,
+          unit: 'Milliseconds',
+          dimensions: { Stage: 'dev' },
+        }),
+      ]);
+    });
+
+    it('publishes no datum when every record is skipped', async () => {
+      const emitter = new FakeEmitter();
+      const { deps } = setup({ metricEmitter: emitter });
+      await enrichInvocationBatch(payload(['not json', raw('r1', 'zzz')]), deps);
+      expect(lagData(emitter)).toEqual([]);
+      expect(emitter.data.map((d) => d.metricName)).toContain('RecordsProcessed');
+    });
+
+    it('does not count skipped records', async () => {
+      const emitter = new FakeEmitter();
+      const { deps } = setup({ metricEmitter: emitter });
+      await enrichInvocationBatch(
+        payload([
+          raw('r1', 'zzz', '2026-12-19T20:00:00Z'),
+          raw('r2', 'aaa', '2026-12-19T21:39:56Z'),
+        ]),
+        deps,
+      );
+      expect(lagData(emitter).map((d) => d.value)).toEqual([4_000]);
+    });
+
+    it('logs pipeline-metrics-publish-failed and leaves mustRetry unchanged on emit failure', async () => {
+      const { deps, logs } = setup({ metricEmitter: new FakeEmitter(true) });
+      const out = await enrichInvocationBatch(payload([raw('r1', 'aaa')]), deps);
+      expect(logs.map((l) => l.msg)).toContain('pipeline-metrics-publish-failed');
+      expect(out.mustRetry).toBe(false);
+      const retry = await enrichInvocationBatch(
+        payload([raw('r1', 'aaa')]),
+        setup({
+          metricEmitter: new FakeEmitter(true),
+          sinks: [
+            new FakeSink('ops-events', true, { status: 'failed', reason: 'x', retryable: true }),
+          ],
+        }).deps,
+      );
+      expect(retry.mustRetry).toBe(true);
+    });
+  });
+
+  describe('required invocation-store sink', () => {
+    const run = async (storeResult: SinkResult) => {
+      const store = new FakeSink('invocation-store', true, storeResult);
+      const ops = new FakeSink('ops-events', true);
+      const metrics = new FakeSink('metrics', false);
+      const { deps, logs } = setup({ sinks: [ops, store, metrics] });
+      const out = await enrichInvocationBatch(payload([raw('r1', 'aaa'), raw('r2', 'aaa')]), deps);
+      return { out, logs, ops, store, metrics };
+    };
+
+    it('sets mustRetry on a retryable failure and still runs the other sinks', async () => {
+      const { out, ops, store, metrics } = await run({
+        status: 'failed',
+        reason: 'ProvisionedThroughputExceededException',
+        retryable: true,
+      });
+      expect(out.mustRetry).toBe(true);
+      expect(out.failedSinks).toEqual(['invocation-store']);
+      expect([ops, store, metrics].map((s) => s.calls.length)).toEqual([1, 1, 1]);
+    });
+
+    it('does not set mustRetry when every failed entry is non-retryable', async () => {
+      const { out, logs, ops, store, metrics } = await run({
+        status: 'partial',
+        accepted: 0,
+        failed: [
+          { invocationId: 'bedrock:r1', reason: 'entry-invalid' },
+          { invocationId: 'bedrock:r2', reason: 'entry-too-large' },
+        ],
+      });
+      expect(out.mustRetry).toBe(false);
+      expect(out.failedSinks).toEqual([]);
+      expect(out.failed).toBe(2);
+      expect(logs.map((l) => l.msg)).toContain('required-sink-entries-not-retryable');
+      expect([ops, store, metrics].map((s) => s.calls.length)).toEqual([1, 1, 1]);
+    });
+
+    it('sets mustRetry when a retryable failure is mixed with non-retryable ones', async () => {
+      const { out } = await run({
+        status: 'partial',
+        accepted: 0,
+        failed: [
+          { invocationId: 'bedrock:r1', reason: 'entry-invalid' },
+          { invocationId: 'bedrock:r2', reason: 'unprocessed' },
+        ],
+      });
+      expect(out.mustRetry).toBe(true);
+      expect(out.failedSinks).toEqual(['invocation-store']);
+    });
   });
 });

@@ -4,6 +4,7 @@ import { EVENT_DETAIL_TYPE, EVENT_SOURCE } from '../constants/events.js';
 import { ValidationError } from '../errors/validation-error.js';
 import { formatZodIssues } from '../schemas/format-zod-issues.js';
 import {
+  BreakerRearmedDetailSchema,
   BreakerTrippedDetailSchema,
   CapabilityChangedDetailSchema,
   DriftDetectedDetailSchema,
@@ -12,6 +13,7 @@ import {
   OPS_EVENT_ENVELOPE_VERSION,
 } from '../schemas/ops-event.schema.js';
 import type {
+  BreakerRearmedInput,
   BreakerTrippedInput,
   CapabilityChangedInput,
   DriftDetectedInput,
@@ -87,6 +89,23 @@ export function createBreakerTrippedEvent(
     detail: parseDetail(
       BreakerTrippedDetailSchema,
       EVENT_DETAIL_TYPE.BREAKER_TRIPPED,
+      input,
+      correlationId,
+    ),
+  });
+}
+
+/** Builds a `BreakerRearmed` event. */
+export function createBreakerRearmedEvent(
+  input: BreakerRearmedInput,
+  correlationId?: string,
+): OpsEventOf<'BreakerRearmed'> {
+  return freezeEvent({
+    source: EVENT_SOURCE.API,
+    detailType: EVENT_DETAIL_TYPE.BREAKER_REARMED,
+    detail: parseDetail(
+      BreakerRearmedDetailSchema,
+      EVENT_DETAIL_TYPE.BREAKER_REARMED,
       input,
       correlationId,
     ),

@@ -6,7 +6,10 @@ import {
   getDependencies,
   getDriftDependencies,
   getEnrichmentDependencies,
+  getInvocationQueryDependencies,
   getMetricEmitter,
+  getRearmDependencies,
+  getBreakerStateDependencies,
   getRuntimeTunablesReader,
   resetDependencies,
 } from './dependencies.js';
@@ -136,6 +139,66 @@ describe('dependencies container', () => {
     });
   });
 
+  describe('getRearmDependencies and getBreakerStateDependencies', () => {
+    function setBaseEnv(): void {
+      process.env[EnvVar.GRANT_LEDGER_TABLE_NAME] = 'ledger';
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.OPS_BUS_ARN] = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+      process.env[EnvVar.STAGE] = 'dev';
+    }
+
+    it('re-arm dependencies add only alarmState, are cached, and leave getDependencies unchanged', () => {
+      setBaseEnv();
+      const deps = getRearmDependencies();
+      expect(Object.keys(deps).sort()).toEqual([
+        'agentRegistry',
+        'alarmState',
+        'busEmitter',
+        'grantLedger',
+        'metricEmitter',
+        'operatingPolicy',
+        'stage',
+      ]);
+      expect(typeof deps.alarmState.getCompositeAlarmStates).toBe('function');
+      expect(getRearmDependencies()).toBe(deps);
+      expect(Object.keys(getDependencies())).not.toContain('alarmState');
+    });
+
+    it('re-arm dependencies fail fast when STAGE is missing', () => {
+      setBaseEnv();
+      delete process.env[EnvVar.STAGE];
+      expect(() => getRearmDependencies()).toThrow(EnvVar.STAGE);
+    });
+
+    it('breaker state dependencies need only the registry table and STAGE', () => {
+      process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+      process.env[EnvVar.STAGE] = 'dev';
+      const deps = getBreakerStateDependencies();
+      expect(Object.keys(deps).sort()).toEqual(['agentRegistry', 'alarmState', 'stage']);
+      expect(deps.stage).toBe('dev');
+      expect(getBreakerStateDependencies()).toBe(deps);
+    });
+
+    it.each([EnvVar.AGENT_REGISTRY_TABLE_NAME, EnvVar.STAGE])(
+      'breaker state dependencies throw InternalError naming %s when it is missing',
+      (missing) => {
+        process.env[EnvVar.AGENT_REGISTRY_TABLE_NAME] = 'registry';
+        process.env[EnvVar.STAGE] = 'dev';
+        delete process.env[missing];
+        expect(() => getBreakerStateDependencies()).toThrow(missing);
+      },
+    );
+
+    it('rebuilds both after resetDependencies', () => {
+      setBaseEnv();
+      const rearm = getRearmDependencies();
+      const state = getBreakerStateDependencies();
+      resetDependencies();
+      expect(getRearmDependencies()).not.toBe(rearm);
+      expect(getBreakerStateDependencies()).not.toBe(state);
+    });
+  });
+
   describe('getEnrichmentDependencies', () => {
     const ENRICH_VARS = [
       EnvVar.AGENT_REGISTRY_TABLE_NAME,
@@ -148,6 +211,7 @@ describe('dependencies container', () => {
       opsEvents?: boolean;
       canonicalArchive?: boolean;
       metrics?: boolean;
+      invocationStore?: boolean | { required: boolean };
     }): string {
       return JSON.stringify({
         configVersion: 1,
@@ -155,6 +219,10 @@ describe('dependencies container', () => {
           opsEvents: { enabled: sinks.opsEvents ?? false },
           canonicalArchive: { enabled: sinks.canonicalArchive ?? false },
           metrics: { enabled: sinks.metrics ?? false, required: true },
+          invocationStore:
+            typeof sinks.invocationStore === 'object'
+              ? { enabled: true, required: sinks.invocationStore.required }
+              : { enabled: sinks.invocationStore ?? false },
         },
         metricProjections: [],
       });
@@ -229,6 +297,94 @@ describe('dependencies container', () => {
       expect(getEnrichmentDependencies()).toBe(deps);
       resetDependencies();
       expect(getEnrichmentDependencies()).not.toBe(deps);
+    });
+    describe('invocation-store sink', () => {
+      const RETENTION = EnvVar.INVOCATION_STORE_RETENTION_DAYS;
+
+      function setStoreEnv(
+        telemetryConfig = config({ opsEvents: true, invocationStore: true }),
+      ): void {
+        setEnrichEnv(telemetryConfig);
+        process.env[EnvVar.INVOCATION_STORE_TABLE_NAME] = 'store';
+        process.env[RETENTION] = '30';
+      }
+
+      it('adds the sink, required by default, when enabled', () => {
+        setStoreEnv();
+        const deps = getEnrichmentDependencies();
+        expect(deps.sinks.map((s) => [s.name, s.required])).toEqual([
+          ['ops-events', true],
+          ['invocation-store', true],
+        ]);
+      });
+
+      it('passes the policy required flag', () => {
+        setStoreEnv(config({ opsEvents: true, invocationStore: { required: false } }));
+        const deps = getEnrichmentDependencies();
+        expect(deps.sinks.find((s) => s.name === 'invocation-store')?.required).toBe(false);
+      });
+
+      it('builds no sink and reads no store variable when disabled', () => {
+        setEnrichEnv(config({ opsEvents: true, invocationStore: false }));
+        delete process.env[EnvVar.INVOCATION_STORE_TABLE_NAME];
+        delete process.env[RETENTION];
+        const deps = getEnrichmentDependencies();
+        expect(deps.sinks.map((s) => s.name)).toEqual(['ops-events']);
+      });
+
+      it('throws InternalError naming the table variable when it is missing', () => {
+        setStoreEnv();
+        delete process.env[EnvVar.INVOCATION_STORE_TABLE_NAME];
+        const caught = catchError(getEnrichmentDependencies);
+        expect(caught).toBeInstanceOf(InternalError);
+        expect((caught as InternalError).message).toContain(EnvVar.INVOCATION_STORE_TABLE_NAME);
+      });
+
+      it('throws InternalError naming the retention variable when it is missing', () => {
+        setStoreEnv();
+        delete process.env[RETENTION];
+        const caught = catchError(getEnrichmentDependencies);
+        expect(caught).toBeInstanceOf(InternalError);
+        expect((caught as InternalError).message).toContain(RETENTION);
+      });
+
+      it.each(['', '0', '-5', '1.5', 'abc', '30d', ' 30', '1e2', '99999999999999999999'])(
+        'throws InternalError naming the variable and not the value for %j',
+        (value) => {
+          setStoreEnv();
+          process.env[RETENTION] = value;
+          const caught = catchError(getEnrichmentDependencies) as InternalError;
+          expect(caught).toBeInstanceOf(InternalError);
+          expect(caught.message).toContain(RETENTION);
+          if (value !== '') {
+            expect(caught.message).not.toContain(value);
+            expect(JSON.stringify(caught.details ?? {})).not.toContain(value);
+          }
+        },
+      );
+    });
+  });
+
+  describe('getInvocationQueryDependencies', () => {
+    it('needs only the table name and returns just the repository', () => {
+      process.env[EnvVar.INVOCATION_STORE_TABLE_NAME] = 'store';
+      delete process.env[EnvVar.INVOCATION_STORE_RETENTION_DAYS];
+      const deps = getInvocationQueryDependencies();
+      expect(Object.keys(deps)).toEqual(['invocationRepository']);
+      expect(typeof deps.invocationRepository.listByConfigWindow).toBe('function');
+      expect(getInvocationQueryDependencies()).toBe(deps);
+    });
+
+    it('rebuilds after resetDependencies', () => {
+      process.env[EnvVar.INVOCATION_STORE_TABLE_NAME] = 'store';
+      const first = getInvocationQueryDependencies();
+      resetDependencies();
+      expect(getInvocationQueryDependencies()).not.toBe(first);
+    });
+
+    it('throws InternalError naming the table variable when it is missing', () => {
+      delete process.env[EnvVar.INVOCATION_STORE_TABLE_NAME];
+      expect(() => getInvocationQueryDependencies()).toThrow(EnvVar.INVOCATION_STORE_TABLE_NAME);
     });
   });
 });

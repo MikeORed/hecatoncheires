@@ -30,7 +30,7 @@ const EnvelopeFields = {
  */
 
 /**
- * `GrantChanged`: a grant row was written (`granted`) or removed (`revoked`). `timestamp` is the
+ * `GrantChanged`: a grant row was written (`granted`), removed (`revoked`), or removed by the expiry sweep (`expired`). `timestamp` is the
  * grant's `grantedAt` or the revoke time, both from `Date.toISOString()`.
  */
 export const GrantChangedDetailSchema = z
@@ -39,7 +39,7 @@ export const GrantChangedDetailSchema = z
     configName: z.string(),
     grantId: z.string(),
     shapeName: z.string(),
-    action: z.enum(['granted', 'revoked']),
+    action: z.enum(['granted', 'revoked', 'expired']),
     timestamp: z.string().datetime(),
   })
   .strict();
@@ -69,6 +69,26 @@ export const BreakerTrippedDetailSchema = z
     roleName: z.string(),
     alarmName: z.string(),
     reason: z.string(),
+    timestamp: z.string().datetime(),
+  })
+  .strict();
+
+/**
+ * `BreakerRearmed`: an operator re-armed a tripped breaker. `requestedBy` and `reason` are
+ * operator text. `previousState` is the registry state before the re-arm. The counts are the
+ * grants restored and the grants skipped as expired. No Content_Fields and no error text.
+ * `timestamp` is the re-arm time from `Date.toISOString()`.
+ */
+export const BreakerRearmedDetailSchema = z
+  .object({
+    ...EnvelopeFields,
+    configName: z.string(),
+    roleName: z.string(),
+    requestedBy: z.string(),
+    reason: z.string(),
+    previousState: z.enum(['armed', 'tripped']),
+    restoredGrantCount: z.number().int().nonnegative(),
+    skippedExpiredCount: z.number().int().nonnegative(),
     timestamp: z.string().datetime(),
   })
   .strict();
@@ -145,6 +165,13 @@ export const OpsEventSchema = z.discriminatedUnion('detailType', [
       source: z.literal(EVENT_SOURCE.API),
       detailType: z.literal(EVENT_DETAIL_TYPE.BREAKER_TRIPPED),
       detail: BreakerTrippedDetailSchema,
+    })
+    .strict(),
+  z
+    .object({
+      source: z.literal(EVENT_SOURCE.API),
+      detailType: z.literal(EVENT_DETAIL_TYPE.BREAKER_REARMED),
+      detail: BreakerRearmedDetailSchema,
     })
     .strict(),
   z

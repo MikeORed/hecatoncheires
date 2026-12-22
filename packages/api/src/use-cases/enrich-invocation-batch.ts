@@ -1,4 +1,9 @@
-import { buildPipelineMetrics, extractProfileEntityId, runTelemetryBatch } from '@hecaton/core';
+import {
+  buildLogDeliveryLagMetric,
+  buildPipelineMetrics,
+  extractProfileEntityId,
+  runTelemetryBatch,
+} from '@hecaton/core';
 import type {
   EnrichedInvocation,
   PipelineCounts,
@@ -10,7 +15,7 @@ import type { SubscriptionPayload } from '../ports/subscription-payload.js';
 import type { AgentRegistryRecord } from '../ports/agent-registry.port.js';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
 import type { Logger } from '../shared/logger.js';
-import { SINK_REASON_ENTRY_TOO_LARGE } from '../ports/telemetry-sink.port.js';
+import { isNonRetryableReason } from '../ports/telemetry-sink.port.js';
 import type { SinkResult, TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
 
 export interface EnrichmentDependencies {
@@ -158,19 +163,20 @@ export async function enrichInvocationBatch(
     if (result === undefined || result.status === 'ok') return;
     const failedCount =
       result.status === 'partial' ? result.failed.length : batch.invocations.length;
-    // An oversize entry is rebuilt identically on every retry: count it, never retry for it.
-    const oversize =
+    // A non-retryable entry (oversize, invalid) is rebuilt identically on every retry: count it,
+    // never retry for it.
+    const nonRetryable =
       result.status === 'partial'
-        ? result.failed.filter((f) => f.reason === SINK_REASON_ENTRY_TOO_LARGE).length
+        ? result.failed.filter((f) => isNonRetryableReason(f.reason)).length
         : 0;
     add(counts.failed, sink.name, failedCount);
-    const retryable = result.status === 'failed' || failedCount > oversize;
+    const retryable = result.status === 'failed' || failedCount > nonRetryable;
     if (sink.required && retryable) {
       failedSinks.push(sink.name);
       mustRetry = true;
     } else {
       deps.log.error(
-        sink.required ? 'required-sink-entries-too-large' : 'non-required-sink-failed',
+        sink.required ? 'required-sink-entries-not-retryable' : 'non-required-sink-failed',
         {
           sink: sink.name,
           failed: failedCount,
@@ -182,15 +188,21 @@ export async function enrichInvocationBatch(
   // 6. Pipeline metrics, best-effort.
   const endMs = deps.clock.now().getTime();
   try {
-    await deps.metricEmitter.emit(
-      buildPipelineMetrics(
+    await deps.metricEmitter.emit([
+      ...buildPipelineMetrics(
         counts,
         startMs,
         endMs,
         payload.logEvents.map((e) => e.timestamp),
         deps.stage,
       ),
-    );
+      ...buildLogDeliveryLagMetric(
+        startMs,
+        endMs,
+        batch.invocations.map((i) => Date.parse(i.occurredAt)),
+        deps.stage,
+      ),
+    ]);
   } catch {
     deps.log.error('pipeline-metrics-publish-failed');
   }

@@ -1,0 +1,73 @@
+{
+  "configVersion": 1,
+  "sinks": {
+    "opsEvents": { "enabled": true, "required": true },
+    "canonicalArchive": { "enabled": false, "required": false },
+    "metrics": { "enabled": true, "required": true },
+    "invocationStore": { "enabled": true, "required": true }
+  },
+  "metricProjections": [
+    {
+      "metricName": "GuardrailObservedCount",
+      "enabled": true,
+      "unit": "Count",
+      "source": "one",
+      "dimensions": ["configName", "stage", "profileEntityId"],
+      "when": { "field": "guardrail.outcome", "equals": "observed" }
+    },
+    {
+      "metricName": "GuardrailBlockedCount",
+      "enabled": false,
+      "unit": "Count",
+      "source": "one",
+      "dimensions": ["configName", "stage", "profileEntityId"],
+      "when": { "field": "guardrail.outcome", "equals": "blocked" }
+    },
+    {
+      "metricName": "InputTokens",
+      "enabled": false,
+      "unit": "Count",
+      "source": "inputTokens",
+      "dimensions": ["configName", "stage"]
+    },
+    {
+      "metricName": "OutputTokens",
+      "enabled": false,
+      "unit": "Count",
+      "source": "outputTokens",
+      "dimensions": ["configName", "stage"]
+    },
+    {
+      "metricName": "Invocations",
+      "enabled": true,
+      "unit": "Count",
+      "source": "one",
+      "dimensions": ["configName", "stage"]
+    },
+    {
+      "metricName": "ModelLatencyMs",
+      "enabled": false,
+      "unit": "Milliseconds",
+      "source": "latencyMs",
+      "dimensions": ["configName", "stage"]
+    },
+    {
+      "metricName": "ToolUseCount",
+      "enabled": false,
+      "unit": "Count",
+      "source": "toolUseCount",
+      "dimensions": ["configName", "stage"]
+    },
+    {
+      "metricName": "TripToolUseCount",
+      "enabled": true,
+      "unit": "Count",
+      "source": "tripToolCount",
+      "dimensions": ["configName", "stage"]
+    }
+  ],
+  "sensitiveTools": [
+    { "pattern": "itest-trip-tool", "action": "trip" },
+    { "pattern": "itest-notify-tool", "action": "notify" }
+  ]
+}

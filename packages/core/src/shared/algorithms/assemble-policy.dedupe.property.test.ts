@@ -57,7 +57,8 @@ const sameString = (x: string, y: string): boolean => x === y;
 /**
  * Duplicate_Statement oracle, written without the normalization in `assemblePolicy`: equal Effect,
  * Action and Resource equal as sets, and Condition deeply equal with operator and condition keys
- * in any order.
+ * in any order. A condition value is a set of strings: a string equals a one-element array, and
+ * entry order and repeats do not count.
  *
  * An absent Condition equals only an absent Condition, not `{}`, which is the choice that
  * `assemblePolicy` documents. No SHAPE_CATALOG statement has an empty Condition, so the choice
@@ -67,7 +68,7 @@ function equivalentStatements(a: IamStatement, b: IamStatement): boolean {
   const sameCondition =
     a.Condition === undefined || b.Condition === undefined
       ? a.Condition === b.Condition
-      : sameRecord(a.Condition, b.Condition, (x, y) => sameRecord(x, y, sameString));
+      : sameRecord(a.Condition, b.Condition, (x, y) => sameRecord(x, y, sameSet));
   return (
     a.Effect === b.Effect &&
     sameSet(a.Action, b.Action) &&
@@ -85,8 +86,8 @@ function missingFrom(statements: IamStatement[], target: IamStatement[]): IamSta
  * The statements one row resolves to on its own, from the per-row resolvers of `assemblePolicy`:
  * `resolveShape` for every shape except core-invocation. core-invocation reads no parameters and
  * resolves from the context as `assemblePolicy` documents: each template statement on the profile
- * ARNs and on the foundation models reached through the first profile, or one deny-all statement
- * when the agent owns no profile.
+ * ARNs and on the foundation models reached through any of those profiles, or one deny-all
+ * statement when the agent owns no profile.
  */
 function resolveRow(row: GrantRecord, context: PolicyAssemblyContext): IamStatement[] {
   const template = SHAPE_CATALOG.find((shape) => shape.shapeName === row.shapeName);
@@ -101,13 +102,14 @@ function resolveRow(row: GrantRecord, context: PolicyAssemblyContext): IamStatem
     return [{ Effect: 'Deny', Action: '*', Resource: '*' }];
   }
   return template.statements.flatMap((statement): IamStatement[] => [
-    // Resource is compared as a set, so the array also matches the string used for one profile.
+    // Resource and condition values are compared as sets, so the arrays also match the string
+    // used for one profile.
     { Effect: statement.Effect, Action: statement.Action, Resource: [...profileArns] },
     {
       Effect: statement.Effect,
       Action: statement.Action,
       Resource: FOUNDATION_MODEL_ARN,
-      Condition: { StringEquals: { 'bedrock:InferenceProfileArn': profileArns[0] } },
+      Condition: { StringEquals: { 'bedrock:InferenceProfileArn': [...profileArns] } },
     },
   ]);
 }

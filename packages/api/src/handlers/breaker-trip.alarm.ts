@@ -1,3 +1,5 @@
+import { NamingGenerator } from '@hecaton/core';
+
 import { getBreakerDependencies } from '../shared/dependencies.js';
 import { tripBreaker } from '../use-cases/trip-breaker.js';
 
@@ -75,8 +77,8 @@ function normalizeAlarm(event: CloudWatchAlarmActionEvent): NormalizedAlarm {
  * (composite is the alarm wired to the breaker), leaving the configName.
  */
 function extractConfigName(alarmName: string): string | undefined {
-  const m = /^hecaton-[^-]+-(.+)-composite$/.exec(alarmName);
-  return m ? m[1] : undefined;
+  // parseCompositeAlarmName is stage-agnostic, so the placeholder stage is never used.
+  return new NamingGenerator('_').parseCompositeAlarmName(alarmName);
 }
 
 export async function handler(event: CloudWatchAlarmActionEvent): Promise<void> {

@@ -21,15 +21,22 @@ import { CloudWatchMetricEmitterAdapter } from '../adapters/cloudwatch/metric-em
 import { OpsEventSinkAdapter } from '../adapters/eventbridge/ops-event-sink.adapter.js';
 import { CanonicalArchiveSinkAdapter } from '../adapters/s3/canonical-archive-sink.adapter.js';
 import { MetricProjectionSink } from '../adapters/cloudwatch/metric-projection-sink.adapter.js';
+import { CloudWatchAlarmStateAdapter } from '../adapters/cloudwatch/alarm-state.adapter.js';
+import { InvocationStoreAdapter } from '../adapters/dynamo/invocation-store.adapter.js';
+import { InvocationStoreSinkAdapter } from '../adapters/dynamo/invocation-store.sink.js';
 import { CachingAgentRegistry } from './caching-agent-registry.js';
 import { createLogger } from './logger.js';
 import type { EnrichmentDependencies } from '../use-cases/enrich-invocation-batch.js';
+import type { RearmDependencies } from '../use-cases/rearm-breaker.js';
+import type { QueryBreakerStateDependencies } from '../use-cases/query-breaker-state.js';
+import type { AlarmStatePort } from '../ports/alarm-state.port.js';
 import type { TelemetrySinkPort } from '../ports/telemetry-sink.port.js';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
 import type { RuntimeTunablesPort } from '../ports/runtime-tunables.port.js';
 import type { GrantLedgerPort } from '../ports/grant-ledger.port.js';
 import type { AgentRegistryPort } from '../ports/agent-registry.port.js';
 import type { OperatingPolicyPort } from '../ports/operating-policy.port.js';
+import type { InvocationRepositoryPort } from '../ports/invocation-repository.port.js';
 import type { BusEmitterPort } from '../ports/bus-emitter.port.js';
 
 export interface Dependencies {
@@ -82,13 +89,34 @@ function requireEnv(name: string): string {
   return value;
 }
 
+/**
+ * Reads a positive integer variable. The error names the variable and never its value.
+ */
+function requirePositiveInteger(name: string): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') {
+    throw new InternalError(`Missing required environment variable: ${name}`, { variable: name });
+  }
+  const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new InternalError(`Environment variable ${name} must be a positive integer`, {
+      variable: name,
+    });
+  }
+  return value;
+}
+
 /** Reset for testing — allows injecting mock dependencies */
 export function resetDependencies(): void {
   cached = undefined;
   cachedDrift = undefined;
+  cachedRearm = undefined;
+  cachedAlarmState = undefined;
+  cachedBreakerState = undefined;
   cachedRuntimeTunablesReader = undefined;
   cachedMetricEmitter = undefined;
   cachedEnrichment = undefined;
+  cachedInvocationQuery = undefined;
 }
 
 /**
@@ -104,6 +132,48 @@ export type BreakerDependencies = Dependencies;
  */
 export function getBreakerDependencies(): BreakerDependencies {
   return getDependencies();
+}
+
+export type { RearmDependencies };
+
+let cachedRearm: RearmDependencies | undefined;
+let cachedAlarmState: AlarmStatePort | undefined;
+let cachedBreakerState: QueryBreakerStateDependencies | undefined;
+
+/** Lazy-evaluated CloudWatch alarm state reader, shared by the re-arm and state factories. */
+function getAlarmState(): AlarmStatePort {
+  if (cachedAlarmState) return cachedAlarmState;
+  cachedAlarmState = new CloudWatchAlarmStateAdapter(new CloudWatchClient({}));
+  return cachedAlarmState;
+}
+
+/**
+ * Lazy-evaluated factory for the re-arm handler: the base set plus the alarm state adapter.
+ * `getDependencies()` is unchanged, so other handlers need no alarm adapter.
+ * Throws InternalError if required environment variables are missing.
+ */
+export function getRearmDependencies(): RearmDependencies {
+  if (cachedRearm) return cachedRearm;
+  cachedRearm = { ...getDependencies(), alarmState: getAlarmState() };
+  return cachedRearm;
+}
+
+/**
+ * Lazy-evaluated factory for the breaker state handler: agent registry, alarm state and stage.
+ * Needs AGENT_REGISTRY_TABLE_NAME and STAGE only.
+ */
+export function getBreakerStateDependencies(): QueryBreakerStateDependencies {
+  if (cachedBreakerState) return cachedBreakerState;
+
+  const registryTableName = requireEnv(EnvVar.AGENT_REGISTRY_TABLE_NAME);
+  const stage = requireEnv(EnvVar.STAGE);
+
+  cachedBreakerState = {
+    agentRegistry: new AgentRegistryAdapter(new DynamoDBClient({}), registryTableName),
+    alarmState: getAlarmState(),
+    stage,
+  };
+  return cachedBreakerState;
 }
 
 export interface DriftDependencies {
@@ -235,6 +305,23 @@ export function getEnrichmentDependencies(): EnrichmentDependencies {
     );
   }
 
+  if (policy.invocationStore.enabled) {
+    const tableName = requireEnv(EnvVar.INVOCATION_STORE_TABLE_NAME);
+    const retentionDays = requirePositiveInteger(EnvVar.INVOCATION_STORE_RETENTION_DAYS);
+    sinks.push(
+      new InvocationStoreSinkAdapter(
+        new InvocationStoreAdapter({
+          client: new DynamoDBClient({}),
+          tableName,
+          logger: createLogger(),
+          retentionDays,
+        }),
+        () => new Date(),
+        policy.invocationStore.required,
+      ),
+    );
+  }
+
   cachedEnrichment = {
     agentRegistry: new CachingAgentRegistry(
       new AgentRegistryAdapter(new DynamoDBClient({}), registryTableName),
@@ -250,4 +337,28 @@ export function getEnrichmentDependencies(): EnrichmentDependencies {
   };
 
   return cachedEnrichment;
+}
+
+export interface InvocationQueryDependencies {
+  invocationRepository: InvocationRepositoryPort;
+}
+
+let cachedInvocationQuery: InvocationQueryDependencies | undefined;
+
+/**
+ * Lazy-evaluated factory for the invocation query handler. Needs INVOCATION_STORE_TABLE_NAME only;
+ * the read path takes no retention value.
+ */
+export function getInvocationQueryDependencies(): InvocationQueryDependencies {
+  if (cachedInvocationQuery) return cachedInvocationQuery;
+
+  const tableName = requireEnv(EnvVar.INVOCATION_STORE_TABLE_NAME);
+  cachedInvocationQuery = {
+    invocationRepository: new InvocationStoreAdapter({
+      client: new DynamoDBClient({}),
+      tableName,
+      logger: createLogger(),
+    }),
+  };
+  return cachedInvocationQuery;
 }

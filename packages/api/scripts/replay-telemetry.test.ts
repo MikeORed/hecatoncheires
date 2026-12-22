@@ -117,6 +117,35 @@ describe('replay-telemetry', () => {
     });
   });
 
+  describe('Sensitive_Tool_Catalog (tool-use fixture)', () => {
+    const replayToolUse = (extra: string[]): unknown[] => {
+      const out = run([
+        join(FIXTURES, 'tool-use.json'),
+        '--assume-config',
+        'test-managed',
+        '--stage',
+        'dev',
+        ...extra,
+      ]);
+      expect(out.status).toBe(0);
+      return lines(out.stdout);
+    };
+
+    it.each([
+      ['tool-use.trip', [{ pattern: 'rea*', action: 'trip' }]],
+      ['tool-use.notify', [{ pattern: 'read' }]],
+    ])('a --config with the catalog for %s prints the golden record', (name, sensitiveTools) => {
+      const path = join(dir, `${name}.config.json`);
+      writeFileSync(path, JSON.stringify({ ...CONFIG, sensitiveTools }));
+      expect(replayToolUse(['--config', path])).toEqual([golden(name)]);
+    });
+
+    it('the default config prints notifyToolCount and tripToolCount as 0', () => {
+      const [record] = replayToolUse([]);
+      expect(record).toMatchObject({ notifyToolCount: 0, tripToolCount: 0 });
+    });
+  });
+
   it('reads a gzip canonical archive with --from-archive and needs no registry', () => {
     const archive = NAMES.map((n) => JSON.stringify(golden(n))).join('\n') + '\n';
     const path = join(dir, 'archive.ndjson.gz');

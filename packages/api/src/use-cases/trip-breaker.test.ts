@@ -12,6 +12,7 @@ function createMockDeps(overrides?: Partial<BreakerDependencies>): BreakerDepend
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
+      queryExpiredGrants: vi.fn().mockResolvedValue([]),
     },
     operatingPolicy: {
       writePolicy: vi.fn().mockResolvedValue(undefined),
@@ -231,9 +232,34 @@ describe('trip-breaker use-case', () => {
         },
       });
 
+      vi.spyOn(console, 'error').mockImplementation(() => {});
       const result = await tripBreaker(DEFAULT_INPUT, deps);
 
       expect(result.operation).toBe('breaker-tripped');
+    });
+
+    it('logs breaker-state-write-failed with config name, class and code, and no message', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const failure = new InternalError('secret table message', { detail: 'secret detail' });
+      const deps = createMockDeps();
+      vi.mocked(deps.agentRegistry.updateBreakerState).mockRejectedValue(failure);
+
+      const result = await tripBreaker(DEFAULT_INPUT, deps);
+
+      expect(result.operation).toBe('breaker-tripped');
+      expect(consoleError).toHaveBeenCalledOnce();
+      expect(consoleError).toHaveBeenCalledWith('breaker-state-write-failed', {
+        configName: 'test-agent',
+        error: { name: 'InternalError', code: 'INTERNAL_ERROR' },
+      });
+      const logged = JSON.stringify(consoleError.mock.calls);
+      expect(logged).not.toContain('secret');
+      // Deny-all is written first, and the event is still emitted.
+      const writeOrder = vi.mocked(deps.operatingPolicy.writePolicy).mock.invocationCallOrder[0];
+      const stateOrder = vi.mocked(deps.agentRegistry.updateBreakerState).mock
+        .invocationCallOrder[0];
+      expect(writeOrder).toBeLessThan(stateOrder);
+      expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
     });
   });
 

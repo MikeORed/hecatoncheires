@@ -7,6 +7,17 @@ import type { EnrichedInvocation } from '@hecaton/core';
  */
 export const SINK_REASON_ENTRY_TOO_LARGE = 'entry-too-large';
 
+/**
+ * `partial` failure reason for an entry that can never be stored (for example an invalid key).
+ * Rebuilding gives the same entry, so a retry cannot succeed. Treated like `entry-too-large`.
+ */
+export const SINK_REASON_ENTRY_INVALID = 'entry-invalid';
+
+/** True for failure reasons that a retry cannot fix. */
+export function isNonRetryableReason(reason: string): boolean {
+  return reason === SINK_REASON_ENTRY_TOO_LARGE || reason === SINK_REASON_ENTRY_INVALID;
+}
+
 export type SinkResult =
   | { status: 'ok'; accepted: number }
   | {
@@ -17,7 +28,7 @@ export type SinkResult =
   | { status: 'failed'; reason: string; retryable: boolean };
 
 export interface TelemetrySinkPort {
-  readonly name: 'ops-events' | 'canonical-archive' | 'metrics';
+  readonly name: 'ops-events' | 'canonical-archive' | 'metrics' | 'invocation-store';
   readonly required: boolean;
   /**
    * Delivers the batch. Never throws for delivery failures; returns `partial` or `failed`.

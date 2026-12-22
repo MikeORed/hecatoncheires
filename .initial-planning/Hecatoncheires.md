@@ -1,8 +1,8 @@
 ---
 tags: [core/project, role/engineer, topic/ai, topic/aws, topic/platform]
-due: 2026-09-07
+due: TBD
 created: 2026-06-08-16:00
-area: "[[AI Expertise Dashboard|AI Expertise]]"
+area: '[[AI Expertise Dashboard|AI Expertise]]'
 progress: 🟡 In Progress
 status: Active
 ---
@@ -30,27 +30,28 @@ status: Active
 - [ ] IAM boundary model enforces per-config inference profiles and guardrails -- agents cannot invoke without them
 - [ ] Alarm-based circuit breakers halt runaway agents within 5 minutes of threshold breach
 - [ ] Enrichment pipeline processes invocation logs in near-real-time, emits structured events to ops bus
-- [ ] Capability control: grant/revoke IAM capability shapes on the operating policy, deny-by-default resting state (breaker is the coarsest shape)
+- [ ] Capability control: grant/revoke IAM capability shapes on the operating policy, deny-by-default resting state (the circuit breaker is the coarsest revocation: it writes a deny-all operating policy)
 - [ ] Fleet-level CloudWatch dashboard shows token burn, breaker states, guardrail interventions, capability state
 - [ ] Architecture documented with multi-account migration path noted (single-account now)
 - [ ] CDK infrastructure deployable and reproducible from a single `cdk deploy`
 
 **Event augmentation module (parallel workstream):**
+
 - [ ] OpenClaw EventBridge channel plugin contributed upstream (PR merged)
 - [ ] Signals bus deployed with per-agent SQS queues and routing rules
 - [ ] Agents operate as bus-native signal processors (send/receive structured events)
 
-**Start:** 2026-06-08 **Target end:** 2026-09-07 (core phases)
+**Start:** 2026-06-08 **Target end:** TBD (see the [Milestones](#milestones) table)
 
 ---
 
 ## Project Status
 
-**Current Status:** 🟡 In Progress -- Requirements Drafted
+**Current Status:** 🟡 In Progress -- Phases 1 and 2 delivered on dev, Phase 3 started
 
 > Options: 🟢 On track, 🟡 In Progress, 🟠 At risk, 🔴 Blocked
 
-**Progress:** 20%
+**Progress:** 50%
 
 **Area:** AI Expertise
 
@@ -64,16 +65,17 @@ Two workstreams under one project:
 
 ## Milestones
 
-| Date | Goal | Owner | Status |
-| ---- | ---- | ----- | ------ |
-| 2026-06-08 | Problem space exploration complete | Michael | 🟢 |
-| 2026-06-22 | Requirements and design finalized | Michael | 🟡 |
-| 2026-07-13 | Phase 1: Identity + Boundaries + Basic Safety deployed | Michael | 🟡 |
-| 2026-08-03 | Phase 2: Telemetry Pipeline + Ops Bus + Dashboard live | Michael | 🟡 |
-| 2026-08-24 | Phase 3: Advanced Control + Hardening complete | Michael | ⏸️ |
-| TBD | Phase 4: Fleet Onboarding + Self-Service Provisioning | Michael | ⏸️ |
-| TBD | Event Augmentation: OpenClaw channel plugin merged upstream | Michael | 🟡 |
-| TBD | Event Augmentation: Signals bus + multi-agent infra deployed | Michael | ⏸️ |
+| Date       | Goal                                                                                                                        | Owner   | Status |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ------- | ------ |
+| 2026-06-08 | Problem space exploration complete                                                                                          | Michael | 🟢     |
+| 2026-06-22 | Requirements and design finalized                                                                                           | Michael | 🟡     |
+| 2026-07-13 | Phase 1: Identity + Boundaries + Basic Safety deployed. Note: the checklist names a drift tag check, which moved to P3-8.   | Michael | 🟡     |
+| 2026-08-03 | Phase 2: Telemetry Pipeline + Ops Bus + Dashboard live. Note: the checklist names the OpenClaw keystone, which is deferred. | Michael | 🟡     |
+| TBD        | Phase 3: Advanced Control + Hardening complete                                                                              | Michael | 🟡     |
+| TBD        | Phase 3.1: Per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents                          | Michael | ⏸️     |
+| TBD        | Phase 4: Fleet Onboarding + Self-Service Provisioning                                                                       | Michael | ⏸️     |
+| TBD        | Event Augmentation: OpenClaw channel plugin merged upstream                                                                 | Michael | 🟡     |
+| TBD        | Event Augmentation: Signals bus + multi-agent infra deployed                                                                | Michael | ⏸️     |
 
 > [!example] Milestone granularity  
 > Core phases: ~3 weeks each. Event augmentation: timeline depends on upstream PR lifecycle.
@@ -83,6 +85,7 @@ Two workstreams under one project:
 Decisions that closed after these lists were written are recorded in [decisions.md](./decisions.md). Some items below were superseded rather than completed.
 
 **Immediate (Requirements Phase):**
+
 - [x] Map the problem space
 - [x] Document existing state: guardrails PR, IAM role patterns, inference profiles
 - [x] Identify and resolve architectural decisions
@@ -95,7 +98,7 @@ Decisions that closed after these lists were written are recorded in [decisions.
 
 **Phase 1: Identity + Boundaries + Basic Safety**
 
-> Harness types are distributed as per-phase keystones, not built as a block in Phase 1. The managed harness is Phase 1's keystone; OpenClaw closes Phase 2 and AgentCore Runtime closes Phase 3. What each later phase gates is the live validation against external infra, not the harness code — the stack subclass and seed for OpenClaw and Runtime are cheap and in-project and can be written ahead of their keystone. See the keystone-sequencing decision in [decisions.md](./decisions.md).
+> Harness types are distributed as per-phase keystones, not built as a block in Phase 1. The managed harness is Phase 1's keystone. As revised on 2026-12-21 (D11 in [decisions.md](./decisions.md)), the AgentCore Runtime keystone moves to Phase 3.1 and lands before Phase 4, and the OpenClaw keystone is deferred with no phase assigned, so it no longer closes Phase 2. What each keystone gates is the live validation against external infra, not the harness code: the stack subclass and seed for OpenClaw and Runtime are cheap and in-project and can be written ahead of their keystone. See the keystone-sequencing decision in [decisions.md](./decisions.md), which D11 supersedes in part.
 
 > [!note] Verified against the repository only
 > On 2026-12-19 this checklist was verified against the repository at commit `6910777`, not against a deployed stage. An item is checked only when source code, automated tests, or synth-tier tests hold evidence for it, and the paths under each item are that evidence. A superseded item is checked when the replacement named in [decisions.md](./decisions.md) exists. The deployed state of any stage, AWS API responses, and live-tier results were not used as evidence. Each unchecked item states whether its evidence is missing from the repository or can only be established by a deployed run.
@@ -104,9 +107,10 @@ Decisions that closed after these lists were written are recorded in [decisions.
   - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](./decisions.md). Replacement: the abstract `AgentConfigStack` in `packages/cdk/lib/stacks/agent-config.stack.ts`. `packages/cdk/test/stacks/agent-config.stack.test.ts` synthesizes it for all three agent types, including the OpenClaw external-principal trust policy. No OpenClaw stack subclass exists yet (keystone decision of 2026-09-21).
 - [x] `AgentCoreManagedHarness` extension (primary test rig -- built first)
   - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](./decisions.md). Replacement: `AgentCoreManagedStack` in `packages/cdk/lib/stacks/agentcore-managed.stack.ts`, which extends `AgentConfigStack` and adds the `CfnHarness`. Test: `packages/cdk/test/stacks/agentcore-managed.stack.test.ts`.
-- [ ] IAM roles with condition keys (must use assigned profile + guardrail)
-  - Unchecked, missing from the repository: the guardrail condition on managed-harness roles. The profile condition exists for every agent type. The permission boundary in `packages/cdk/lib/constructs/agent-identity.construct.ts` allows invocation only on the assigned profile ARNs and gates foundation models on `bedrock:InferenceProfileArn`. The `bedrock:GuardrailIdentifier` condition is applied only when `agentType` is `openclaw`; both conditions are tested in `packages/cdk/test/constructs/agent-identity.property.test.ts`. Managed and runtime roles omit the guardrail condition by design, because the harness makes internal model calls without a guardrail identifier and the condition would deny them. `packages/cdk/test/stacks/agent-config.stack.test.ts` asserts its absence. The managed harness attaches the guardrail in its model configuration instead (`packages/cdk/lib/stacks/agentcore-managed.stack.ts`), which is not an IAM condition.
-  - Close-out decision: unchecked, because the item requires both conditions on the role, and the only harness type that `packages/cdk/bin/app.ts` deploys has the profile condition alone. No decision in [decisions.md](./decisions.md) records the change, so the item is not superseded.
+- [x] IAM roles with condition keys (must use assigned profile + guardrail)
+  - Closed out by D16, "The guardrail condition applies only to `openclaw` agents" (decided 2026-12-21) in [decisions.md](./decisions.md). The item is checked as reconciled: the profile condition applies to every agent type and the guardrail condition to `openclaw` roles only. The evidence below is unchanged.
+  - Evidence: the guardrail condition on managed-harness roles is absent by design. The profile condition exists for every agent type. The permission boundary in `packages/cdk/lib/constructs/agent-identity.construct.ts` allows invocation only on the assigned profile ARNs and gates foundation models on `bedrock:InferenceProfileArn`. The `bedrock:GuardrailIdentifier` condition is applied only when `agentType` is `openclaw`; both conditions are tested in `packages/cdk/test/constructs/agent-identity.property.test.ts`. Managed and runtime roles omit the guardrail condition by design, because the harness makes internal model calls without a guardrail identifier and the condition would deny them. `packages/cdk/test/stacks/agent-config.stack.test.ts` asserts its absence. The managed harness attaches the guardrail in its model configuration instead (`packages/cdk/lib/stacks/agentcore-managed.stack.ts`), which is not an IAM condition.
+  - Earlier close-out (2026-12-19, superseded by D16): unchecked, because the item required both conditions on every role and no decision recorded the narrower rule.
 - [x] Permission Boundaries on all agent roles
   - Evidence: `AgentIdentity` in `packages/cdk/lib/constructs/agent-identity.construct.ts` creates a per-agent managed policy and sets it as the `permissionsBoundary` of the agent role. It is the only code in `packages/cdk/lib` that creates an agent role. Tests: `packages/cdk/test/stacks/agent-config.stack.test.ts` (one boundary per agent stack) and `packages/cdk/test/constructs/agent-identity.property.test.ts` (boundary statements). The boundary is per agent, as decided in "The permission boundary is per agent, not one ceiling for the fleet" (2026-07-22).
 - [x] App Inference Profiles (one per config, tagged)
@@ -121,19 +125,20 @@ Decisions that closed after these lists were written are recorded in [decisions.
   - Evidence: `GrantLedgerTable` in `packages/cdk/lib/stacks/shared-infra.stack.ts` and `packages/api/src/adapters/dynamo/grant-ledger.adapter.ts`. Tests: `packages/api/src/adapters/dynamo/grant-ledger.adapter.test.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`.
 - [x] Capability shape catalog (risk-tier bundles) + core invocation shape
   - Evidence: `SHAPE_CATALOG` in `packages/core/src/config/shape-catalog.ts`, four frozen shapes with risk tiers, including `core-invocation`. Test: `packages/core/src/config/shape-catalog.test.ts`.
-- [ ] `AgentPolicyModulator`: operating-policy grant/revoke engine (breaker = revoke invocation shape)
-  - Unchecked, missing from the repository: a breaker that revokes the invocation shape. Grant and revoke exist in `packages/api/src/use-cases/grant-shape.ts` and `packages/api/src/use-cases/revoke-shape.ts`, deployed as Lambdas in `packages/cdk/lib/stacks/shared-infra.stack.ts`. The construct in `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts` holds the alarms and the registry seed. The breaker in `packages/api/src/use-cases/trip-breaker.ts` writes a deny-all operating policy instead of revoking `core-invocation`, and `packages/api/src/use-cases/trip-breaker.test.ts` asserts the deny-all document.
+- [x] `AgentPolicyModulator`: operating-policy grant/revoke engine (a breaker trip writes a deny-all operating policy)
+  - Closed out by D12, "A breaker trip stays deny-all, re-arm rewrites from the ledger, and state is readable through the API" (decided 2026-12-21) in [decisions.md](./decisions.md). The breaker writes a deny-all operating policy instead of revoking `core-invocation`, and the item is checked as reconciled to that behavior. Re-arm and the breaker state read are not built; they belong to Spec B.
+  - Evidence: grant and revoke exist in `packages/api/src/use-cases/grant-shape.ts` and `packages/api/src/use-cases/revoke-shape.ts`, deployed as Lambdas in `packages/cdk/lib/stacks/shared-infra.stack.ts`. The construct in `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts` holds the alarms and the registry seed. The breaker in `packages/api/src/use-cases/trip-breaker.ts` writes a deny-all operating policy instead of revoking `core-invocation`, and `packages/api/src/use-cases/trip-breaker.test.ts` asserts the deny-all document.
 - [x] Seed initial configurations via CDK
   - Evidence: `packages/cdk/lib/config/seeds/example-agentcore-managed.json`, and `packages/cdk/bin/app.ts`, which creates one stack per `agentcore-managed` seed. `test/synth/cross-stack.test.ts` synthesizes the app and asserts that at least one agent stack exists.
-- [ ] SNS notification topic + email subscription
-  - Unchecked, missing from the repository: the subscription. The topic exists (`NotificationTopic` in `packages/cdk/lib/stacks/shared-infra.stack.ts`), but `packages/cdk` defines no subscription of any protocol.
+- [x] SNS notification topic + email subscription
+  - Evidence: the topic is `NotificationTopic` in `packages/cdk/lib/stacks/shared-infra.stack.ts`, and subscribers come from the opt-in `notificationSubscribers` prop of the same stack (tests: `packages/cdk/test/stacks/shared-infra.stack.test.ts`). DEF-P2-01 in the "Phase 2 deferrals (tracked)" table of [architecture.md](./architecture.md) closed on 2026-12-20 (Task 9.4): dev was redeployed with one confirmed email subscriber, and a real token-alarm trip published one SNS message that was delivered and confirmed by email.
 - [ ] Drift detection Lambda (CloudTrail -> tag check -> alert)
   - Unchecked, missing from the repository: the tag check. The CloudTrail rule (`DriftDetectionRule` in `packages/cdk/lib/stacks/shared-infra.stack.ts`) matches role-policy and boundary changes on roles named `hecaton-{stage}-*`. `packages/api/src/handlers/drift-detect.event.ts` alerts through the ops bus and SNS when the modifying principal is not in `KNOWN_PRINCIPALS`. Neither reads a role tag.
-  - Close-out decision: unchecked, because the item names a tag check, and the repository filters by role-name prefix and modifying principal instead.
+  - Close-out decision: unchecked, because the item names a tag check, and the repository filters by role-name prefix and modifying principal instead. The tag check moves to P3-8 (Config Rule supplement for drift detection), scheduled in Spec F.
 - [x] Enable Bedrock Invocation Logs (account-level)
   - Evidence: the `BedrockLoggingConfig` custom resource in `packages/cdk/lib/stacks/shared-infra.stack.ts` calls `PutModelInvocationLoggingConfiguration` with the stage log group and overflow bucket when `manageBedrockLogging` is enabled, which is the default. Test: `test/synth/logging-switch.test.ts`. The effect on the account was not verified, because that needs a deployed run.
-- [ ] Deploy to test account, invoke managed harness, verify governance + grant/revoke fires
-  - Unchecked, can only be established by a deployed run. `test/live/governed-fleet.live.test.ts` scripts the check, but a run result is not repository evidence.
+- [x] Deploy to test account, invoke managed harness, verify governance + grant/revoke fires
+  - Evidence: the live tier ran on 2026-12-20 and passed 7 of 7 tests on an isolated `itest` stage (see the Phase 2 note below and the "Live tier" entry in [architecture.md](./architecture.md)). `test/live/governed-fleet.live.test.ts` covers deny-at-rest, a grant through the API, a governed harness invoke, and the breaker trip that removes invocation permission. The result is a dated run record, not repository-checked evidence.
 
 **Phase 2: Telemetry Pipeline + Ops Bus + Dashboard**
 
@@ -141,6 +146,7 @@ Decisions that closed after these lists were written are recorded in [decisions.
 > The pipeline was built from the `phase-2-telemetry-pipeline` spec. The evidence paths below are repository paths. The dev deploy and the live tier ran on 2026-12-20: 22 samples gave a subscription delay of p50 213 ms and p95 1,031 ms, and a handler duration of p50 94 ms and p95 682 ms. The live tier passed 7 of 7 tests on an isolated `itest` stage. Detect-only guardrail datapoints for the observation alarm were not observed, because no dev filter is in detect mode.
 
 Delivered:
+
 - [x] Ops EventBridge bus + Archive
   - The bus and its 7-day archive exist from Phase 1. Phase 2 added the typed ops event envelope (`envelopeVersion: 1`, `packages/core/src/schemas/ops-event.schema.ts`) and the `InvocationEnriched` event, and moved every emitter onto the core factories.
 - [x] Enrichment Lambda (log ingestion, profile ID resolution, ToolUse extraction)
@@ -154,44 +160,119 @@ Delivered:
 - [x] Subscribers on the notification topic through the `notificationSubscribers` context value (`email` and `https` protocols). Closed on dev with one confirmed email subscriber (DEF-P2-01).
 
 Not delivered, or delivered in part:
+
 - [ ] SQS routing from enrichment to downstream consumers
   - Deferred. No consumer queue exists. Enriched events are on the ops bus and its archive. The Failure_Destination queue and the Routing_DLQ exist for failures only.
 - [ ] S3 log partitioning for Athena query (by date and config)
   - Deferred, with Athena, Glue, and Bedrock native S3 full-log delivery. The intended key layout is recorded as a design note in [architecture.md](./architecture.md).
 - [ ] Additional SNS subscriptions (Slack, PagerDuty, webhook) on the ops-bus delivery rule
   - Partly delivered. The `https` protocol covers a plain webhook. No Slack or PagerDuty integration was built or tested.
-- [ ] Re-arm of a tripped breaker in the registry
-  - Defect found on 2026-12-20. Nothing writes `breakerState='armed'` after a trip. Dev was re-armed with a one-off conditional DynamoDB update.
-  - Scheduled: Phase 3, breaker re-arm path.
+- [x] Re-arm of a tripped breaker in the registry
+  - Defect found on 2026-12-20. Closed by the Phase 3 re-arm path (P3-2, Spec B), delivered and live-verified on itest on 2026-12-21.
 
-Other deferrals are listed with their reasons in the Deferred_Items_Record in [architecture.md](./architecture.md): sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the multi-profile condition fix, the armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config.
+Other deferrals are listed with their reasons in the Deferred_Items_Record in [architecture.md](./architecture.md): sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config.
 
 Keystone:
+
 - [ ] Keystone: bring OpenClaw into the fleet — deploy and verify an external agent under governance against a running OpenClaw instance, proving agent-agnostic governance across a two-type fleet
   - External hand-off. The live validation against a running OpenClaw instance is outside the Phase 2 telemetry spec and is not done.
   - The OpenClaw harness code (the stack subclass and its seed) is delivered by a separate spec. The Phase 2 telemetry spec added no OpenClaw stack and no seed.
+
 **Phase 3: Advanced Control + Hardening**
-- [ ] Evaluate adjacent AWS services before design
-  - The Phase 3 spec evaluates the services recorded in the "Adjacent AWS services (snapshot 2026-12-20)" section of [architecture.md](./architecture.md) before it designs the cost breaker, sensitive-tool detection, the enriched-record query store and the agent registry work.
-  - The section is a dated snapshot. The Phase 3 spec may override it.
-- [ ] Breaker re-arm path
+
+> [!note] Phase 3 is split into a core and Phase 3.1
+> Scoped on 2026-12-21 (see D10, D11 and D14 in [decisions.md](./decisions.md)). Phase 3 core is Specs A to F. Phase 3.1 holds the items that need an operator UI, an external container, or spend, and it lands before Phase 4. Status values: `delivered`, `planned`, `deferred`.
+
+Phase 3 items:
+
+| ID    | Item                                                         | Placement | Status                                                                                                                            |
+| ----- | ------------------------------------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| P3-1  | Adjacent AWS services evaluation                             | Spec A    | delivered (research only; section "Adjacent AWS services evaluation" in [architecture.md](./architecture.md), verdicts in D14)    |
+| P3-2  | Breaker re-arm path                                          | Spec B    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
+| P3-3  | Time-boxed capability grants with auto-revocation            | Spec C    | delivered (live-verified on itest, 2026-12-21)                                                                                                                        |
+| P3-4  | Sensitive-tool detection in the enrichment Lambda            | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                                                           |
+| P3-5  | Pipeline-speed circuit breaker                               | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                                                           |
+| P3-6  | Per-config drill-down dashboards                             | Phase 3.1 | deferred                                                                                                                          |
+| P3-7  | Persistence and queryability of the Phase 2 output           | Spec D    | delivered (live-verified on itest, 2026-12-21)                                                                                    |
+| P3-8  | Config Rule supplement for drift detection (and the tag check) | Spec F    | planned (placement proposed, still open)                                                                                          |
+| P3-9  | Service limit documentation                                  | Phase 3.1 | deferred                                                                                                                          |
+| P3-10 | Operational runbooks                                         | Phase 3.1 | deferred                                                                                                                          |
+| P3-11 | Load testing / quota validation                              | Phase 3.1 | deferred                                                                                                                          |
+| P3-12 | Keystone: AgentCore Runtime into the fleet                   | Phase 3.1 | deferred                                                                                                                          |
+
+Spec A also holds the multi-profile Profile_Condition fix (closes DEF-P2-08), the planning-doc reconciliation and the decision records.
+
+Core Phase 3 (Specs A to F):
+
+- [x] P3-1: Evaluate adjacent AWS services before design (Spec A)
+  - Delivered as research only. The evaluation section in [architecture.md](./architecture.md) narrows decision D8 and feeds the designs of P3-2, P3-4 and P3-7. The snapshot section it evaluates is dated 2026-12-20.
+- [x] P3-2: Breaker re-arm path (Spec B)
   - Closes the Phase 2 defect where nothing writes `breakerState='armed'` after a trip.
-  - Its spec decides whether the breaker revokes everything (deny-all) or invocation only, and how granted shapes are restored after a re-arm.
-- [ ] Time-boxed capability grants with auto-revocation (grant ledger + expiry sweep)
-- [ ] Sensitive-tool detection in enrichment Lambda (audit + breaker trigger, post-hoc)
-- [ ] Pipeline-speed circuit breaker (supplements Phase 1 alarms)
-- [ ] Per-config drill-down dashboards
-- [ ] Persistence and queryability of the Phase 2 output, as a delivered component
-  - Phase 2 puts Enriched_Events on the ops bus and its archive, and nothing can browse or query them as records. The CloudWatch dashboard shows aggregate metrics only. The observability dashboards and the controls in this phase (sensitive-tool detection, the breaker trigger, the pipeline-speed breaker, the drill-down views) need durable, queryable storage of the enriched records.
-  - Scope: a durable store with a partitioned layout and a query path, with a defined retention and access rule. The store technology is not chosen here. Athena and Glue over the `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` layout (DEF-P2-09, [architecture.md](./architecture.md)) is the leading candidate. A consumer path from the ops bus (DEF-P2-11) is expected to feed it.
+  - Delivered: `POST /breakers/rearm` rewrites the operating policy from the ledger, refuses with 409 while the alarm is in ALARM, and publishes a `BreakerRearmed` notification. `GET /breakers` reads the breaker state. Direction from D12.
+  - Live-verified on the itest stage on 2026-12-21: 4 scenarios passed (trip and deny, 409 re-arm, re-arm and invoke, grant expiry sweep). The per-profile scenario was skipped because the itest seed has one model binding.
+- [x] P3-3: Time-boxed capability grants with auto-revocation (Spec C)
+  - Delivered. A scheduled sweep (`expire-grants`, once a minute) reads the `expiry-index` GSI (`expiryScope`, `expiryAt`) and removes expired grants from the operating policy and the ledger. It replaces the DynamoDB TTL, which is removed from the table.
+- [x] P3-4: Sensitive-tool detection in the enrichment Lambda, audit and breaker trigger, post-hoc (Spec E)
+  - Delivered. A catalog in the Telemetry_Config marks tool names as `notify` or `trip`. The record carries `notifyToolCount` and `tripToolCount` (additive fields). A `trip` entry feeds a Tool_Alarm in the Composite_Alarm, and a `notify` entry fires an SNS message through a fourth bus rule. Detection is detective: a tool request in the log is not proof the tool ran, and a trip removes capability for later calls only.
+- [x] P3-5: Pipeline-speed circuit breaker, supplements the Phase 1 alarms (Spec E)
+  - Delivered with the log delivery floor documented (D13). A Speed_Alarm on the `Invocations` projection joins the Composite_Alarm, and a `LogDeliveryLagMs` metric makes the delay observable. The default threshold is 300 records per 60 s, overridable per stage or per config.
+  - Live-verified on the itest stage on 2026-12-22 (`detection-and-speed.live.test.ts` passed, teardown removed the stage). Measured: 49 s from send to deny for a 25-record burst, and a Detection_Floor of about 110 s. Limits are in the Detection limitations section of [architecture.md](./architecture.md#detection-limitations).
+  - Spec E closed S7 and S19, decided Q9 and Q10 (deploy-time config, no AppConfig), closed S8 and S9 as not planned, and left S18 open (revisit trigger: Phase 3.1 load testing, P3-11).
+- [x] P3-7: Persistence and queryability of the Phase 2 output, as a delivered component (Spec D)
+  - Spec D is done. Delivered: a DynamoDB invocation store (`hecaton-{stage}-invocation-store`) fed by a required sink in the enrichment Lambda, a time-window read per config, a lookup by request ID, and `GET /invocations` and `GET /invocations/{requestId}` behind the API key. Records expire on a `ttl` after the retention window (30 days by default). Content_Fields stay out of the store.
+  - Live-verified on the itest stage on 2026-12-21 (`invocation-store.live.test.ts` passed, teardown removed the table).
+  - Next consumer: Spec E (P3-4, P3-5), which reads this store and adds the guardrail and tool access paths it needs.
+  - Phase 2 puts Enriched_Events on the ops bus and its archive, and nothing can browse or query them as records. The CloudWatch dashboard shows aggregate metrics only. The controls in this phase (sensitive-tool detection, the breaker trigger, the pipeline-speed breaker) need durable, queryable storage of the enriched records.
+  - Scope: a durable store with a partitioned layout and a query path, with a defined retention and access rule. The store technology is not chosen here. Athena and Glue over the `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` layout (DEF-P2-09, [architecture.md](./architecture.md)) is one candidate. A consumer path from the ops bus (DEF-P2-11) is expected to feed it.
   - Content_Fields stay out of the store unless the data-handling decision in DEF-P2-10 is taken.
-- [ ] Config Rule supplement for drift detection (hardens the CloudTrail-based approach)
-- [ ] Service limit documentation
-- [ ] Operational runbooks
-- [ ] Load testing / quota validation
-- [ ] Keystone: bring AgentCore Runtime into the fleet — deploy and verify container-based custom agent code under governance, proving agent-agnostic governance across a three-type fleet
+- [ ] P3-8: Config Rule supplement for drift detection, hardens the CloudTrail-based approach and carries the Phase 1 tag check (Spec F)
+
+Spec series and dependency order:
+
+| Spec | Scope                                                                                              | Depends on                |
+| ---- | -------------------------------------------------------------------------------------------------- | ------------------------- |
+| A    | Foundations: P3-1 research, multi-profile fix, planning-doc reconciliation, decision records       | none                      |
+| B    | Breaker control: P3-2                                                                              | A                         |
+| C    | Grant expiry: P3-3                                                                                 | A (B interacts: re-arm skips expired grants) |
+| D    | Telemetry store and accumulation: P3-7                                                             | A                         |
+| E    | Detection and speed: P3-4, P3-5                                                                    | B, D                      |
+| F    | Core close-out: P3-8, end-to-end live tests, definition-of-done sweep                              | B, C, D, E                |
+
+Order: A first. B, C and D can then run in parallel or in any order. E needs B and D. F is last and closes Phase 3 core.
+
+Undecided questions:
+
+| Question                                                          | Owner  |
+| ----------------------------------------------------------------- | ------ |
+| Grant expiry design (sweep, numeric TTL attribute, active-grant index) | Spec C |
+| Extension rule for time-boxed grants                              | Spec C |
+| ~~Telemetry store technology and feed path from the ops bus~~ Closed, see [D24 to D30](./decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope) | Spec D |
+| ~~AppConfig runtime tunables consumer (no handler reads them today)~~ Closed by Spec E: deploy-time config, no AppConfig | Spec E |
+| Re-arm hardening details (actor identity, handling of expired grants) | Spec B |
+| Placement of P3-8 (Spec F is proposed)                            | Spec F |
+
+None of these is recorded as a decision in [decisions.md](./decisions.md). Each owning spec decides and records it.
+
+**Phase 3.1: Operator Surface + Hardening Documents (lands before Phase 4)**
+
+Every Phase 3.1 item has the status `deferred` and the target "before Phase 4".
+
+- [ ] P3-6: Per-config drill-down dashboards, with the breaker armed or tripped state widget (DEF-P2-07, DEF-P2-13)
+  - Status: `deferred`. Reason: the dashboards belong with the operator web UI and read the breaker state API from Spec B. Target: before Phase 4.
+- [ ] Operator web UI and API authentication beyond the shared key (`packages/web`, Cognito authorizer)
+  - Status: `deferred`. Reason: the UI needs the APIs of Specs B to E and a framework decision that is not made. Target: before Phase 4.
+- [ ] P3-9: Service limit documentation
+  - Status: `deferred`. Reason: the limits are clearest once the core controls exist. Target: before Phase 4.
+- [ ] P3-10: Operational runbooks
+  - Status: `deferred`. Reason: the runbooks describe the re-arm, expiry and detection flows built in the core specs. Target: before Phase 4.
+- [ ] P3-11: Load testing / quota validation
+  - Status: `deferred`. Reason: it costs money and no hard spend cap exists yet. Target: before Phase 4.
+- [ ] P3-12: Keystone: bring AgentCore Runtime into the fleet — deploy and verify container-based custom agent code under governance, proving agent-agnostic governance across a two-type fleet
+  - Status: `deferred`. Reason: live validation needs a container and an agent framework outside the core specs (D11). Target: before Phase 4.
+  - The OpenClaw keystone is not part of Phase 3 or Phase 3.1. It is deferred with no phase assigned (DEF-P3-01).
 
 **Phase 4: Fleet Onboarding + Self-Service Provisioning (future, post-v1)**
+
 - [ ] Recipe registry: named templates per harness type with default configs
 - [ ] Pipeline-triggered provisioning (Path A): API/CLI creates seed config, triggers CDK Pipeline
 - [ ] Onboarding flow for externally deployed agents (trust-principal input, output governed-role ARN + queue URL)
@@ -213,6 +294,7 @@ Items that don't fit neatly into Phases 1-4 but are known future needs. Collecte
 - Invocation shim for arbitrary tool gating. The only way to gate non-AWS tools pre-execution. A different product with different properties. Noted, not planned.
 
 **Event Augmentation Module (parallel):**
+
 - [x] Design and implement OpenClaw EventBridge channel plugin
 - [ ] Submit upstream PR to OpenClaw (blocked: prove under fire first)
 - [ ] AgentCore bus adapter (if needed)
@@ -269,11 +351,14 @@ specifications, and nothing in this repo should be read as depending on them.
 
 ## Weekly Status Updates
 
-| Date | Status | Progress | Notes |
-| ---- | ------ | -------- | ----- |
-| 2026-06-08 | 🟡 | 10% | Project created. Exploration complete -- all decisions resolved. Moving to requirements. |
-| 2026-06-08 | 🟡 | 15% | Requirements doc drafted (45 reqs, 10 domains). Remaining: construct interfaces, AppConfig schemas, component diagram. |
-| 2026-07-19 | 🟡 | 20% | EventBridge channel plugin complete (79 tests, merged main). Handoff ingested. Starting core project architecture and CDK structure. |
+| Date       | Status | Progress | Notes                                                                                                                                |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-06-08 | 🟡     | 10%      | Project created. Exploration complete -- all decisions resolved. Moving to requirements.                                             |
+| 2026-06-08 | 🟡     | 15%      | Requirements doc drafted (45 reqs, 10 domains). Remaining: construct interfaces, AppConfig schemas, component diagram.               |
+| 2026-07-19 | 🟡     | 20%      | EventBridge channel plugin complete (79 tests, merged main). Handoff ingested. Starting core project architecture and CDK structure. |
+| 2026-12-21 | 🟡     | 50%      | Two of four core phases delivered on dev (Phase 1 and Phase 2). Phase 3 started. Last previous entry was 2026-07-19.                 |
+| 2026-12-21 | 🟡     | 50%      | Spec D delivered (P3-7, telemetry store, live-verified on itest). Specs A to D done. Next: Spec E (detection and speed), which consumes the store. |
+| 2026-12-22 | 🟡     | 50%      | Spec E delivered (P3-4 and P3-5, sensitive-tool detection and the speed breaker, live-verified on itest). Specs A to E done. Next: Spec F (P3-8 Config Rule supplement, close-out). |
 
 > [!note] Update during weekly review  
 > Track progress changes and status updates here to maintain project history.

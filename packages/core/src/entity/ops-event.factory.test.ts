@@ -6,6 +6,7 @@ import { ValidationError } from '../errors/validation-error.js';
 import { OpsEventSchema } from '../schemas/ops-event.schema.js';
 import { arbEnrichedInvocation } from '../test-generators/enriched-invocation.arb.js';
 import type {
+  BreakerRearmedInput,
   BreakerTrippedInput,
   CapabilityChangedInput,
   DriftDetectedInput,
@@ -13,6 +14,7 @@ import type {
   GrantChangedInput,
 } from '../types/index.js';
 import {
+  createBreakerRearmedEvent,
   createBreakerTrippedEvent,
   createCapabilityChangedEvent,
   createDriftDetectedEvent,
@@ -44,6 +46,17 @@ const BREAKER_INPUT: BreakerTrippedInput = {
   roleName: 'hecaton-dev-test-managed-agent-role',
   alarmName: 'hecaton-dev-test-managed-token-alarm',
   reason: 'cost threshold exceeded',
+  timestamp: '2026-01-20T09:00:00.000Z',
+};
+
+const REARM_INPUT: BreakerRearmedInput = {
+  configName: 'test-managed',
+  roleName: 'hecaton-dev-test-managed-agent-role',
+  requestedBy: 'operator',
+  reason: 'false alarm',
+  previousState: 'tripped',
+  restoredGrantCount: 2,
+  skippedExpiredCount: 1,
   timestamp: '2026-01-20T09:00:00.000Z',
 };
 
@@ -420,5 +433,18 @@ describe('createInvocationEnrichedEvent', () => {
     expect(Object.isFrozen(detail.invocation.guardrail.interventionFilterTypes)).toBe(true);
     expect(Object.isFrozen(invocation)).toBe(false);
     expect(Object.isFrozen(invocation.toolNames)).toBe(false);
+  });
+
+  it('createBreakerRearmedEvent builds a strict BreakerRearmed event', () => {
+    const event = createBreakerRearmedEvent(REARM_INPUT, 'corr-1');
+    expect(event.source).toBe(EVENT_SOURCE.API);
+    expect(event.detailType).toBe(EVENT_DETAIL_TYPE.BREAKER_REARMED);
+    expect(event.detail).toEqual({ ...REARM_INPUT, envelopeVersion: 1, correlationId: 'corr-1' });
+    expect(() => createBreakerRearmedEvent(withUndeclaredField(REARM_INPUT, 'prompt'))).toThrow(
+      ValidationError,
+    );
+    expect(() => createBreakerRearmedEvent({ ...REARM_INPUT, restoredGrantCount: -1 })).toThrow(
+      ValidationError,
+    );
   });
 });

@@ -1,3 +1,6 @@
+> [!warning] Superseded on 2026-12-21
+> The work this plan describes exists in `packages/api`. The task boxes below were never ticked, so they do not show progress. Evidence per task group: `.kiro/specs/phase-3-foundations/notes.md`. Decisions: `.initial-planning/decisions.md`. Gap found by the audit: group 2 (DTOs and mappers), where `src/adapters/eventbridge/dto/event.mapper.ts` is not tracked. Do not run these tasks.
+
 # Implementation Plan: Phase 1 API Package Setup
 
 ## Overview

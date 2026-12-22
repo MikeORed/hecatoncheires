@@ -4,6 +4,7 @@ import { EVENT_DETAIL_TYPE, EVENT_SOURCE } from '../constants/events.js';
 import type { EnrichedInvocation, OpsEvent } from '../types/index.js';
 import { EnrichedInvocationSchemaV1 } from './enriched-invocation.schema.js';
 import {
+  BreakerRearmedDetailSchema,
   BreakerTrippedDetailSchema,
   CapabilityChangedDetailSchema,
   DriftDetectedDetailSchema,
@@ -100,6 +101,21 @@ const VALID_EVENTS: readonly OpsEvent[] = [
       timestamp: '2026-01-20T09:00:00.000Z',
     },
   },
+  {
+    source: 'hecatoncheires.api',
+    detailType: 'BreakerRearmed',
+    detail: {
+      envelopeVersion: 1,
+      configName: 'test-managed',
+      roleName: 'hecaton-dev-test-managed-agent-role',
+      requestedBy: 'operator',
+      reason: 'false alarm',
+      previousState: 'tripped',
+      restoredGrantCount: 2,
+      skippedExpiredCount: 1,
+      timestamp: '2026-01-20T09:00:00.000Z',
+    },
+  },
   DRIFT_DETECTED,
   INVOCATION_ENRICHED,
 ];
@@ -121,6 +137,7 @@ describe('OpsEventSchema', () => {
       [EVENT_SOURCE.API, EVENT_DETAIL_TYPE.GRANT_CHANGED],
       [EVENT_SOURCE.API, EVENT_DETAIL_TYPE.CAPABILITY_CHANGED],
       [EVENT_SOURCE.API, EVENT_DETAIL_TYPE.BREAKER_TRIPPED],
+      [EVENT_SOURCE.API, EVENT_DETAIL_TYPE.BREAKER_REARMED],
       [EVENT_SOURCE.DRIFT, EVENT_DETAIL_TYPE.DRIFT_DETECTED],
       [EVENT_SOURCE.ENRICHMENT, EVENT_DETAIL_TYPE.INVOCATION_ENRICHED],
     ]);
@@ -255,6 +272,17 @@ describe('Ops_Event detail schemas', () => {
       'reason',
       'timestamp',
     ]);
+    expect(Object.keys(BreakerRearmedDetailSchema.shape)).toEqual([
+      ...envelope,
+      'configName',
+      'roleName',
+      'requestedBy',
+      'reason',
+      'previousState',
+      'restoredGrantCount',
+      'skippedExpiredCount',
+      'timestamp',
+    ]);
     expect(Object.keys(DriftDetectedDetailSchema.shape)).toEqual([
       ...envelope,
       'roleName',
@@ -276,7 +304,11 @@ describe('Ops_Event detail schemas', () => {
   });
 
   it('keeps the action values of the current builders', () => {
-    expect(GrantChangedDetailSchema.shape.action.options).toEqual(['granted', 'revoked']);
+    expect(GrantChangedDetailSchema.shape.action.options).toEqual([
+      'granted',
+      'revoked',
+      'expired',
+    ]);
     expect(CapabilityChangedDetailSchema.shape.action.value).toBe('onboarded');
   });
 
@@ -284,6 +316,7 @@ describe('Ops_Event detail schemas', () => {
     ['GrantChanged', GrantChangedDetailSchema],
     ['CapabilityChanged', CapabilityChangedDetailSchema],
     ['BreakerTripped', BreakerTrippedDetailSchema],
+    ['BreakerRearmed', BreakerRearmedDetailSchema],
   ])('%s requires an ISO 8601 UTC timestamp', (_name, schema) => {
     const timestamp = schema.shape.timestamp;
     expect(timestamp.safeParse(new Date('2026-01-20T09:00:00Z').toISOString()).success).toBe(true);

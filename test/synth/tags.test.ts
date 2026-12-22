@@ -1,3 +1,4 @@
+import { ALARM_METRICS, NamingGenerator } from '@hecaton/core';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   loadAssembly,
@@ -80,5 +81,106 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])('tags (%s scenari
 
     expect(checked).toBeGreaterThan(0);
     expect(failures).toEqual([]);
+  });
+  it('tags the Speed_Alarm with managed, stage and config', () => {
+    const speed = Object.values(assembly.templates)
+      .flatMap((t) => Object.values(t.Resources ?? {}))
+      .filter(
+        (r) =>
+          r.Type === 'AWS::CloudWatch::Alarm' &&
+          r.Properties?.MetricName === ALARM_METRICS.speed.metricName,
+      );
+    expect(speed.length).toBeGreaterThan(0);
+    for (const alarm of speed) {
+      const tags = tagMap(alarm.Properties?.Tags);
+      expect(tags[MANAGED_TAG]).toBe('true');
+      expect(tags[STAGE_TAG]).toBe(stage);
+      expect(tags['hecatoncheires:config']).toBeTypeOf('string');
+    }
+  });
+  it('tags the Tool_Alarm with managed, stage and config', () => {
+    const tool = Object.values(assembly.templates)
+      .flatMap((t) => Object.values(t.Resources ?? {}))
+      .filter(
+        (r) =>
+          r.Type === 'AWS::CloudWatch::Alarm' &&
+          r.Properties?.MetricName === ALARM_METRICS.tool.metricName,
+      );
+    expect(tool.length).toBeGreaterThan(0);
+    for (const alarm of tool) {
+      const tags = tagMap(alarm.Properties?.Tags);
+      expect(tags[MANAGED_TAG]).toBe('true');
+      expect(tags[STAGE_TAG]).toBe(stage);
+      expect(tags['hecatoncheires:config']).toBeTypeOf('string');
+    }
+  });
+  it('tags the notify-sensitive-tool rule with managed and stage', () => {
+    const naming = new NamingGenerator(stage);
+    const template = assembly.templates[naming.stackName('SharedInfra')];
+    const rules = Object.values(template?.Resources ?? {}).filter(
+      (r) =>
+        r.Type === 'AWS::Events::Rule' &&
+        r.Properties?.Name === naming.notificationRuleNames().sensitiveTool,
+    );
+    expect(rules).toHaveLength(1);
+    const tags = tagMap(rules[0]?.Properties?.Tags);
+    expect(tags[MANAGED_TAG]).toBe('true');
+    expect(tags[STAGE_TAG]).toBe(stage);
+  });
+  it('tags the invocation store table and the query-invocations role', () => {
+    const naming = new NamingGenerator(stage);
+    const template = assembly.templates[naming.stackName('SharedInfra')];
+    const resources = Object.values(template?.Resources ?? {});
+    const table = resources.find(
+      (r) =>
+        r.Type === 'AWS::DynamoDB::Table' &&
+        r.Properties?.TableName === naming.invocationStoreTableName(),
+    );
+    const fn = resources.find(
+      (r) =>
+        r.Type === 'AWS::Lambda::Function' &&
+        r.Properties?.FunctionName === naming.lambdaName('query-invocations'),
+    );
+    const roleId = (fn?.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+      'Fn::GetAtt'
+    ]?.[0];
+    expect(table).toBeDefined();
+    expect(roleId).toBeDefined();
+    for (const resource of [table, fn, template?.Resources?.[roleId as string]]) {
+      const tags = tagMap(resource?.Properties?.Tags);
+      expect(tags[MANAGED_TAG], resource?.Type).toBe('true');
+      expect(tags[STAGE_TAG], resource?.Type).toBe(stage);
+    }
+  });
+  it('tags the expire-grants, rearm-breaker and query-breaker-state roles and the sweep schedule rule', () => {
+    const naming = new NamingGenerator(stage);
+    const template = assembly.templates[naming.stackName('SharedInfra')];
+    const resources = Object.values(template?.Resources ?? {});
+    const roleIds = ['expire-grants', 'rearm-breaker', 'query-breaker-state'].map((handler) => {
+      const fn = resources.find(
+        (r) =>
+          r.Type === 'AWS::Lambda::Function' &&
+          r.Properties?.FunctionName === naming.lambdaName(handler),
+      );
+      const id = (fn?.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+        'Fn::GetAtt'
+      ]?.[0];
+      if (!id) throw new Error('No role for ' + handler);
+      return id;
+    });
+    const targets = [
+      ...roleIds.map((id) => template?.Resources?.[id]),
+      ...resources.filter(
+        (r) =>
+          r.Type === 'AWS::Events::Rule' &&
+          (r.Properties?.ScheduleExpression as string | undefined)?.includes('rate(1 minute)'),
+      ),
+    ];
+    expect(targets).toHaveLength(4);
+    for (const resource of targets) {
+      const tags = tagMap(resource?.Properties?.Tags);
+      expect(tags[MANAGED_TAG], resource?.Type).toBe('true');
+      expect(tags[STAGE_TAG], resource?.Type).toBe(stage);
+    }
   });
 });

@@ -29,6 +29,19 @@ const row = (
 });
 
 describe('InMemoryGrantLedger', () => {
+  it('queryExpiredGrants returns rows expired at the instant, across configs, comparing instants', async () => {
+    const ledger = new InMemoryGrantLedger([
+      row('agent-a', ID_A, { expiresAt: '2026-07-20T12:30:00Z' }),
+      row('agent-b', ID_B, { expiresAt: '2026-07-20T12:30:00.500Z' }),
+      row('agent-b', ID_C, { expiresAt: '2026-07-20T11:00:00.000Z' }),
+      row('agent-b', '01900000-0000-7000-8000-00000000000d'),
+    ]);
+
+    const expired = await ledger.queryExpiredGrants('2026-07-20T12:30:00.000Z');
+
+    expect(expired.map((g) => g.grantId)).toEqual([ID_A, ID_C]);
+  });
+
   it('lets exactly one of several concurrent putGrantIfAbsent calls with one key create the row', async () => {
     const ledger = new InMemoryGrantLedger();
     const first = row('agent-a', ID_A, { grantedBy: 'first@example.com' });

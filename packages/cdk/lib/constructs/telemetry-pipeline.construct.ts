@@ -16,6 +16,29 @@ import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Fails synthesis when the Lambda environment exceeds the service limit. The size is the sum of
+ * the UTF-8 bytes of every key and value (Requirements 1.6, 12.6).
+ *
+ * @throws Error naming the total, the limit and the largest variable.
+ */
+export function assertLambdaEnvironmentSize(environment: Readonly<Record<string, string>>): void {
+  const limit = TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes;
+  let total = 0;
+  let largest = { name: '', bytes: -1 };
+  for (const [key, value] of Object.entries(environment)) {
+    const bytes = Buffer.byteLength(key, 'utf8') + Buffer.byteLength(value, 'utf8');
+    total += bytes;
+    if (bytes > largest.bytes) largest = { name: key, bytes };
+  }
+  if (total <= limit) return;
+  throw new Error(
+    `Lambda environment is ${total} bytes, over the limit of ${limit} bytes. ` +
+      `The largest variable is ${largest.name} (${largest.bytes} bytes). ` +
+      `Shorten the Telemetry_Config document, for example the sensitiveTools catalog.`,
+  );
+}
+
 /** Props for the TelemetryPipeline construct. */
 export interface TelemetryPipelineProps {
   /** Deployment stage. */
@@ -34,6 +57,17 @@ export interface TelemetryPipelineProps {
    * @default - archive sink disabled: no bucket variable and no S3 permission
    */
   archiveBucket?: s3.IBucket;
+  /**
+   * The Invocation_Store table. When set, the Lambda receives INVOCATION_STORE_TABLE_NAME,
+   * INVOCATION_STORE_RETENTION_DAYS and dynamodb:BatchWriteItem on the table ARN only.
+   * @default - invocation-store sink disabled: no variables and no DynamoDB write permission
+   */
+  invocationStoreTable?: dynamodb.ITable;
+  /**
+   * Hot_Window of the Invocation_Store, in days. Used only when invocationStoreTable is set.
+   * @default TELEMETRY_LIMITS.invocationStoreRetentionDays
+   */
+  invocationStoreRetentionDays?: number;
 }
 
 /**
@@ -48,8 +82,17 @@ export class TelemetryPipeline extends Construct {
   constructor(scope: Construct, id: string, props: TelemetryPipelineProps) {
     super(scope, id);
 
-    const { stage, opsBus, registryTable, telemetryConfigJson, archiveBucket, invocationLogGroup } =
-      props;
+    const {
+      stage,
+      opsBus,
+      registryTable,
+      telemetryConfigJson,
+      archiveBucket,
+      invocationLogGroup,
+      invocationStoreTable,
+    } = props;
+    const invocationStoreRetentionDays =
+      props.invocationStoreRetentionDays ?? TELEMETRY_LIMITS.invocationStoreRetentionDays;
     const naming = new NamingGenerator(stage);
 
     const failureQueue = new sqs.Queue(this, 'FailureQueue', {
@@ -58,6 +101,21 @@ export class TelemetryPipeline extends Construct {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       enforceSSL: true,
     });
+
+    const environment: Record<string, string> = {
+      [EnvVar.STAGE]: stage,
+      [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
+      [EnvVar.OPS_BUS_ARN]: opsBus.eventBusArn,
+      [EnvVar.TELEMETRY_CONFIG]: telemetryConfigJson,
+      ...(archiveBucket ? { [EnvVar.ARCHIVE_BUCKET_NAME]: archiveBucket.bucketName } : {}),
+      ...(invocationStoreTable
+        ? {
+            [EnvVar.INVOCATION_STORE_TABLE_NAME]: invocationStoreTable.tableName,
+            [EnvVar.INVOCATION_STORE_RETENTION_DAYS]: String(invocationStoreRetentionDays),
+          }
+        : {}),
+    };
+    assertLambdaEnvironmentSize(environment);
 
     const fn = new NodejsFunction(this, 'EnrichmentLambda', {
       functionName: naming.enrichmentLambdaName(),
@@ -82,13 +140,7 @@ export class TelemetryPipeline extends Construct {
         externalModules: ['@aws-sdk/*'],
         target: ESBUILD_TARGET,
       },
-      environment: {
-        [EnvVar.STAGE]: stage,
-        [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
-        [EnvVar.OPS_BUS_ARN]: opsBus.eventBusArn,
-        [EnvVar.TELEMETRY_CONFIG]: telemetryConfigJson,
-        ...(archiveBucket ? { [EnvVar.ARCHIVE_BUCKET_NAME]: archiveBucket.bucketName } : {}),
-      },
+      environment,
     });
 
     // The only IAM grants of the role, besides the basic execution managed policy. SqsDestination
@@ -111,6 +163,14 @@ export class TelemetryPipeline extends Construct {
       );
     }
 
+    if (invocationStoreTable) {
+      fn.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['dynamodb:BatchWriteItem'],
+          resources: [invocationStoreTable.tableArn],
+        }),
+      );
+    }
     // CloudWatch Logs may invoke the Lambda only for this log group, from this account.
     const invokePermission = new lambda.CfnPermission(this, 'InvokeFromLogs', {
       action: 'lambda:InvokeFunction',

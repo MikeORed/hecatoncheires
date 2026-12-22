@@ -22,4 +22,11 @@ export interface GrantLedgerPort {
   deleteGrant(configName: string, grantId: string): Promise<void>;
   queryGrantsByConfig(configName: string): Promise<GrantRecord[]>;
   scanAllConfigs(): Promise<GrantRecord[]>;
+  /**
+   * Returns every row whose `expiresAt` is at or before `at` (an ISO 8601 UTC datetime), across
+   * all configs, following pagination to the end. Reads the sparse `expiry-index`, so rows without
+   * an `expiresAt` are never returned. The order of the result is unspecified. Throws
+   * `InternalError` on any failure.
+   */
+  queryExpiredGrants(at: string): Promise<GrantRecord[]>;
 }

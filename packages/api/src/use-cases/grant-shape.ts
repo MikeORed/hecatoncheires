@@ -1,6 +1,10 @@
 import type { GrantRecord, PolicyAssemblyContext } from '@hecaton/core';
 import {
+  BreakerTrippedError,
   DomainError,
+  ValidationError,
+  isGrantExpired,
+  partitionGrantsByExpiry,
   validateGrant,
   assemblePolicy,
   validatePolicySize,
@@ -16,7 +20,9 @@ import { emitActiveGrantCount } from '../shared/state-metrics.js';
 /**
  * Grant-shape use-case. Idempotent on the Grant_Identity (configName, shapeName, parameters).
  *
- * Validates the grant, then reads the config's rows once. When a row with the same Grant_Identity
+ * Validates the grant (an expiresAt at or before now is rejected), throws BreakerTrippedError
+ * when the registry record is tripped, then reads the config's rows once and keeps the Active_Grants
+ * at now. Expired rows do not count as a repeat grant, enter the policy, or enter the count. When a row with the same Grant_Identity
  * exists, returns that row and changes nothing: no ledger write, no policy write, and no event,
  * even when `grantedBy` or `expiresAt` differ from the stored row. When several rows hold the
  * identity (legacy duplicates with random IDs), returns the one with the earliest `grantedAt`,
@@ -34,11 +40,28 @@ export async function grantShape(
   grant: GrantRecord,
   roleName: string,
   deps: Dependencies,
+  now: Date = new Date(),
 ): Promise<GrantRecord> {
   // 1. Validate the grant against the shape catalog
   const validation = validateGrant(grant, SHAPE_CATALOG);
   if (!validation.valid) {
     throw validation.error;
+  }
+  // A grant that is already expired would never take effect (Requirement 2.3)
+  if (isGrantExpired(grant, now)) {
+    throw new ValidationError('expiresAt must be after the current time', {
+      field: 'expiresAt',
+      configName: grant.configName,
+    });
+  }
+
+  // Tripped_Guard: a tripped agent keeps its deny-all policy (Requirement 11.1). No record keeps
+  // the current behavior.
+  const agentRecord = await deps.agentRegistry.getByConfigName(grant.configName);
+  if (agentRecord?.breakerState === 'tripped') {
+    throw new BreakerTrippedError('The circuit breaker is tripped; re-arm it before granting', {
+      configName: grant.configName,
+    });
   }
 
   // Every read and check runs before the first write, and the policy comes from the one query
@@ -47,7 +70,9 @@ export async function grantShape(
   // repeats the whole grant instead of returning the row as a repeat grant.
 
   // 2. Read the config's rows once
-  const existingRows = await deps.grantLedger.queryGrantsByConfig(grant.configName);
+  const allRows = await deps.grantLedger.queryGrantsByConfig(grant.configName);
+  // Expired rows are not capabilities: they neither block a new grant nor enter the policy.
+  const { active: existingRows } = partitionGrantsByExpiry(allRows, now);
 
   // 3. A repeat grant returns the stored row and changes nothing
   const sameIdentity = selectGrantsByIdentity(existingRows, grant);
@@ -57,7 +82,6 @@ export async function grantShape(
   }
 
   // 4. Assemble the operating policy with the new grant and check its size, before any write
-  const agentRecord = await deps.agentRegistry.getByConfigName(grant.configName);
   const profileArns = agentRecord?.profiles.map((p) => p.profileArn) ?? [];
   const context: PolicyAssemblyContext = { profileArns };
   const policyDocument = assemblePolicy([...existingRows, grant], SHAPE_CATALOG, context);
@@ -67,6 +91,16 @@ export async function grantShape(
   }
   const policyName = deps.operatingPolicy.getDefaultPolicyName();
 
+  // 5a. An expired row can hold the same grantId as the new grant, because the HTTP mapper derives
+  //     the grantId from the Grant_Identity. It is not a capability and is absent from the policy, so
+  //     delete it before the put; otherwise putGrantIfAbsent reports exists and the grant never
+  //     takes effect (Requirement 2.1). The policy write stays after the new row, as before.
+  const expiredSameId = allRows.filter(
+    (row) => row.grantId === grant.grantId && isGrantExpired(row, now),
+  );
+  for (const row of expiredSameId) {
+    await deps.grantLedger.deleteGrant(row.configName, row.grantId!);
+  }
   // 5. Write the grant unless a concurrent grant with the same grantId wrote it first
   const put = await deps.grantLedger.putGrantIfAbsent(grant);
   if (put.status === 'exists') {

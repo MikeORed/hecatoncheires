@@ -5,9 +5,11 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { EnvVar } from '@hecaton/core';
+import type { DetectionThresholds } from '../../lib/config/detection-thresholds.js';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
 import {
   AgentPolicyModulator,
+  assertCompositeWithinLimits,
   ProfileBinding,
 } from '../../lib/constructs/agent-policy-modulator.construct.js';
 
@@ -28,6 +30,7 @@ function createTemplate(overrides?: {
   configName?: string;
   profileBindings?: ProfileBinding[];
   guardrailArn?: string;
+  detection?: DetectionThresholds;
   thresholds?: {
     outputTokensPerHour: number;
     guardrailBlocksPer10Min: number;
@@ -64,6 +67,7 @@ function createTemplate(overrides?: {
     breakerLambda: mockLambda,
     agentRegistryTable: mockTable,
     stage: 'test',
+    detection: overrides?.detection,
     thresholds: overrides?.thresholds ?? {
       outputTokensPerHour: 50000,
       guardrailBlocksPer10Min: 5,
@@ -81,9 +85,9 @@ function createTemplate(overrides?: {
 
 describe('AgentPolicyModulator construct', () => {
   describe('Per-profile CloudWatch alarms (single binding)', () => {
-    it('creates exactly 3 CloudWatch alarms for one profile binding', () => {
+    it('creates 3 per-profile alarms, one Speed_Alarm and one Tool_Alarm for one profile binding', () => {
       const template = createTemplate();
-      template.resourceCountIs('AWS::CloudWatch::Alarm', 3);
+      template.resourceCountIs('AWS::CloudWatch::Alarm', 5);
     });
 
     it('creates a token alarm with OutputTokenCount metric and 3600s period', () => {
@@ -182,9 +186,9 @@ describe('AgentPolicyModulator construct', () => {
       },
     ];
 
-    it('creates 6 CloudWatch alarms for two profile bindings', () => {
+    it('creates 8 CloudWatch alarms for two profile bindings', () => {
       const template = createTemplate({ profileBindings: twoBindings });
-      template.resourceCountIs('AWS::CloudWatch::Alarm', 6);
+      template.resourceCountIs('AWS::CloudWatch::Alarm', 8);
     });
 
     it('creates alarms for each profile with correct dimensions', () => {
@@ -524,6 +528,193 @@ describe('AgentPolicyModulator construct', () => {
         AlarmName: 'hecaton-test-test-agent-primary-observation-alarm',
         MetricName: 'GuardrailObservedCount',
       });
+    });
+  });
+
+  describe('Speed_Alarm', () => {
+    const threeBindings: ProfileBinding[] = ['a', 'b', 'c'].map((l) => ({
+      ...defaultBinding,
+      profileEntityId: `entity-${l}`,
+      label: l,
+    }));
+
+    it.each([[1], [3]])('creates one speed alarm per config for %i profile(s)', (n) => {
+      const template = createTemplate({ profileBindings: threeBindings.slice(0, n) });
+      expect(
+        Object.keys(
+          template.findResources('AWS::CloudWatch::Alarm', {
+            Properties: { MetricName: 'Invocations' },
+          }),
+        ),
+      ).toHaveLength(1);
+      template.resourceCountIs('AWS::CloudWatch::Alarm', n * 3 + 2);
+    });
+
+    it('has the speed name, metric, dimensions, period and threshold of the defaults', () => {
+      createTemplate().hasResourceProperties('AWS::CloudWatch::Alarm', {
+        AlarmName: 'hecaton-test-test-agent-speed-alarm',
+        Namespace: 'Hecatoncheires',
+        MetricName: 'Invocations',
+        Dimensions: [
+          { Name: 'ConfigName', Value: 'test-agent' },
+          { Name: 'Stage', Value: 'test' },
+        ],
+        Statistic: 'Sum',
+        Period: 60,
+        Threshold: 300,
+        EvaluationPeriods: 1,
+        DatapointsToAlarm: 1,
+        ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+        TreatMissingData: 'notBreaching',
+      });
+    });
+
+    it('uses the detection override for period and threshold', () => {
+      createTemplate({
+        detection: {
+          speed: { periodSeconds: 120, threshold: 7 },
+          tool: { periodSeconds: 60, threshold: 1 },
+        },
+      }).hasResourceProperties('AWS::CloudWatch::Alarm', {
+        MetricName: 'Invocations',
+        Period: 120,
+        Threshold: 7,
+      });
+    });
+
+    it('is a component of the composite rule, whose name and action are unchanged', () => {
+      const template = createTemplate();
+      const alarms = template.findResources('AWS::CloudWatch::Alarm', {
+        Properties: { MetricName: 'Invocations' },
+      });
+      const [speedId] = Object.keys(alarms);
+      const [composite] = Object.values(template.findResources('AWS::CloudWatch::CompositeAlarm'));
+      expect(JSON.stringify(composite.Properties.AlarmRule)).toContain(speedId);
+      expect(composite.Properties.AlarmName).toBe('hecaton-test-test-agent-composite');
+      expect(composite.Properties.AlarmActions).toHaveLength(1);
+    });
+
+    it('rejects invalid detection values', () => {
+      const valid = { periodSeconds: 60, threshold: 300 };
+      expect(() =>
+        createTemplate({ detection: { speed: { ...valid, threshold: 0 }, tool: valid } }),
+      ).toThrow(/speed\.threshold/);
+      expect(() =>
+        createTemplate({ detection: { speed: { ...valid, periodSeconds: 90 }, tool: valid } }),
+      ).toThrow(/speed\.periodSeconds/);
+      expect(() =>
+        createTemplate({ detection: { speed: valid, tool: { ...valid, threshold: 1.5 } } }),
+      ).toThrow(/tool\.threshold/);
+    });
+
+    it('emits the four detection outputs with the effective values', () => {
+      const outputs = createTemplate().toJSON().Outputs as Record<string, { Value: string }>;
+      const byPrefix = (name: string): string | undefined =>
+        Object.entries(outputs).find(([id]) => id.startsWith(name))?.[1].Value;
+      expect(byPrefix('TestModulatorSpeedAlarmThreshold')).toBe('300');
+      expect(byPrefix('TestModulatorSpeedAlarmPeriodSeconds')).toBe('60');
+      expect(byPrefix('TestModulatorToolAlarmThreshold')).toBe('1');
+      expect(byPrefix('TestModulatorToolAlarmPeriodSeconds')).toBe('60');
+    });
+  });
+
+  describe('Tool_Alarm', () => {
+    const threeBindings: ProfileBinding[] = ['a', 'b', 'c'].map((l) => ({
+      ...defaultBinding,
+      profileEntityId: `entity-${l}`,
+      label: l,
+    }));
+    const toolAlarms = (template: ReturnType<typeof createTemplate>) =>
+      template.findResources('AWS::CloudWatch::Alarm', {
+        Properties: { MetricName: 'TripToolUseCount' },
+      });
+
+    it.each([[1], [3]])('creates one tool alarm per config for %i profile(s)', (n) => {
+      const template = createTemplate({ profileBindings: threeBindings.slice(0, n) });
+      expect(Object.keys(toolAlarms(template))).toHaveLength(1);
+    });
+
+    it('has the tool name, metric, dimensions, period and threshold of the defaults', () => {
+      createTemplate().hasResourceProperties('AWS::CloudWatch::Alarm', {
+        AlarmName: 'hecaton-test-test-agent-tool-alarm',
+        Namespace: 'Hecatoncheires',
+        MetricName: 'TripToolUseCount',
+        Dimensions: [
+          { Name: 'ConfigName', Value: 'test-agent' },
+          { Name: 'Stage', Value: 'test' },
+        ],
+        Statistic: 'Sum',
+        Period: 60,
+        Threshold: 1,
+        EvaluationPeriods: 1,
+        DatapointsToAlarm: 1,
+        ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+        TreatMissingData: 'notBreaching',
+      });
+    });
+
+    it('uses the detection override for period and threshold', () => {
+      createTemplate({
+        detection: {
+          speed: { periodSeconds: 60, threshold: 300 },
+          tool: { periodSeconds: 180, threshold: 4 },
+        },
+      }).hasResourceProperties('AWS::CloudWatch::Alarm', {
+        MetricName: 'TripToolUseCount',
+        Period: 180,
+        Threshold: 4,
+      });
+    });
+
+    it('is a component of the composite rule', () => {
+      const template = createTemplate();
+      const [toolId] = Object.keys(toolAlarms(template));
+      const [composite] = Object.values(template.findResources('AWS::CloudWatch::CompositeAlarm'));
+      expect(JSON.stringify(composite.Properties.AlarmRule)).toContain(toolId);
+    });
+
+    it('is the same alarm and rule on every synth, because the catalog is not a modulator input', () => {
+      // The modulator takes no catalog, so an agent with an empty catalog gets the same alarm.
+      const a = createTemplate().toJSON();
+      const b = createTemplate().toJSON();
+      const pick = (t: typeof a) => ({
+        alarms: Object.values(t.Resources as Record<string, { Type: string }>).filter(
+          (r) =>
+            r.Type === 'AWS::CloudWatch::Alarm' || r.Type === 'AWS::CloudWatch::CompositeAlarm',
+        ),
+      });
+      expect(pick(a)).toEqual(pick(b));
+    });
+
+    it('counts three alarms per profile plus two in the composite', () => {
+      const [composite] = Object.values(
+        createTemplate({ profileBindings: threeBindings }).findResources(
+          'AWS::CloudWatch::CompositeAlarm',
+        ),
+      );
+      const rule = JSON.stringify(composite.Properties.AlarmRule);
+      expect(rule.match(/ALARM\(/g)).toHaveLength(3 * 3 + 2);
+    });
+  });
+
+  describe('assertCompositeWithinLimits', () => {
+    it('accepts 100 short names', () => {
+      expect(() =>
+        assertCompositeWithinLimits(Array.from({ length: 100 }, (_, i) => `a${i}`)),
+      ).not.toThrow();
+    });
+
+    it('rejects 101 names, naming the count', () => {
+      expect(() => assertCompositeWithinLimits(Array.from({ length: 101 }, () => 'a'))).toThrow(
+        /101 alarms.*limit 100/,
+      );
+    });
+
+    it('rejects a rule length estimate above 10,240, naming the estimate', () => {
+      // 90 names of 50 chars: 90 * 122 = 10,980
+      expect(() =>
+        assertCompositeWithinLimits(Array.from({ length: 90 }, () => 'x'.repeat(50))),
+      ).toThrow(/90 alarms.*estimate 10980.*limit 10240/);
     });
   });
 });

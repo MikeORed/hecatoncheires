@@ -8,6 +8,7 @@ import {
   PROJECTION_DIMENSIONS,
   WHEN_FIELDS,
   parseTelemetryConfig,
+  resolveSensitiveToolCatalog,
   resolveSinkPolicy,
 } from './telemetry-config.schema.js';
 
@@ -178,5 +179,129 @@ describe('resolveSinkPolicy', () => {
     });
     if (result.status !== 'ok') throw new Error('expected ok');
     expect(resolveSinkPolicy(result.value).opsEvents.required).toBe(false);
+  });
+});
+
+describe('sensitiveTools catalog', () => {
+  const withTools = (sensitiveTools: unknown) => ({ ...DEFAULT_CONFIG, sensitiveTools });
+  const issuePaths = (input: unknown): string[] => {
+    const result = parseTelemetryConfig(input);
+    if (result.status !== 'invalid') throw new Error('expected invalid');
+    return result.issues.map((i) => i.path);
+  };
+
+  it('resolves an absent list to the empty catalog, at configVersion 1', () => {
+    const result = parseTelemetryConfig(DEFAULT_CONFIG);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(resolveSensitiveToolCatalog(result.value)).toEqual([]);
+    expect(result.value.configVersion).toBe(1);
+  });
+
+  it('resolves an absent action to notify and keeps an explicit one', () => {
+    const result = parseTelemetryConfig(
+      withTools([{ pattern: 'a' }, { pattern: 'b*', action: 'trip' }]),
+    );
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(resolveSensitiveToolCatalog(result.value)).toEqual([
+      { pattern: 'a', action: 'notify' },
+      { pattern: 'b*', action: 'trip' },
+    ]);
+  });
+
+  it('names the path of each invalid entry shape', () => {
+    expect(issuePaths(withTools([{ pattern: '' }]))).toContain('sensitiveTools[0].pattern');
+    expect(issuePaths(withTools([{ pattern: 'x'.repeat(129) }]))).toContain(
+      'sensitiveTools[0].pattern',
+    );
+    expect(issuePaths(withTools([{ pattern: 'ok' }, { pattern: ' pad' }]))).toContain(
+      'sensitiveTools[1].pattern',
+    );
+    expect(issuePaths(withTools([{ pattern: 'pad ' }]))).toContain('sensitiveTools[0].pattern');
+    expect(issuePaths(withTools([{ pattern: 'a', action: 'block' }]))).toContain(
+      'sensitiveTools[0].action',
+    );
+    expect(issuePaths(withTools([{ pattern: 'a', extra: 1 }]))).toContain('sensitiveTools[0]');
+    expect(issuePaths(withTools([{ pattern: 'a' }, { pattern: 'b' }, { pattern: 'a' }]))).toContain(
+      'sensitiveTools[2]',
+    );
+  });
+
+  it('accepts 50 entries and 128-character patterns, and rejects 51 entries', () => {
+    const fifty = Array.from({ length: 50 }, (_, i) => ({ pattern: `t${i}` }));
+    expect(parseTelemetryConfig(withTools(fifty)).status).toBe('ok');
+    expect(parseTelemetryConfig(withTools([{ pattern: 'x'.repeat(128) }])).status).toBe('ok');
+    expect(parseTelemetryConfig(withTools([...fifty, { pattern: 'extra' }])).status).toBe(
+      'invalid',
+    );
+  });
+
+  it('makes the metrics sink required only when the catalog has a trip entry', () => {
+    const policyOf = (input: unknown) => {
+      const result = parseTelemetryConfig(input);
+      if (result.status !== 'ok') throw new Error('expected ok');
+      return resolveSinkPolicy(result.value);
+    };
+    const unset = (sensitiveTools: unknown) => ({
+      ...withTools(sensitiveTools),
+      sinks: { ...DEFAULT_CONFIG.sinks, metrics: { enabled: true } },
+    });
+    expect(policyOf(unset([{ pattern: 'a', action: 'trip' }])).metrics.required).toBe(true);
+    expect(policyOf(unset([{ pattern: 'a' }])).metrics.required).toBe(false);
+    expect(policyOf(unset(undefined)).metrics.required).toBe(false);
+    const explicit = {
+      ...withTools([{ pattern: 'a', action: 'trip' }]),
+      sinks: { ...DEFAULT_CONFIG.sinks, metrics: { enabled: true, required: false } },
+    };
+    expect(policyOf(explicit).metrics.required).toBe(false);
+    const absent = {
+      ...withTools([{ pattern: 'a', action: 'trip' }]),
+      sinks: { ...DEFAULT_CONFIG.sinks, metrics: { enabled: true } },
+    };
+    expect(policyOf(absent).metrics.required).toBe(true);
+  });
+});
+
+describe('invocationStore sink entry', () => {
+  const allOff = {
+    opsEvents: { enabled: false },
+    canonicalArchive: { enabled: false },
+    metrics: { enabled: false },
+  };
+
+  it('resolves an absent entry to enabled and required', () => {
+    const result = parseTelemetryConfig({ ...DEFAULT_CONFIG, sinks: allOff });
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(resolveSinkPolicy(result.value).invocationStore).toEqual({
+      enabled: true,
+      required: true,
+    });
+  });
+
+  it('keeps an explicit entry, and rejects a config where every resolved sink is disabled', () => {
+    const explicit = parseTelemetryConfig({
+      ...DEFAULT_CONFIG,
+      sinks: { ...allOff, invocationStore: { enabled: true, required: false } },
+    });
+    if (explicit.status !== 'ok') throw new Error('expected ok');
+    expect(resolveSinkPolicy(explicit.value).invocationStore).toEqual({
+      enabled: true,
+      required: false,
+    });
+    const none = parseTelemetryConfig({
+      ...DEFAULT_CONFIG,
+      sinks: { ...allOff, invocationStore: { enabled: false } },
+    });
+    expect(none.status).toBe('invalid');
+    if (none.status === 'invalid') {
+      expect(none.issues.map((i) => i.message)).toContain('at least one sink must be enabled');
+    }
+  });
+
+  it('parses an old document without the entry at configVersion 1', () => {
+    const result = parseTelemetryConfig(DEFAULT_CONFIG);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.value.configVersion).toBe(1);
+    expect(result.value.sinks.invocationStore).toBeUndefined();
+    expect(resolveSinkPolicy(result.value).invocationStore.enabled).toBe(true);
   });
 });

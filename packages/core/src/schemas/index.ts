@@ -21,11 +21,15 @@ export {
   PROJECTION_DIMENSIONS,
   WHEN_FIELDS,
   MetricProjectionSchema,
+  SensitiveToolEntrySchema,
   TelemetryConfigSchema,
   parseTelemetryConfig,
+  resolveSensitiveToolCatalog,
   resolveSinkPolicy,
 } from './telemetry-config.schema.js';
 export type {
+  ResolvedCatalogEntry,
+  SensitiveToolEntry,
   ProjectionDimensionName,
   MetricProjection,
   TelemetryConfig,
@@ -41,6 +45,7 @@ export {
   GrantChangedDetailSchema,
   CapabilityChangedDetailSchema,
   BreakerTrippedDetailSchema,
+  BreakerRearmedDetailSchema,
   DriftDetectedDetailSchema,
   InvocationEnrichedDetailSchema,
 } from './ops-event.schema.js';

@@ -12,16 +12,18 @@ Autonomous agents need a governance plane that matches their execution speed. Wi
 - **Capability control**: A modulated IAM operating policy grants and revokes capability shapes on agent roles. Deny-by-default resting state; the circuit breaker is the coarsest revocation (writes a deny-all operating policy to the agent role).
 - **Telemetry & observability**: Enrichment pipeline processes Bedrock invocation logs, emits structured events to an ops EventBridge bus, and powers a fleet-level CloudWatch dashboard.
 - **Cost circuit breakers**: Alarm-based breakers halt runaway agents within minutes of threshold breach.
-- **Event augmentation** (parallel workstream): Agents participate as signal processors on a shared EventBridge fabric via per-agent SQS FIFO queues. The per-agent queues are not built yet.
+- **Event augmentation** (parallel workstream): Agents participate as signal processors on a shared EventBridge fabric via per-agent SQS FIFO queues. The `AgentBusChannel` construct exists and `agentcore-managed.stack.ts` instantiates it, but no signals bus is deployed and the per-agent queues are not built yet.
 
 ## Agent Harness Types
 
-| Harness | Description |
-|---|---|
-| AgentCore Managed | Config-driven, AWS-hosted agent loop (primary test rig) |
-| OpenClaw | External agent assumes a governed role |
-| AgentCore Runtime | Container-based custom agent code |
+| Harness           | Description                                             | Keystone for                                     |
+| ----------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| AgentCore Managed | Config-driven, AWS-hosted agent loop (primary test rig) | Phase 1, delivered                               |
+| OpenClaw          | External agent assumes a governed role                  | Phase 2, deferred, no phase assigned             |
+| AgentCore Runtime | Container-based custom agent code                       | Phase 3.1, planned, not delivered                |
 
 ## Current Status
 
-Phase 1 (Identity + Boundaries + Basic Safety) and Phase 2 (Telemetry Pipeline) are delivered. Phase 3 is next. Single-account deployment for now; multi-account is a future enhancement.
+Phases 1 and 2 are delivered and verified on dev, with two items open. Phase 1 (Identity + Boundaries + Basic Safety) still lacks the drift tag check, which moved to Phase 3 (P3-8). Phase 2 (Telemetry Pipeline) still lacks its keystone, a live OpenClaw agent under governance, which is deferred with no phase assigned.
+
+Phase 3 has started. Breaker re-arm, time-boxed grants, the queryable record store (the DynamoDB invocation store, P3-7), sensitive-tool detection (P3-4) and the pipeline-speed breaker (P3-5) are delivered. Both detection paths are detective and have a detection floor of about 110 s. The rest of the core is a Config Rule drift supplement (P3-8). Phase 3.1 (per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents) is not started and lands before Phase 4. Single-account deployment for now; multi-account is a future enhancement.

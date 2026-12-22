@@ -87,9 +87,10 @@ export function assemblePolicy(
  * - Empty profileArns → deny-all statement
  * - Single profile ARN → Resource is a string; multiple → string array
  *
- * NOTE: the IamStatement Condition schema only allows scalar string values, so
- * the aws:InferenceProfileArn condition uses the primary (first) profile ARN.
- * Multi-profile agents would need the schema widened to array condition values.
+ * The `bedrock:InferenceProfileArn` condition covers every profile ARN in the context: a string
+ * for one profile, an array (in context order) for several. `StringEquals` stays the operator
+ * because IAM treats a list of values as OR for a positive operator, so the model leg is allowed
+ * through any assigned profile and no other. It also keeps the one-profile output unchanged.
  */
 function resolveCoreInvocation(
   template: ShapeTemplate,
@@ -101,7 +102,8 @@ function resolveCoreInvocation(
 
   const profileResource =
     context.profileArns.length === 1 ? context.profileArns[0] : context.profileArns;
-  const primaryProfileArn = context.profileArns[0];
+  const profileCondition =
+    context.profileArns.length === 1 ? context.profileArns[0] : [...context.profileArns];
 
   const statements: IamStatement[] = [];
   for (const stmt of template.statements) {
@@ -120,7 +122,7 @@ function resolveCoreInvocation(
       Action: stmt.Action,
       Resource: 'arn:aws:bedrock:*::foundation-model/*',
       Condition: {
-        StringEquals: { 'bedrock:InferenceProfileArn': primaryProfileArn },
+        StringEquals: { 'bedrock:InferenceProfileArn': profileCondition },
       },
     });
   }
@@ -135,8 +137,9 @@ function resolveCoreInvocation(
  * - `Effect` is compared as is, so an Allow never merges with a Deny.
  * - `Action` and `Resource` are compared as sets: a string equals a one-element array, and entry
  *   order and repeated entries are ignored.
- * - `Condition` is compared by deep equality with operator keys and condition keys sorted. Values
- *   are compared as given; the statement schema allows only scalar string values. An absent
+ * - `Condition` is compared by deep equality with operator keys and condition keys sorted. Each
+ *   value is compared as a set, like `Action`: a string equals a one-element array, and entry
+ *   order and repeated entries are ignored. An absent
  *   `Condition` equals only an absent `Condition`, not an empty object.
  *
  * These four fields are the whole statement: the schema has no `Sid`, `Principal`, `NotAction`,
@@ -172,8 +175,11 @@ function toSortedSet(value: string | string[]): string[] {
 
 function sortedConditionEntries(
   condition: NonNullable<IamStatement['Condition']>,
-): [string, [string, string][]][] {
-  return sortedEntries(condition).map(([operator, keys]) => [operator, sortedEntries(keys)]);
+): [string, [string, string[]][]][] {
+  return sortedEntries(condition).map(([operator, keys]) => [
+    operator,
+    sortedEntries(keys).map(([key, value]): [string, string[]] => [key, toSortedSet(value)]),
+  ]);
 }
 
 function sortedEntries<V>(record: Record<string, V>): [string, V][] {

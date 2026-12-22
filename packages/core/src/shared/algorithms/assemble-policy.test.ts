@@ -22,6 +22,9 @@ const CORE_INVOCATION_STATEMENTS: IamStatement[] = [
   },
 ];
 
+/** A statement as a shape template declares it: condition values are scalar. */
+type TemplateStatement = ShapeTemplate['statements'][number];
+
 const BUCKET_ARN = 'arn:aws:s3:::my-bucket';
 const DATA_PARAMS = { bucketArn: BUCKET_ARN, prefix: 'data/' };
 
@@ -48,7 +51,7 @@ const row = (overrides: Partial<GrantRecord> = {}): GrantRecord => ({
 });
 
 /** A shape without parameters whose statements resolve unchanged. */
-const shape = (shapeName: string, statements: IamStatement[]): ShapeTemplate => ({
+const shape = (shapeName: string, statements: TemplateStatement[]): ShapeTemplate => ({
   shapeName,
   riskTier: 'low',
   requiredParameters: [],
@@ -113,7 +116,7 @@ describe('assemblePolicy deduplication', () => {
   });
 
   it('treats Action and Resource as sets and ignores Condition key order', () => {
-    const first: IamStatement = {
+    const first: TemplateStatement = {
       Effect: 'Allow',
       Action: ['s3:PutObject', 's3:GetObject'],
       Resource: ['arn:aws:s3:::bucket-b/*', 'arn:aws:s3:::bucket-a/*'],
@@ -125,7 +128,7 @@ describe('assemblePolicy deduplication', () => {
         Bool: { 'aws:SecureTransport': 'true' },
       },
     };
-    const reordered: IamStatement = {
+    const reordered: TemplateStatement = {
       Effect: 'Allow',
       Action: ['s3:GetObject', 's3:PutObject', 's3:GetObject'],
       Resource: ['arn:aws:s3:::bucket-a/*', 'arn:aws:s3:::bucket-b/*'],
@@ -137,12 +140,12 @@ describe('assemblePolicy deduplication', () => {
         },
       },
     };
-    const single: IamStatement = {
+    const single: TemplateStatement = {
       Effect: 'Allow',
       Action: 's3:GetObject',
       Resource: 'arn:aws:s3:::bucket-a/*',
     };
-    const singleAsArrays: IamStatement = {
+    const singleAsArrays: TemplateStatement = {
       Effect: 'Allow',
       Action: ['s3:GetObject'],
       Resource: ['arn:aws:s3:::bucket-a/*'],
@@ -160,12 +163,12 @@ describe('assemblePolicy deduplication', () => {
   });
 
   it('keeps statements that differ in Effect, Action, Resource, or Condition', () => {
-    const allow: IamStatement = {
+    const allow: TemplateStatement = {
       Effect: 'Allow',
       Action: 's3:GetObject',
       Resource: 'arn:aws:s3:::bucket-a/*',
     };
-    const variants: IamStatement[] = [
+    const variants: TemplateStatement[] = [
       allow,
       { ...allow, Effect: 'Deny' },
       { ...allow, Action: ['s3:GetObject', 's3:PutObject'] },
@@ -207,5 +210,81 @@ describe('assemblePolicy deduplication', () => {
         Resource: logGroupArn,
       },
     ]);
+  });
+});
+
+describe('assemblePolicy core-invocation with several profiles', () => {
+  const FOUNDATION_MODELS = 'arn:aws:bedrock:*::foundation-model/*';
+  const PROFILE_B = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/def456';
+
+  it('emits scalar condition and resource values for one profile, as before', () => {
+    const policy = assemblePolicy([row()], SHAPE_CATALOG, { profileArns: [PROFILE_ARN] });
+
+    expect(policy.Statement).toEqual(CORE_INVOCATION_STATEMENTS);
+    expect(policy.Statement[1].Condition).toEqual({
+      StringEquals: { 'bedrock:InferenceProfileArn': PROFILE_ARN },
+    });
+  });
+
+  it('emits arrays in context order for two profiles', () => {
+    const policy = assemblePolicy([row()], SHAPE_CATALOG, {
+      profileArns: [PROFILE_B, PROFILE_ARN],
+    });
+
+    expect(policy.Statement).toEqual([
+      { Effect: 'Allow', Action: INVOKE_ACTIONS, Resource: [PROFILE_B, PROFILE_ARN] },
+      {
+        Effect: 'Allow',
+        Action: INVOKE_ACTIONS,
+        Resource: FOUNDATION_MODELS,
+        Condition: { StringEquals: { 'bedrock:InferenceProfileArn': [PROFILE_B, PROFILE_ARN] } },
+      },
+    ]);
+  });
+
+  it('emits the single deny-all statement for zero profiles', () => {
+    const policy = assemblePolicy([row()], SHAPE_CATALOG, { profileArns: [] });
+
+    expect(policy.Statement).toEqual([{ Effect: 'Deny', Action: '*', Resource: '*' }]);
+  });
+});
+
+describe('assemblePolicy condition value deduplication', () => {
+  /**
+   * Shape templates are scalar-only, and `resolveShape` passes each condition value through
+   * `String.prototype.replace`. A stand-in whose `replace` returns the wanted value puts a list
+   * into an assembled statement, so it reaches the deduplication pass through `assemblePolicy`.
+   * The Property 3 test uses the same technique.
+   */
+  const carrying = (value: string | string[]): string =>
+    ({ replace: () => value }) as unknown as string;
+
+  const withConditionValue = (shapeName: string, value: string | string[]): ShapeTemplate =>
+    shape(shapeName, [
+      {
+        Effect: 'Allow',
+        Action: 'bedrock:InvokeModel',
+        Resource: '*',
+        Condition: { StringEquals: { 'bedrock:InferenceProfileArn': carrying(value) } },
+      },
+    ]);
+
+  const countStatements = (a: string | string[], b: string | string[]): number =>
+    assemblePolicy(
+      [row({ shapeName: 'first' }), row({ shapeName: 'second' })],
+      [withConditionValue('first', a), withConditionValue('second', b)],
+      context,
+    ).Statement.length;
+
+  it('treats ["b","a"] and ["a","b"] as equal', () => {
+    expect(countStatements(['b', 'a'], ['a', 'b'])).toBe(1);
+  });
+
+  it('treats "a" and ["a"] as equal', () => {
+    expect(countStatements('a', ['a'])).toBe(1);
+  });
+
+  it('keeps ["a","b"] and ["a","c"] apart', () => {
+    expect(countStatements(['a', 'b'], ['a', 'c'])).toBe(2);
   });
 });

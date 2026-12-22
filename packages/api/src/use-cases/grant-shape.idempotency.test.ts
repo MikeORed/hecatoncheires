@@ -110,7 +110,8 @@ function createHarness(ledger = new InMemoryGrantLedger()) {
 
 /**
  * The normalized form of a statement, as Duplicate_Statement defines it: Effect as is, Action and
- * Resource as sorted sets, and Condition with operator and condition keys sorted.
+ * Resource as sorted sets, and Condition with operator and condition keys sorted and each
+ * condition value as a sorted set.
  */
 function normalizedStatement(statement: IamStatement): string {
   const asSet = (value: string | string[]) =>
@@ -120,7 +121,12 @@ function normalizedStatement(statement: IamStatement): string {
       ? null
       : Object.entries(statement.Condition)
           .sort(byKey)
-          .map(([operator, keys]) => [operator, Object.entries(keys).sort(byKey)]);
+          .map(([operator, keys]) => [
+            operator,
+            Object.entries(keys)
+              .sort(byKey)
+              .map(([key, value]) => [key, asSet(value)]),
+          ]);
   return JSON.stringify([
     statement.Effect,
     asSet(statement.Action),

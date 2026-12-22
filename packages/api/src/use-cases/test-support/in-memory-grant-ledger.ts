@@ -9,7 +9,8 @@ export type GrantLedgerCall =
   | { method: 'putGrantIfAbsent'; grant: GrantRecord; status: PutGrantResult['status'] }
   | { method: 'deleteGrant'; configName: string; grantId: string }
   | { method: 'queryGrantsByConfig'; configName: string }
-  | { method: 'scanAllConfigs' };
+  | { method: 'scanAllConfigs' }
+  | { method: 'queryExpiredGrants'; at: string };
 
 /** A call that writes or deletes a row, or tries to. */
 export type GrantLedgerWriteCall = Extract<
@@ -37,6 +38,8 @@ interface StoredRow {
  * - `queryGrantsByConfig` returns the config's rows in sort-key order: `grantId` ascending by
  *   UTF-8 bytes, as DynamoDB orders string sort keys. `scanAllConfigs` returns every row ordered
  *   by `configName`, then `grantId`; DynamoDB leaves scan order unspecified.
+ * - `queryExpiredGrants(at)` returns the rows with an `expiresAt` at or before `at`, comparing
+ *   instants, across all configs, in `scanAllConfigs` order.
  * - Every read sees every completed write. DynamoDB queries without `ConsistentRead` are
  *   eventually consistent, so the real ledger can return a stale result.
  * - Rows are copied on the way in and on the way out, so callers cannot change stored rows.
@@ -96,6 +99,21 @@ export class InMemoryGrantLedger implements GrantLedgerPort {
   async scanAllConfigs(): Promise<GrantRecord[]> {
     this.log.push({ method: 'scanAllConfigs' });
     return this.rows();
+  }
+
+  async queryExpiredGrants(at: string): Promise<GrantRecord[]> {
+    const atMs = Date.parse(at);
+    if (Number.isNaN(atMs)) {
+      throw new InternalError('Failed to query expired grants', {
+        originalError: 'Invalid instant',
+      });
+    }
+    this.log.push({ method: 'queryExpiredGrants', at });
+    // Compares instants, as the Expiry_Index does with normalized keys. Rows without `expiresAt`
+    // are not in the sparse index.
+    return this.rows().filter(
+      (row) => row.expiresAt !== undefined && Date.parse(row.expiresAt) <= atMs,
+    );
   }
 
   /** Copies of every stored row, ordered by `configName`, then `grantId`. */

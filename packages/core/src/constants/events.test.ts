@@ -13,11 +13,12 @@ describe('EVENT_SOURCE', () => {
 });
 
 describe('EVENT_DETAIL_TYPE', () => {
-  it('keeps the existing detail types and adds InvocationEnriched', () => {
+  it('keeps the existing detail types and adds InvocationEnriched and BreakerRearmed', () => {
     expect(EVENT_DETAIL_TYPE).toEqual({
       GRANT_CHANGED: 'GrantChanged',
       CAPABILITY_CHANGED: 'CapabilityChanged',
       BREAKER_TRIPPED: 'BreakerTripped',
+      BREAKER_REARMED: 'BreakerRearmed',
       DRIFT_DETECTED: 'drift.detected',
       INVOCATION_ENRICHED: 'InvocationEnriched',
     });

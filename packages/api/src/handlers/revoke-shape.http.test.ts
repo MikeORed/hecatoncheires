@@ -49,6 +49,7 @@ function createMockDeps() {
       deleteGrant: vi.fn().mockResolvedValue(undefined),
       queryGrantsByConfig: vi.fn().mockResolvedValue([STORED_GRANT]),
       scanAllConfigs: vi.fn().mockResolvedValue([]),
+      queryExpiredGrants: vi.fn().mockResolvedValue([]),
     },
     operatingPolicy: {
       writePolicy: vi.fn().mockResolvedValue(undefined),

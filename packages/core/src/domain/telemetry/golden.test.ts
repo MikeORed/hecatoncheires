@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { readEnrichedInvocation } from '../../schemas/enriched-invocation.schema.js';
 import { RawInvocationRecordSchema } from '../../schemas/raw-invocation-record.schema.js';
+import type { ResolvedCatalogEntry } from '../../schemas/telemetry-config.schema.js';
 import { deriveEnrichedInvocation, type ProfileResolution } from './derive-enriched-invocation.js';
 
 const FIXTURES = '../../../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/';
@@ -14,7 +15,27 @@ const NAMES = [
   'tool-use',
   'overflow-pointer',
   'subscription-envelope',
+  'tool-use.trip',
+  'tool-use.notify',
 ] as const;
+
+type GoldenName = (typeof NAMES)[number];
+
+/** The fixture each golden file is derived from. The two tool-use variants share one fixture. */
+function fixtureOf(name: GoldenName): string {
+  return name.startsWith('tool-use') ? 'tool-use' : name;
+}
+
+/** The Sensitive_Tool_Catalog each golden file is derived with. */
+const CATALOGS: Readonly<Record<GoldenName, readonly ResolvedCatalogEntry[]>> = {
+  'plain-invocation': [],
+  'guardrail-intervention': [],
+  'tool-use': [],
+  'overflow-pointer': [],
+  'subscription-envelope': [],
+  'tool-use.trip': [{ pattern: 'rea*', action: 'trip' }],
+  'tool-use.notify': [{ pattern: 'read', action: 'notify' }],
+};
 
 const resolution: ProfileResolution = {
   agentId: 'agent-0001',
@@ -32,9 +53,10 @@ function readJson(relative: string): unknown {
 }
 
 /** The raw record for a fixture; the envelope fixture carries it as a JSON string in logEvents. */
-function rawRecord(name: (typeof NAMES)[number]): unknown {
-  const json = readJson(`${FIXTURES}${name}.json`);
-  if (name !== 'subscription-envelope') return json;
+function rawRecord(name: GoldenName): unknown {
+  const fixture = fixtureOf(name);
+  const json = readJson(`${FIXTURES}${fixture}.json`);
+  if (fixture !== 'subscription-envelope') return json;
   const envelope = json as { decoded: { logEvents: Array<{ message: string }> } };
   return JSON.parse(envelope.decoded.logEvents[0]!.message);
 }
@@ -61,7 +83,7 @@ describe('golden Enriched_Invocation v1 files', () => {
       const derived = deriveEnrichedInvocation(
         RawInvocationRecordSchema.parse(rawRecord(name)),
         resolution,
-        { stage: 'dev' },
+        { stage: 'dev', catalog: CATALOGS[name] },
       );
       if (derived.status !== 'enriched') throw new Error(`skipped: ${derived.reason}`);
       expect(derived.invocation).toEqual(golden);

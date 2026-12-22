@@ -1,7 +1,7 @@
 ---
 tags: [core/project, topic/ai, topic/aws, topic/cdk, topic/architecture]
 created: 2026-08-26
-parent: "[[Hecatoncheires]]"
+parent: '[[Hecatoncheires]]'
 status: Active
 ---
 
@@ -242,3 +242,202 @@ Question: Under what license is the repository published?
 Decision: Apache-2.0 for code and repository docs, and CC BY 4.0 for the blog prose in `packages/docs/src/content/blog/`.
 Decided: 2026-12-20
 Code: `LICENSE`, `NOTICE`, `packages/docs/LICENSE-CONTENT.md`, `package.json` license fields
+
+### D10: Phase 3 splits into a core and Phase 3.1
+
+Question: How is the Phase 3 scope divided, given that the operator dashboard, the Runtime keystone and the hardening documents depend on core work that has not yet been built?
+Decision: Phase 3 splits into a core and Phase 3.1. The core proves the wiring: multi-profile fix, breaker re-arm and state read, time-boxed grants, the telemetry store, sensitive-tool and speed detection, and the Config Rule supplement. Phase 3.1 holds the operator dashboard and per-config dashboards, the AgentCore Runtime keystone, and the hardening work (service limit documents, operational runbooks, load testing). Phase 3.1 lands before Phase 4. The core is delivered as a series of specs, and the Phase 3.1 specs are marked and deferred until their time.
+Decided: 2026-12-21
+Code: None (planning decision).
+
+### D11: OpenClaw is out of Phase 3, and the Runtime keystone moves to Phase 3.1
+
+Question: Which harness keystones close Phase 3, given that OpenClaw needs an external running instance and Runtime needs a container, ECR and an agent framework?
+Decision: The OpenClaw keystone is out of Phase 3 and is not planned. The OpenClaw stack subclass, seed and live keystone are recorded as a deferral. The revisit trigger is that an external OpenClaw instance exists, or that Phase 3.1 Runtime work shows `AgentConfigStack` needs a second non-managed pattern. The AgentCore Runtime keystone moves to Phase 3.1, where it is built alongside the dashboards. The per-phase keystone idea stays for Runtime; it no longer pairs OpenClaw with Phase 2.
+Decided: 2026-12-21
+Code: None (planning decision). `packages/cdk/bin/app.ts` keeps skipping any seed whose `agentType` is not `agentcore-managed`.
+Supersedes: In part, "Non-managed harness types are distributed as per-phase keystones" (the keystone-sequencing section). That section placed the OpenClaw keystone at the close of Phase 2 and the Runtime keystone at the close of Phase 3. This section replaces both placements. The rest of that section stands: the keystone is the live deploy-and-verify, separate from the harness code, and not gated on enrichment.
+
+### D12: A breaker trip stays deny-all, re-arm rewrites from the ledger, and state is readable through the API
+
+Question: How does a tripped breaker recover, and how does an operator see whether a breaker is tripped?
+Decision: A trip stays deny-all: it writes a deny-all operating policy to the agent role. Re-arm rewrites the operating policy from the Grant_Ledger, with mild hardening. Breaker state is readable through the API, even if the read is a shim over the underlying alarm and trigger details. This section records the direction only. The hardening details and the shape of the state read stay with the breaker re-arm spec (Spec B).
+Decided: 2026-12-21
+Code: None yet (the re-arm use-case and the state read are not built).
+Supersedes: None. It reconciles the Phase 1 checklist wording in `Hecatoncheires.md` that describes the breaker as revoking core invocation, so the checklist matches the deny-all behavior.
+
+### D13: The pipeline-speed breaker is built, with the log delivery floor documented
+
+Question: Is a breaker on how fast an agent invokes (calls per minute) built, given that Bedrock log delivery delays the signal?
+Decision: Yes. It is built in Phase 3, and its limit is documented: Bedrock log delivery adds a delay of up to about 13 s (p95 12.8 s, measured in DEF-P2-06), so the breaker cannot halt an agent faster than that. The measured delay is also to be emitted as a metric so the limit is observable.
+Decided: 2026-12-21
+Code: None yet.
+
+### D14: Adjacent service evaluation is research only
+
+Question: Does Hecatoncheires adopt any of the re:Invent 2026 AWS services recorded in the Adjacent AWS services section of [architecture.md](./architecture.md) in place of a Phase 3 build item?
+Decision: The evaluation is research only: no prototype, deploy or AWS call, and nothing is adopted without a user decision. It ran on 2026-12-21 and is recorded in the "Adjacent AWS services evaluation (2026-12-21)" section of [architecture.md](./architecture.md). The result is that no service is adopted and no Phase 3 item is dropped. Of the eleven services, none is `adopt`, one is `hybrid` (third-party guardrails in AgentCore policy, for P3-4), seven are `build` and three are `not applicable` (smart routing, IAM for agents, external tool integration). Of the eleven Phase 3 build rows (five items and six building blocks), two are `adopt` (DynamoDB TTL and DynamoDB), one is `hybrid` (P3-4) and eight are `build`. Ten of the eleven services are in preview or gated preview. No generally available first-party service makes a Phase 3 item unnecessary. Every `build` verdict bears on P3-2, P3-3, P3-4, P3-5 or P3-7, so none falls outside Phase 3. Of the eight open questions, Q4 is answered, Q1, Q2, Q3, Q5 and Q6 are answered in part, and Q7 and Q8 are unanswered. Each has an owning spec or a revisit trigger in that section.
+Decided: 2026-12-21
+Code: None (planning decision). See `.initial-planning/architecture.md`, "Adjacent AWS services evaluation (2026-12-21)", subsection "Verdict summary".
+Supersedes: D8, "Positioning relative to re:Invent 2026 AWS services", in part. D8 deferred the per-service evaluation to the Phase 3 spec. That evaluation is now done, so the deferral no longer holds. D8's positioning (Hecatoncheires stays the IAM floor and the cross-harness enrichment pipeline) stands.
+
+### D15: The operating policy conditions on every inference profile
+
+Question: Does the operating policy condition `bedrock:InferenceProfileArn` on one inference profile ARN or on all of an agent's profiles?
+Decision: On all of them. The foundation-model statement keeps the `StringEquals` operator. Its value is a string for one profile and an array for several, so a single-profile policy is unchanged byte for byte. The IAM statement schema accepts a condition value that is a string or a non-empty array of strings, and duplicate-statement normalization treats a condition value as a sorted set. The permission boundary is not changed. The live proof of a two-profile agent is deferred to the Spec B live test.
+Decided: 2026-12-21
+Code: `packages/core/src/shared/algorithms/assemble-policy.ts`, `packages/core/src/schemas/iam-policy.schema.ts`
+Supersedes: None. It closes DEF-P2-08, the multi-profile `bedrock:InferenceProfileArn` condition fix.
+
+### D16: The guardrail condition applies only to `openclaw` agents
+
+Question: Does the guardrail condition apply to every agent role or only to some agent types?
+Decision: Only to `openclaw` agents. Reversing it, so that managed and Runtime roles carry the condition too, would break the managed harness. This records the existing behavior as intended, so the Phase 1 checklist item "IAM roles with condition keys" can be closed out against it.
+Decided: 2026-12-21
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts` (`enforceGuardrailCondition`), `packages/cdk/test/constructs/agent-identity.property.test.ts`
+### D17: Grant expiry uses an expiry-index GSI and a scheduled sweep, and the Grant_Ledger TTL is removed
+Question: How are expired grants removed from the Operating_Policy and the Grant_Ledger, given that the table's `timeToLiveAttribute: 'expiresAt'` never fires?
+Decision: A sweep Lambda runs once a minute. It finds expired rows through a sparse global secondary index, `expiry-index`, which has a constant partition key and a normalized ISO `expiryAt` sort key, so it reads only rows that carry an expiry and never scans the table. For each config it revokes through the same steps as `revokeShape`: write the policy from the Active_Grants, then delete the rows, and emit `GrantChanged` with the new action `expired`. The `timeToLiveAttribute: 'expiresAt'` setting is removed. The attribute is an ISO string, so TTL never fired, and TTL deletes only the row, not the IAM statement, and can lag by days. One shared pure rule, `isGrantExpired`, decides what is expired, and every path that assembles a policy (grant, revoke, re-arm, sweep) uses the Active_Grants only. Dev ledger check: a scan found 0 rows with an `expiresAt` among 12, so no backfill. The 8.1 deploy of "TTL removed and index added in one update" is synth-tested only; if CloudFormation refuses it, split it into two deploys (index first, TTL removal second).
+Decided: 2026-12-21
+Code: `packages/core/src` (`isGrantExpired`), `packages/api/src/use-cases` (expire-grants use-case), `packages/api/src/adapters/dynamo/grant-ledger.adapter.ts`, `packages/cdk/lib` (Grant_Ledger table, `expiry-index`, sweep schedule rule)
+Supersedes: None. It removes the TTL setting that D14 counted as "adopt (DynamoDB TTL)", so the Phase 3 time-boxed grants row is now `build`.
+### D18: An unparseable `expiresAt` counts as expired
+Question: What does the expiry rule do with a row whose `expiresAt` cannot be parsed as a date?
+Decision: The row is expired. A malformed value must never keep a capability alive, so the rule fails closed. An unparseable comparison instant is different: it throws a `RangeError`, because no answer would be meaningful. Instants are compared as epoch milliseconds, not strings, so offsets and fractional-second precision do not change the answer. A row with no `expiresAt` never expires.
+Decided: 2026-12-21
+Code: `packages/core/src` (`isGrantExpired`)
+### D19: Grant, revoke and the sweep respect a tripped breaker
+Question: What do grant, revoke and the expiry sweep do to an agent whose `breakerState` is `tripped`?
+Decision: Grant on a tripped agent is rejected with 409 `BREAKER_TRIPPED`, with no row and no policy write. Revoke and the sweep on a tripped agent delete the rows but never write the policy, so the deny-all stays in place. Before this, a grant or revoke on a tripped agent replaced the deny-all policy and lifted the trip without anyone deciding to. Re-arm rebuilds the policy from the ledger, which holds the Active_Grants only. The alternative of recording a grant during an incident and applying it on re-arm was not taken, because it accepts changes the operator may not want. Known gap: the guard reads the registry, so if the trip's registry write failed (`breaker-state-write-failed`), the registry says `armed` while IAM holds deny-all, and a grant or sweep would replace the deny-all. The state read flags this as `stateMismatch`. Closing it needs an `iam:GetRolePolicy` read in each path. Revisit trigger: a logged `breaker-state-write-failed` in a live stage.
+Decided: 2026-12-21
+Code: `packages/api/src/use-cases` (grant, revoke, sweep and the Tripped_Guard), `packages/api/src/handlers`
+Supersedes: None. It implements the direction of D12 for the grant paths.
+### D20: Re-arm is manual, refuses while the alarm is in ALARM, and fails closed on a lookup failure
+Question: When does re-arm proceed, and what does it do when it cannot read the Composite_Alarm?
+Decision: Re-arm is manual and goes through the API. It refuses with 409 while the Composite_Alarm is in `ALARM`, because CloudWatch fires alarm actions only on a transition and a re-arm inside a continuing breach would leave the agent unprotected until the alarm cleared and breached again. If the alarm lookup fails, nothing is written and the call returns 500 `InternalError`, so it fails closed. If no composite alarm is found, re-arm continues and logs the alarm name, because a config with no alarm cannot be tripped by one. Re-arm writes the policy first and sets `breakerState=armed` second, and works from any current state, so a retry repeats idempotent steps and an operator can recover from a failed trip state write. There is no `force` flag. `cloudwatch:DescribeAlarms` is granted on `*` to the re-arm and state Lambdas only, because reading composite alarms needs that scope.
+Decided: 2026-12-21
+Code: `packages/api/src/use-cases` (re-arm), `packages/api/src/adapters/cloudwatch/alarm-state.adapter.ts`, `packages/cdk/lib`
+Supersedes: None. It fills in the hardening details that D12 left to this spec.
+### D21: `grantShape` deletes expired rows with the same `grantId` before it creates
+Question: How does a new grant take effect when an unswept expired row already holds the same `grantId`?
+Decision: The HTTP mapper derives `grantId` from the Grant_Identity, so a repeat grant after expiry collides with the old row, and `putGrantIfAbsent` would report `exists` and the grant would never take effect. `grantShape` therefore deletes the expired rows that share the new grant's `grantId` before the put. Expired rows do not count as a repeat grant, enter the policy, or enter the count. The policy write stays after the new row, as before. A grant that already has an Active_Grants row returns that row and changes nothing. A request with `expiresAt` at or before now is rejected before any write. Extending a grant is not supported: revoke and grant again. Known gap: grant, revoke, re-arm and sweep read the rows and write a whole policy with no lock, so overlapping calls on one config can leave IAM one change behind the ledger.
+Decided: 2026-12-21
+Code: `packages/api/src/use-cases/grant-shape.ts`
+### D22: Alarm-state error wrapping uses the class name only
+Question: What does the alarm-state adapter put in the error it throws when a CloudWatch call fails?
+Decision: It wraps the SDK error in an `InternalError` whose message carries the error's class name only, with no SDK message, request ID or alarm detail. This follows the existing error-wrapping rule for adapters, which keeps names and identifiers out of error text that reaches callers and logs.
+Decided: 2026-12-21
+Code: `packages/api/src/adapters/cloudwatch/alarm-state.adapter.ts`
+### D23: The live test trips the breaker with `SetAlarmState` on the Composite_Alarm
+Question: How does the live test trip the breaker without producing real cost?
+Decision: It calls `SetAlarmState` on the Composite_Alarm, which the CloudWatch API allows for composite alarms, so the test goes through the real alarm action and the fallback (invoking the breaker Lambda with the alarm-action payload) was not needed. A composite set this way is not guaranteed to return to its real state until a child alarm changes state, so the test sets the composite to `OK` itself before it re-arms. The run on 2026-12-21 on the Itest_Stage passed: 4 tests passed, 1 skipped. The skipped test is the per-profile invocation, because the itest seed has one model binding. DEF-P3-02 stays open until a second binding is added and the test is rerun. Leftover: `/aws/lambda/hecaton-itest-*` log groups are created by Lambda and are not removed by the cleanup step.
+Decided: 2026-12-21
+Code: `test/live/breaker-and-expiry.live.test.ts`
+### D24: The telemetry store is a new DynamoDB table with a generic envelope
+Question: Which store technology holds the Enriched_Invocations, and does it reuse an existing table?
+Decision: A new DynamoDB table, `hecaton-{stage}-invocation-store`, pay-per-request, with a generic envelope (`pk`, `sk`, `gsi1pk`, `gsi1sk`, `entityType`, `ctx`, `schemaVersion`, `ttl`). The Grant_Ledger and Agent_Registry are not touched, because both are RETAIN with their own key shapes and a key change means a new table. The envelope lets a later bounded context share the table. The table follows the project convention: RETAIN, AWS-owned encryption, no deletion protection, so the Itest_Stage can delete it through the retained-resource cleanup helper. Open question 1 (point-in-time recovery): enabled, to match the other two tables. Table class is `STANDARD`, because the table is write-heavy and short-lived. Athena and Glue over the Canonical_Archive were not chosen for this spec and stay deferred.
+Decided: 2026-12-21
+Code: `packages/cdk/lib/stacks` (SharedInfraStack, `InvocationStoreTable`), `packages/core/src/constants/telemetry.ts` (`INVOCATION_STORE_ATTRIBUTES`, `INVOCATION_STORE_INDEXES`)
+Supersedes: None. It answers the "telemetry store technology and feed path" question and Q5 in part.
+### D25: Keys come from the record: `occurredAt` and `requestId`, with no uuidv7
+Question: How is an item keyed, so that reads by config and window are one query and a repeated write does not duplicate?
+Decision: `pk = INV#{configName}#{yyyy-mm-dd}` and `sk = INV#{occurredAt as fixed-width UTC ISO with milliseconds}#{requestId}`. Both are built from the record and never from the write time, so a retry, a replay or a redelivery rebuilds the same key and the write is idempotent, and a late record lands where its own time puts it. The partition is bounded by config and day, and a window read queries each Day_Bucket in order. A `configName` or `requestId` that contains `#` is rejected with `InvocationKeyError` and never reaches HTTP. No uuidv7 is used in the key: one minted at write time orders by arrival and changes on every retry, and one derived from `occurredAt` and `requestId` adds nothing the key does not carry. uuidv7 stays for IDs the platform mints itself, such as findings in Spec E. The `invocation` attribute is a native DynamoDB map (open question 5), marshalled with `@aws-sdk/util-dynamodb`, so Spec E can filter and project on nested fields. The Grant_Ledger stores `parameters` as a JSON string, and that choice is not followed here. A shard suffix on `pk` is deferred until one config's day partition nears the per-partition limits.
+Decided: 2026-12-21
+Code: `packages/api/src/adapters/dynamo/dto/invocation-keys.ts`, `packages/api/src/adapters/dynamo/dto/store-envelope.ts`, `packages/api/src/adapters/dynamo/dto/invocation-item.mapper.ts`
+Supersedes: None.
+### D26: All store access goes through `InvocationRepositoryPort`, and window reads use the base table only
+Question: Where does the knowledge of keys and indexes live, and which reads may be eventually consistent?
+Decision: One port, `InvocationRepositoryPort` (`putBatch`, `listByConfigWindow`, `getByRequestId`), uses domain terms only. Keys, attribute names and index names stay in the DynamoDB adapter's DTO folder, so a later change of storage replaces one adapter and the contract suite stays. Window reads use the base table only, always with `ConsistentRead`, because Spec E's detection must not read stale data. No guardrail, tool, model or operation index is built here. A pure `validateWindowQuery` in core caps the window and page size for the use-case, the in-memory repository and the adapter (open question 2): 7 days, 500 records at most, 100 by default. One call is bounded to about 500 KB. The in-memory repository is the reference model for the contract suite and the fake for use-case and handler tests.
+Decided: 2026-12-21
+Code: `packages/api/src/ports/invocation-repository.port.ts`, `packages/api/src/adapters/dynamo/invocation-store.adapter.ts`, `packages/api/src/adapters/memory/in-memory-invocation-repository.ts`, `packages/core/src/domain/telemetry/invocation-window.ts`
+Supersedes: None.
+### D27: The store is fed by a required sink in the Enrichment_Lambda fan-out
+Question: How do records reach the store, and what happens when a write fails?
+Decision: A new required sink, `invocation-store`, in the existing fan-out, not an Ops_Bus consumer. The sink port already has retry, partial-failure and idempotency semantics, and a bus consumer would add a second delivery with no ordering or deduplication guarantee. A required sink with a retryable failure makes the handler throw so the whole batch retries. A new non-retryable reason, `entry-invalid`, joins `entry-too-large`, and the use-case counts both as not retryable. An absent `invocationStore` entry in the Telemetry_Config means enabled and required (open question 4), so an upgraded stage does not silently lack a store, and the CDK always supplies the table and the environment. `RecordsFailed` gains the `invocation-store` value on its `Sink` dimension. Write retry bounds (open question 3): four attempts, 50 ms base doubled each time, capped at 1 s, with full jitter. The worst case adds under 2 s to a batch, inside the 60 s Lambda timeout. The Enrichment_Lambda gets `dynamodb:BatchWriteItem` on the table and no read action. Known gap: a plain put overwrites, so under a retried batch the last write wins for `ingestedAt`. A backfill from the bus replay or the archive is deferred, with a revisit trigger of a need for records older than the store's first write.
+Decided: 2026-12-21
+Code: `packages/api/src/adapters/dynamo/invocation-store.sink.ts`, `packages/api/src/use-cases/enrich-invocation-batch.ts`, `packages/api/src/ports`, `packages/core/src/constants/telemetry.ts`, `packages/cdk/lib` (telemetry pipeline)
+Supersedes: None.
+### D28: The Hot_Window is 30 days and `ttl` is epoch seconds counted from `occurredAt`
+Question: How long does the store keep a record, and what does expiry count from?
+Decision: The Hot_Window is 30 days, set by `TELEMETRY_LIMITS.invocationStoreRetentionDays` and overridable per stage. The `ttl` attribute is a Number of epoch seconds, `floor(occurredAt ms / 1000) + retentionDays * 86400`. The Grant_Ledger TTL never fired because its attribute was an ISO string (D17), so the type is fixed here and tested. Counting from `occurredAt` makes expiry independent of arrival delay. TTL deletion can lag, so reads do not rely on it for correctness. The stack throws at synth when the retention value is not a positive integer. Content_Fields in the store (DEF-P2-10) stay deferred.
+Decided: 2026-12-21
+Code: `packages/api/src/adapters/dynamo/dto/invocation-item.mapper.ts`, `packages/cdk/lib/stacks`, `packages/core/src/constants/telemetry.ts`
+Supersedes: None. It applies the lesson of D17 to a new table.
+### D29: Request_Lookup uses a keys-only GSI followed by a consistent base-table read
+Question: How is a record found by request ID when `requestId` is not in the base key?
+Decision: One GSI, `gsi1`, keyed by `REQ#{requestId}` and `INV#{occurredAt}`, projecting keys only. Lookup is a `Query` on `gsi1` with `Limit 1`, ascending, then a `GetItem` on the base table with `ConsistentRead`. A keys-only entry stays under 1 KB, so each write costs one extra WCU whatever the record size. The earliest `occurredAt` wins when a request ID maps to several records. The index is eventually consistent, so a record written moments ago may not be found yet. Known gap, recorded. Open question 7: no GSIs for Spec E are built here. Spec E adds the guardrail and tool access paths it needs, and records written before such an index carry no key attributes for it. Revisit trigger: Spec E design.
+Decided: 2026-12-21
+Code: `packages/api/src/adapters/dynamo/invocation-store.adapter.ts`, `packages/cdk/lib/stacks` (`gsi1`)
+Supersedes: None.
+### D30: One Lambda serves both read routes
+Question: Is the read API one Lambda or one per route? (open question 6)
+Decision: One Lambda, `query-invocations`, serves `GET /invocations` and `GET /invocations/{requestId}`, with one role and the existing API key. Two Lambdas would follow the one-route-one-Lambda pattern of the other handlers and need the same grants twice. The role holds `dynamodb:Query` on the table and `gsi1`, and `dynamodb:GetItem` on the table only. Authentication beyond the shared key is deferred, with a revisit trigger of any consumer outside the operator.
+Decided: 2026-12-21
+Code: `packages/api/src/handlers/query-invocations.http.ts`, `packages/cdk/lib` (query Lambda and routes)
+Supersedes: None.
+### D31: Detection and the speed breaker trip through alarms, and a direct trip from the Enrichment_Lambda is rejected
+Question: How do sensitive-tool detection and the pipeline-speed breaker trip an agent, and may the Enrichment_Lambda call the Trip_Use_Case itself?
+Decision: Both trip through the path that already exists: the Enrichment_Lambda publishes custom metrics, a per-config alarm reads them, the alarm is a component of the Composite_Alarm, and the Composite_Alarm's change to `ALARM` runs the Breaker. A direct trip from the Enrichment_Lambda is rejected. It would give the highest-volume Lambda `iam:PutRolePolicy` on agent roles and make it the most privileged one, and it would add a second trip path with its own recovery rules. One mechanism, with the re-arm of D20, covers every cause. This spec adds no handler and no IAM action, and a test asserts that the Enrichment_Lambda code does not import `trip-breaker`. Known gap, masking: while the Composite_Alarm is in `ALARM`, a further component entering `ALARM` runs no action, and re-arm needs every component to clear.
+Decided: 2026-12-22
+Code: `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`, `packages/api/src/use-cases/enrich-invocation-batch.ts`, `test/synth/iam-scope.test.ts`
+Supersedes: None. It reuses the trip of D12 and the re-arm of D20.
+### D32: The Sensitive_Tool_Catalog is part of the Telemetry_Config, and `*` is the only wildcard
+Question: Where does the list of sensitive tools live, and how does a pattern match a tool name?
+Decision: The catalog is the optional `sensitiveTools` list of the Telemetry_Config, at most 50 entries. Each entry has a `pattern` of 1 to 128 characters with no leading or trailing whitespace, and an optional `action` of `notify` or `trip`, which defaults to `notify`. Duplicate patterns fail validation. A pattern is an exact name, or uses `*` for any run of characters, including none. No other character is an operator. Matching is case sensitive and uses an iterative two-pointer algorithm, with no regular expression, so its worst case is the pattern length times the name length. `trip` wins over `notify` for one name. The classifier counts one action per entry of the tool-name list, so a name used twice counts twice, and it runs on the full list before the event size cap shortens `toolNames`. It takes names and the catalog only, so it cannot read Content_Fields. An absent list resolves to the empty catalog. AppConfig is not used for the catalog. Known gap: the catalog rides in the `TELEMETRY_CONFIG` environment variable, so the 4 KB Lambda environment limits it to about 20 entries in practice (see D37).
+Decided: 2026-12-22
+Code: `packages/core/src/schemas/telemetry-config.schema.ts` (`SensitiveToolEntrySchema`, `resolveSensitiveToolCatalog`), `packages/core/src/domain/telemetry/tool-classifier.ts`, `packages/core/src/constants/telemetry.ts` (`SENSITIVE_TOOL_LIMITS`, `TOOL_ACTIONS`)
+Supersedes: None.
+### D33: Two optional record fields carry the match counts, with `canonicalVersion` unchanged
+Question: How does a record carry the result of classification, and what does the change do to existing records and fixtures?
+Decision: `notifyToolCount` and `tripToolCount` are optional fields of `EnrichedInvocationSchemaV1`, and `canonicalVersion` stays 1. The evolution rules allow optional fields in version 1, and a version 2 would add a reader branch, a store migration question and a golden rewrite for two counters. Every record derived from now on carries both fields, with 0 when nothing matched. The producer schema stays strict. The reader schema inherits the fields. `toEnrichedEvent` replaces only `toolNames` and `toolNamesTruncated`, so both counts survive truncation. Golden files: each of the five existing files under `packages/core/src/domain/telemetry/__golden__/` gains the two fields after `bodyOverflowed` with value 0, and nothing else (4 insertions and 1 deletion each). Two files are new: `tool-use.trip.json` (`tripToolCount` 1) and `tool-use.notify.json` (`notifyToolCount` 1), so the golden test covers seven files. Stored record: the invocation attribute holds the whole record, so `toItem` and `fromItem` carry the fields, and `ITEM_SCHEMA_VERSION` stays unchanged. A record stored before this change has no fields and reads as `ok`, with no `TripToolUseCount` datum and no notification. The response DTO names every field, so `InvocationResponse` gains both as optional and omits them for older records. `CANONICAL_NUMERIC_FIELDS` gains `tripToolCount` only, because no projection reads `notifyToolCount`.
+Decided: 2026-12-22
+Code: `packages/core/src/schemas`, `packages/core/src/domain/telemetry` (`deriveEnrichedInvocation`, `__golden__/`), `packages/api/src/adapters/http/dto`, `packages/core/src/constants/telemetry.ts`
+Supersedes: None.
+### D34: A `notify` match is delivered by an EventBridge rule on the Ops_Bus
+Question: How does an operator learn of a `notify` match, and is there a new event type or a dedupe window? (Open question 1)
+Decision: A fourth NotificationRouting rule, `hecaton-{stage}-notify-sensitive-tool`, matches `InvocationEnriched` events from the Enrichment source whose `detail.invocation.notifyToolCount` is above 0, and targets the Notification_Topic with the Routing_DLQ and the retry policy of the other rules. The path is `detail.invocation.notifyToolCount`, because the event holds the record under `invocation`. A record without the field, or with 0, does not match. The message is an input transformer that reads four scalar fields (config name, invocation ID, `occurredAt` and the match count) and holds no tool name, no content and no prompt text. No new Ops_Event type and no deduplication window: a new type would add a producer path in the Enrichment_Lambda and a second event per record, and the event already carries what the rule needs. The rule needs no IAM change beyond the topic policy statement that the SNS target adds. Known gap: one message per matching record. Revisit trigger: notification volume that an operator finds too high.
+Decided: 2026-12-22
+Code: `packages/cdk/lib/constructs/notification-routing.construct.ts`, `packages/core/src/constants` (`BUS_RULE_CONTRACT.notifySensitiveTool`, `notificationRuleNames().sensitiveTool`)
+Supersedes: None.
+### D35: A `trip` entry requires the metrics sink
+Question: What happens when a `trip` match is lost because `PutMetricData` failed? (Open question 2)
+Decision: When the catalog has a `trip` entry, the metrics sink is required. `resolveSinkPolicy` resolves `metrics.required` to true when it is absent and a `trip` entry exists. A configuration with a `trip` entry and an explicit `metrics.required: false`, or with the metrics sink or the `TripToolUseCount` projection disabled, fails synthesis in `assertDetectionConfig`, which names the entry and the setting. A required sink makes the use-case retry the batch, as D27 describes. With no `trip` entry the metrics sink stays not required, and the lost-datum gap stays documented. Known gap: a retried batch publishes its metrics again, so `Invocations` and `TripToolUseCount` sums can count a record twice. That errs toward tripping and never away from it.
+Decided: 2026-12-22
+Code: `packages/core/src/schemas/telemetry-config.schema.ts` (`resolveSinkPolicy`), `packages/cdk/lib/config/telemetry-config.ts` (`assertDetectionConfig`), `packages/cdk/bin/app.ts`
+Supersedes: None. It applies the required-sink rule of D27 to the metrics sink.
+### D36: The Speed_Alarm is per config, and `LogDeliveryLagMs` is a separate metric
+Question: What does the pipeline-speed alarm read, at what scope, and how is the log delivery delay made observable? (D13; open question 5)
+Decision: `Invocations` is enabled in the default Telemetry_Config, and `TripToolUseCount` is added, both with dimensions `ConfigName` and `Stage`. Each config gets one Speed_Alarm (`hecaton-{stage}-{configName}-speed-alarm`, `Sum` of `Invocations`) and one Tool_Alarm (`hecaton-{stage}-{configName}-tool-alarm`, `Sum` of `TripToolUseCount`), each 1 of 1 evaluation periods, `>=`, missing data `notBreaching`. Both join the `anyOf` rule of the Composite_Alarm, so its name, rule shape and action are unchanged. The Speed_Alarm is per config and not per profile, because the `Invocations` metric has no profile dimension, and adding one would multiply series and alarms by the profile count for a signal about the agent as a whole. Both alarm names end in `-alarm`, so `parseCompositeAlarmName` returns `undefined` for them. Metric names and alarm metrics are constants, so the projection, the alarm and the synth check cannot drift apart. `LogDeliveryLagMs` (unit Milliseconds, dimension Stage) is built by a separate pure builder: the largest of handler start minus `occurredAt` over the derived records of a batch, floored at 0, one datum per non-empty batch, stamped at the handler end. Skipped records do not count. `SubscriptionLagMs` is unchanged, because it starts at the CloudWatch log event timestamp, while the new metric starts at the record's own time and so includes the Bedrock delivery delay. A failed publish of the lag datum is logged as `pipeline-metrics-publish-failed` and leaves the retry decision unchanged. The fleet dashboard gains a `Log delivery lag (ms)` series. Known gaps: `Invocations` counts log records, and one harness call can produce more than one. The metric has second precision, with an error of up to one second. Live check (2026-12-22): the measured values (1.9 s to 2.4 s) cover the test's invoke path, not Bedrock delivery, so the floor keeps the DEF-P2-06 figure (p95 12.8 s) for log delivery.
+Decided: 2026-12-22
+Code: `packages/core/src/constants/telemetry.ts` (`PROJECTED_METRICS`, `ALARM_METRICS`, `PIPELINE_METRICS`), `packages/core/src/domain/telemetry/pipeline-metrics.ts`, `packages/api/src/use-cases/enrich-invocation-batch.ts`, `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`, `packages/cdk/lib/config/telemetry-config.default.json`
+Supersedes: None. It builds the breaker that D13 decided and emits the metric that D13 asked for.
+### D37: Detection_Thresholds are deploy-time values, and Q10 is decided as deploy-time config
+Question: What are the thresholds of the new alarms, how are they changed, and does AppConfig sync them? (Open question 4; Q10)
+Decision: Defaults: Speed_Alarm 300 records per 60 s period, Tool_Alarm 1 per 60 s period. 300 is high on purpose, so that a new stage is not tripped by normal use. A seed may hold `detectionThresholds`, and four flat CDK context keys override per stage: `speedAlarmThreshold`, `speedAlarmPeriodSeconds`, `toolAlarmThreshold` and `toolAlarmPeriodSeconds`. Precedence is seed, then context, then default, field by field. Context values arrive as strings, so the reader accepts a decimal string and rejects anything else with an error that names the key. A threshold must be a positive integer, and a period must be a multiple of 60 from 60 to 3,600, because both metrics are standard resolution. A bad value throws at synth and names the field and the value. The effective values are stack outputs (`SpeedAlarmThreshold`, `SpeedAlarmPeriodSeconds`, `ToolAlarmThreshold`, `ToolAlarmPeriodSeconds`), so the live test reads them. Q10 is decided: alarm thresholds are not synced from AppConfig. Revisit trigger: a need to change a threshold without a deploy. The AppConfig feature flag `pipelineSpeedBreaker` stays `false` and stays unread, and the Speed_Alarm does not depend on it. Removing it would change the Runtime_Tunables schema and `governed-fleet.live.test.ts`, so it is recorded as a known gap and not done here (K14).
+Decided: 2026-12-22
+Code: `packages/cdk/lib/config/detection-thresholds.ts`, `packages/core/src/constants/telemetry.ts` (`DETECTION_DEFAULTS`, `DETECTION_LIMITS`), `packages/cdk/bin/app.ts`
+Supersedes: None.
+### D38: Synth guards for the Composite_Alarm and the Enrichment_Lambda environment
+Question: How does synthesis catch a stage that outgrows a CloudWatch or Lambda limit?
+Decision: Two guards fail synthesis with a message that names the numbers. `assertCompositeWithinLimits` checks the component count of the Composite_Alarm (limit 100) and an estimate of the rule length (limit 10,240 characters), taken as the sum over components of the alarm name length plus 72. The length limit goes beyond the count check that the requirement names, because the rule holds one `ALARM(...)` reference per component and binds first when names are long. With three alarms per profile and two per config, the count limit is reached at 32 profiles. `assertLambdaEnvironmentSize` sums the UTF-8 bytes of every key and value of the Enrichment_Lambda environment and throws above 4,096, naming the total, the limit and the largest variable. The bundled-file option for a larger catalog is not built. Revisit trigger: a catalog that needs more than about 20 entries.
+Decided: 2026-12-22
+Code: `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts` (`assertCompositeWithinLimits`), `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts` (`assertLambdaEnvironmentSize`), `packages/core/src/constants/telemetry.ts` (`DETECTION_LIMITS`, `TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes`)
+Supersedes: None.
+### D39: The live test reads its Telemetry_Config from a file and trips the breaker with real alarms
+Question: How does the live test set a low threshold and a catalog, and what does it assert? (Open question 6)
+Decision: `global-setup.ts` writes the Telemetry_Config to a JSON file and passes its path as the `telemetryConfig` context value, and `loadTelemetryConfig` reads a string whose first non-space character is not `{` as a file path. A JSON document as a shell argument needs quoting that differs by shell, and global setup runs through a shell on Windows. The test invokes the deployed Enrichment_Lambda directly with fixture records, so it makes no model call, and runs under the record and alarm-wait caps of `test/live/budget.ts`. It does not call `SetAlarmState`: both trips and both returns to `OK` come from real alarm transitions. The trip bound N is 10 minutes (open question 6). Scenarios: a 25-record burst against a threshold of 20 trips the speed alarm, a `trip` tool trips the tool alarm, and a `notify` tool leaves the Composite_Alarm untouched and shows `notifyToolCount` above 0 in the store. The test never asserts that a burst shorter than the Detection_Floor is stopped. Run on 2026-12-22 on the Itest_Stage: 1 test passed, 27 of 60 synthetic records and 4 of 4 alarm waits used. Measured: burst to deny 49 s at the Breaker's write, tool trip about 74 s, CloudWatch evaluation after the period 9 s and 36 s, Breaker write under 1 s. The Detection_Floor is about 110 s (12.8 s + 60 s + 36 s + 1 s), down from the assumed 138 s. Known gap: the test's own `[live]` lines were not captured in the run output, and the values above were read from CloudTrail, alarm history and CloudWatch. Teardown deleted both stacks and the retained resources.
+Decided: 2026-12-22
+Code: `test/live/detection-and-speed.live.test.ts`, `test/live/global-setup.ts`, `test/live/budget.ts`, `packages/cdk/lib/config/telemetry-config.ts` (`loadTelemetryConfig`)
+Supersedes: None. It follows the live-test approach of D23, without `SetAlarmState`.
+### D40: S18 stays open
+Question: Does this spec enforce a hard spend ceiling? (Open question 3)
+Decision: No. S18 stays open. The speed breaker and the token alarm are detective and slow, so no combination in this spec bounds spend inside the Detection_Floor. A hard ceiling needs a different mechanism. Revisit trigger: Phase 3.1 load testing (P3-11), or a live test that needs more than the current invocation budget. The 3 US dollar daily ceiling stays unenforced.
+Decided: 2026-12-22
+Code: None (planning decision).
+Supersedes: None.
+### D41: S8 and S9 are closed as not planned
+Question: Do the sensitive-tool list and the alarm thresholds move to AppConfig (S8, S9)? (Open question 7 on roadmap wording is answered below.)
+Decision: No. The catalog lives in the deploy-time Telemetry_Config (D32) and the thresholds are deploy-time values (D37), so S8 and S9 are closed as not planned. Revisit trigger: a need to change the catalog or a threshold without a deploy. Open question 7: the roadmap wording that Spec E does not read the Invocation_Store on the alarm path is accepted, because the alarm path reads metrics only. Of the seven open questions, 1 is answered in D34, 2 in D35, 3 in D40, 4 in D37, 5 in D36, 6 in D39 and 7 here. The extra items found in the design are answered the same way: the notify path uses `detail.invocation.notifyToolCount` (D34), the environment size has a synth guard (D38), the `pipelineSpeedBreaker` flag stays unread (D37) and the rule length guard is built (D38). None was overturned by the user.
+Decided: 2026-12-22
+Code: None (planning decision).
+Supersedes: None.

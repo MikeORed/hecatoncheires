@@ -26,7 +26,11 @@
  *                           files match). The profileEntityId comes from each record.
  *   --assume-model <id>     foundation model id for the synthesized record (with --assume-config)
  *   --stage <name>          default "dev"
- *   --config <file>         Telemetry_Config; default packages/cdk/lib/config/telemetry-config.default.json
+ *   --config <file>         Telemetry_Config; default packages/cdk/lib/config/telemetry-config.default.json.
+ *                           Its optional `sensitiveTools` list is the Sensitive_Tool_Catalog
+ *                           (`[{ "pattern": "rea*", "action": "trip" }]`; action defaults to
+ *                           notify). It sets notifyToolCount and tripToolCount on each record;
+ *                           without a catalog both are 0.
  *   --format <kind>         canonical (default) | events | metrics
  *
  * Output: one JSON value per line on stdout. Processed, skipped, and failed counts go to stderr.

@@ -58,7 +58,11 @@ describe('cleanupRetainedResources', () => {
     const bucket = naming.bedrockOverflowBucketName(target.account, target.region);
     expect(
       sent.filter((s) => s.name === 'DeleteTableCommand').map((s) => s.input.TableName),
-    ).toEqual([naming.tableName(), naming.agentRegistryTableName()]);
+    ).toEqual([
+      naming.tableName(),
+      naming.agentRegistryTableName(),
+      naming.invocationStoreTableName(),
+    ]);
     expect(sent.find((s) => s.name === 'DeleteLogGroupCommand')?.input.logGroupName).toBe(
       naming.bedrockLogGroupName(),
     );
@@ -75,9 +79,57 @@ describe('cleanupRetainedResources', () => {
   it('treats missing resources as success', async () => {
     const { clients } = makeClients({ missing: true });
     const report = await cleanupRetainedResources(target, clients);
-    expect(Object.values(report.tables)).toEqual(['absent', 'absent']);
+    expect(Object.values(report.tables)).toEqual(['absent', 'absent', 'absent']);
     expect(report.logGroup.outcome).toBe('absent');
     expect(report.bucket.outcome).toBe('absent');
+  });
+
+  it('reports a present invocation store table as deleted', async () => {
+    const naming = new NamingGenerator('itest');
+    const { clients, sent } = makeClients();
+    const report = await cleanupRetainedResources(target, clients);
+    const name = naming.invocationStoreTableName();
+    expect(sent.some((s) => s.name === 'DeleteTableCommand' && s.input.TableName === name)).toBe(
+      true,
+    );
+    expect(report.tables[name]).toBe('deleted');
+  });
+
+  it('reports an absent invocation store table as absent while others are deleted', async () => {
+    const naming = new NamingGenerator('itest');
+    const storeName = naming.invocationStoreTableName();
+    const { clients } = makeClients();
+    const dynamo = {
+      send: vi.fn(async (c: object) => {
+        if ((c as { input: { TableName?: string } }).input.TableName === storeName) {
+          throw notFound('ResourceNotFoundException');
+        }
+        return {};
+      }),
+    };
+    const report = await cleanupRetainedResources(target, {
+      ...clients,
+      dynamo,
+    } as unknown as CleanupClients);
+    expect(report.tables).toEqual({
+      [naming.tableName()]: 'deleted',
+      [naming.agentRegistryTableName()]: 'deleted',
+      [storeName]: 'absent',
+    });
+  });
+
+  it('has the report shape: tables, logGroup and bucket with names and outcomes', async () => {
+    const naming = new NamingGenerator('itest');
+    const { clients } = makeClients();
+    const report = await cleanupRetainedResources(target, clients);
+    expect(Object.keys(report).sort()).toEqual(['bucket', 'logGroup', 'tables']);
+    expect(Object.keys(report.tables)).toEqual([
+      naming.tableName(),
+      naming.agentRegistryTableName(),
+      naming.invocationStoreTableName(),
+    ]);
+    expect(Object.keys(report.logGroup).sort()).toEqual(['name', 'outcome']);
+    expect(Object.keys(report.bucket).sort()).toEqual(['name', 'outcome']);
   });
 
   it('is idempotent across repeated runs', async () => {

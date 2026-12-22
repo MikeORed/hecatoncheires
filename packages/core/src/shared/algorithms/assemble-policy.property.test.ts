@@ -106,7 +106,7 @@ function resolveCoreInvocationForDefaultContext(template: ShapeTemplate): IamSta
 
 /**
  * Oracle for the Duplicate_Statement normalization: Effect, Action and Resource as sorted sets,
- * and Condition with sorted operator and condition keys.
+ * and Condition with sorted operator and condition keys and each condition value as a sorted set.
  */
 function normalizedStatement(statement: IamStatement): string {
   const asSortedSet = (value: string | string[]) => [...new Set([value].flat())].sort();
@@ -123,7 +123,7 @@ function normalizedStatement(statement: IamStatement): string {
             operator,
             Object.keys(condition[operator])
               .sort()
-              .map((key) => [key, condition[operator][key]]),
+              .map((key) => [key, asSortedSet(condition[operator][key])]),
           ]),
   ]);
 }

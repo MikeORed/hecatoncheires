@@ -121,12 +121,18 @@ describe('dependency alignment', () => {
     expect([...versions]).toHaveLength(1);
 
     // Direct declarations in api and cdk are exact pins to that same release.
+    // Exception: @aws-sdk/util-dynamodb publishes on its own version line, and the client's
+    // version does not exist for it. It is pinned exactly to its latest release (3.996.11),
+    // approved by the user (see .kiro/specs/telemetry-store/notes.md, K8). Revisit when it
+    // publishes a version matching the client.
+    const OWN_VERSION_LINE: Record<string, string> = { '@aws-sdk/util-dynamodb': '3.996.11' };
     const [only] = [...versions];
     for (const pkg of ['api', 'cdk']) {
       const manifest = readJson('packages', pkg, 'package.json');
       const all = { ...manifest.dependencies, ...manifest.devDependencies };
       for (const [name, range] of Object.entries(all)) {
-        if (name.startsWith('@aws-sdk/')) expect(range, `${name} in ${pkg}`).toBe(only);
+        if (!name.startsWith('@aws-sdk/')) continue;
+        expect(range, `${name} in ${pkg}`).toBe(OWN_VERSION_LINE[name] ?? only);
       }
     }
   });

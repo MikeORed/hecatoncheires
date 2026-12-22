@@ -3,7 +3,7 @@
  *
  * Mirrors `scripts/cleanup-retained-resources.ps1` without needing PowerShell.
  * Deletes the resources that survive `cdk destroy` because of RETAIN policies:
- * the two DynamoDB tables, the Bedrock log group, and the overflow bucket.
+ * the three DynamoDB tables (grant ledger, agent registry, invocation store), the Bedrock log group, and the overflow bucket.
  * Missing resources count as success. Never touches the account-level Bedrock
  * invocation-logging configuration.
  */
@@ -94,7 +94,11 @@ export async function cleanupRetainedResources(
   const naming = new NamingGenerator(stage);
 
   const tables: Record<string, CleanupOutcome> = {};
-  for (const tableName of [naming.tableName(), naming.agentRegistryTableName()]) {
+  for (const tableName of [
+    naming.tableName(),
+    naming.agentRegistryTableName(),
+    naming.invocationStoreTableName(),
+  ]) {
     tables[tableName] = await deleteIfPresent(
       () => clients.dynamo.send(new DeleteTableCommand({ TableName: tableName })),
       (e) => e instanceof DynamoNotFound || hasName(e, 'ResourceNotFoundException'),
