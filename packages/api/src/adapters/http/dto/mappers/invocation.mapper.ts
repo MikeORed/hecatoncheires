@@ -50,6 +50,8 @@ export function toInvocationResponse(record: EnrichedInvocation): InvocationResp
     toolNames: [...record.toolNames],
     toolNamesTruncated: record.toolNamesTruncated,
     toolUseCount: record.toolUseCount,
+    ...(record.notifyToolCount !== undefined ? { notifyToolCount: record.notifyToolCount } : {}),
+    ...(record.tripToolCount !== undefined ? { tripToolCount: record.tripToolCount } : {}),
     bodyOverflowed: record.bodyOverflowed,
   };
 }

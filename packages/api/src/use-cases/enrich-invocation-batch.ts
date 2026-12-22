@@ -1,4 +1,9 @@
-import { buildPipelineMetrics, extractProfileEntityId, runTelemetryBatch } from '@hecaton/core';
+import {
+  buildLogDeliveryLagMetric,
+  buildPipelineMetrics,
+  extractProfileEntityId,
+  runTelemetryBatch,
+} from '@hecaton/core';
 import type {
   EnrichedInvocation,
   PipelineCounts,
@@ -183,15 +188,21 @@ export async function enrichInvocationBatch(
   // 6. Pipeline metrics, best-effort.
   const endMs = deps.clock.now().getTime();
   try {
-    await deps.metricEmitter.emit(
-      buildPipelineMetrics(
+    await deps.metricEmitter.emit([
+      ...buildPipelineMetrics(
         counts,
         startMs,
         endMs,
         payload.logEvents.map((e) => e.timestamp),
         deps.stage,
       ),
-    );
+      ...buildLogDeliveryLagMetric(
+        startMs,
+        endMs,
+        batch.invocations.map((i) => Date.parse(i.occurredAt)),
+        deps.stage,
+      ),
+    ]);
   } catch {
     deps.log.error('pipeline-metrics-publish-failed');
   }

@@ -3,6 +3,9 @@ import { METRIC_NAMESPACE } from './metrics.js';
 import {
   ALARM_METRICS,
   BEDROCK_METRICS,
+  DETECTION_DEFAULTS,
+  DETECTION_LIMITS,
+  PROJECTED_METRICS,
   FAILED_SINK_VALUES,
   INVOCATION_STORE_ATTRIBUTES,
   INVOCATION_STORE_INDEXES,
@@ -69,6 +72,33 @@ describe('ALARM_METRICS', () => {
         metricName: 'GuardrailObservedCount',
         dimensions: ['ConfigName', 'Stage', 'ProfileEntityId'],
       },
+      speed: {
+        namespace: 'Hecatoncheires',
+        metricName: 'Invocations',
+        dimensions: ['ConfigName', 'Stage'],
+      },
+      tool: {
+        namespace: 'Hecatoncheires',
+        metricName: 'TripToolUseCount',
+        dimensions: ['ConfigName', 'Stage'],
+      },
+    });
+  });
+
+  it('pins the projected metric names, the detection defaults, and the detection limits', () => {
+    expect(PROJECTED_METRICS).toEqual({
+      invocations: 'Invocations',
+      tripToolUseCount: 'TripToolUseCount',
+    });
+    expect(DETECTION_DEFAULTS).toEqual({
+      speed: { periodSeconds: 60, threshold: 300 },
+      tool: { periodSeconds: 60, threshold: 1 },
+    });
+    expect(DETECTION_LIMITS).toEqual({
+      maxCompositeComponents: 100,
+      maxCompositeRuleLength: 10_240,
+      periodStepSeconds: 60,
+      maxPeriodSeconds: 3_600,
     });
   });
 
@@ -88,6 +118,7 @@ describe('pipeline and state metrics', () => {
       failed: 'RecordsFailed',
       handlerDurationMs: 'HandlerDurationMs',
       subscriptionLagMs: 'SubscriptionLagMs',
+      logDeliveryLagMs: 'LogDeliveryLagMs',
     });
   });
 
@@ -146,6 +177,7 @@ describe('TELEMETRY_LIMITS', () => {
       invocationStoreRetryMaxAttempts: 4,
       invocationStoreRetryBaseDelayMs: 50,
       invocationStoreRetryMaxDelayMs: 1_000,
+      lambdaEnvironmentMaxBytes: 4_096,
     });
   });
 

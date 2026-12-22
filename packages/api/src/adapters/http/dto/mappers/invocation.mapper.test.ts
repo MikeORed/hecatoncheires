@@ -86,6 +86,14 @@ describe('invocation mapper', () => {
     expect(toInvocationResponse(RECORD)).toStrictEqual(RECORD);
   });
 
+  it('toInvocationResponse omits the tool counts when absent and carries them when present', () => {
+    const without = toInvocationResponse(RECORD);
+    expect('notifyToolCount' in without).toBe(false);
+    expect('tripToolCount' in without).toBe(false);
+    const withCounts = { ...RECORD, notifyToolCount: 0, tripToolCount: 1 };
+    expect(toInvocationResponse(withCounts)).toStrictEqual(withCounts);
+  });
+
   it('toPageResponse returns null nextCursor at the end and the cursor otherwise', () => {
     expect(toPageResponse({ records: [RECORD] }).nextCursor).toBeNull();
     const page = toPageResponse({ records: [RECORD], nextCursor: 'next' });

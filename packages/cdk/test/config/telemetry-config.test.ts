@@ -1,9 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { EnvVar, NamingGenerator } from '@hecaton/core';
-import { assertAlarmProjections, loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
+import {
+  assertAlarmProjections,
+  assertDetectionConfig,
+  loadTelemetryConfig,
+} from '../../lib/config/telemetry-config.js';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
 
 // Validates: Requirements 34.7, 34.8, 34.9
@@ -39,6 +45,24 @@ describe('loadTelemetryConfig', () => {
   it('fails on a value that is not JSON', () => {
     expect(() => loadTelemetryConfig('{nope')).toThrow(/Invalid Telemetry_Config/);
   });
+
+  it('reads a string that does not start with { as a file path', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'telemetry-config-'));
+    try {
+      const file = join(dir, 'config.json');
+      writeFileSync(file, JSON.stringify(defaultDocument));
+      expect(loadTelemetryConfig(file).value.configVersion).toBe(1);
+      expect(loadTelemetryConfig(`  ${file}  `).value.configVersion).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails naming the path when the file cannot be read', () => {
+    const missing = join(tmpdir(), 'telemetry-config-does-not-exist', 'nope.json');
+    expect(() => loadTelemetryConfig(missing)).toThrow(/Invalid Telemetry_Config/);
+    expect(() => loadTelemetryConfig(missing)).toThrow(/nope\.json/);
+  });
 });
 
 describe('assertAlarmProjections', () => {
@@ -56,6 +80,107 @@ describe('assertAlarmProjections', () => {
   it('fails naming the observation alarm when GuardrailObservedCount is disabled', () => {
     const config = loadTelemetryConfig(withObservedCountDisabled()).value;
     expect(() => assertAlarmProjections(config, [alarm])).toThrow(alarm);
+  });
+});
+
+describe('assertDetectionConfig', () => {
+  const speedAlarm = new NamingGenerator('dev').speedAlarmName('sre');
+
+  function withInvocationsDisabled(): string {
+    const copy = structuredClone(defaultDocument);
+    for (const p of copy.metricProjections) {
+      if (p.metricName === 'Invocations') p.enabled = false;
+    }
+    return JSON.stringify(copy);
+  }
+
+  it('passes with the default config', () => {
+    expect(() => assertDetectionConfig(loadTelemetryConfig().value, ['sre'], 'dev')).not.toThrow();
+  });
+
+  it('skips the check when no agent stack exists', () => {
+    const config = loadTelemetryConfig(withInvocationsDisabled()).value;
+    expect(() => assertDetectionConfig(config, [], 'dev')).not.toThrow();
+  });
+
+  it('fails naming each speed alarm when Invocations is disabled', () => {
+    const config = loadTelemetryConfig(withInvocationsDisabled()).value;
+    const other = new NamingGenerator('dev').speedAlarmName('ops');
+    expect(() => assertDetectionConfig(config, ['sre', 'ops'], 'dev')).toThrow(speedAlarm);
+    expect(() => assertDetectionConfig(config, ['sre', 'ops'], 'dev')).toThrow(other);
+  });
+
+  interface EditableDoc {
+    sinks: Record<string, unknown>;
+    metricProjections: Array<{ metricName: string; enabled: boolean }>;
+    sensitiveTools?: unknown;
+  }
+
+  function edited(edit: (doc: EditableDoc) => void): string {
+    const copy = structuredClone(defaultDocument) as unknown as EditableDoc;
+    copy.sensitiveTools = [{ pattern: 'delete_*', action: 'trip' }];
+    copy.sinks.metrics = { enabled: true };
+    edit(copy);
+    return JSON.stringify(copy);
+  }
+
+  it('fails naming the tool alarm when TripToolUseCount is disabled', () => {
+    const config = loadTelemetryConfig(
+      JSON.stringify({
+        ...defaultDocument,
+        metricProjections: defaultDocument.metricProjections.map((p) =>
+          p.metricName === 'TripToolUseCount' ? { ...p, enabled: false } : p,
+        ),
+      }),
+    ).value;
+    const toolAlarm = new NamingGenerator('dev').toolAlarmName('sre');
+    expect(() => assertDetectionConfig(config, ['sre'], 'dev')).toThrow(toolAlarm);
+  });
+
+  it('passes a trip entry with the metrics sink enabled and not required: false', () => {
+    const config = loadTelemetryConfig(edited(() => undefined)).value;
+    expect(() => assertDetectionConfig(config, ['sre'], 'dev')).not.toThrow();
+  });
+
+  it('fails the default config with a trip entry, naming the entry and metrics.required', () => {
+    const config = loadTelemetryConfig(
+      JSON.stringify({
+        ...defaultDocument,
+        sensitiveTools: [{ pattern: 'delete_*', action: 'trip' }],
+      }),
+    ).value;
+    const run = () => assertDetectionConfig(config, ['sre'], 'dev');
+    expect(run).toThrow(/sensitiveTools\[0\]/);
+    expect(run).toThrow(/sinks\.metrics\.required/);
+  });
+
+  it('fails a trip entry when the metrics sink is disabled', () => {
+    const config = loadTelemetryConfig(
+      edited((d) => {
+        d.sinks.metrics = { enabled: false };
+      }),
+    ).value;
+    expect(() => assertDetectionConfig(config, [], 'dev')).toThrow(/sinks\.metrics\.enabled/);
+  });
+
+  it('fails a trip entry when the TripToolUseCount projection is disabled', () => {
+    const config = loadTelemetryConfig(
+      edited((d) => {
+        for (const p of d.metricProjections) {
+          if (p.metricName === 'TripToolUseCount') p.enabled = false;
+        }
+      }),
+    ).value;
+    expect(() => assertDetectionConfig(config, [], 'dev')).toThrow(
+      /sensitiveTools\[0\].*TripToolUseCount/,
+    );
+  });
+
+  it('ignores notify entries for the trip rules', () => {
+    const config = loadTelemetryConfig(
+      JSON.stringify({ ...defaultDocument, sensitiveTools: [{ pattern: 'x' }] }),
+    ).value;
+    expect(() => assertDetectionConfig(config, ['sre'], 'dev')).not.toThrow();
   });
 });
 

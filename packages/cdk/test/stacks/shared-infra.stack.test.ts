@@ -173,11 +173,13 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('the only Ops_Bus rules are notify-breaker, notify-drift and notify-rearm (Requirement 8.3)', () => {
+    it('the only Ops_Bus rules are notify-breaker, notify-drift, notify-rearm and notify-sensitive-tool (Requirement 8.3)', () => {
       const names = opsBusRules()
         .map((rule) => rule.Properties.Name as string)
         .sort();
-      expect(names).toEqual([ruleNames.breaker, ruleNames.drift, ruleNames.rearm].sort());
+      expect(names).toEqual(
+        [ruleNames.breaker, ruleNames.drift, ruleNames.rearm, ruleNames.sensitiveTool].sort(),
+      );
     });
 
     it('each Ops_Bus rule has one target, the topic, with the Routing_DLQ (Requirements 17.3, 21.1, 21.2)', () => {
@@ -187,7 +189,7 @@ describe('SharedInfraStack', () => {
         }),
       )[0];
       const rules = opsBusRules();
-      expect(rules).toHaveLength(3);
+      expect(rules).toHaveLength(4);
       for (const rule of rules) {
         expect(rule.Properties.Targets).toEqual([
           expect.objectContaining({

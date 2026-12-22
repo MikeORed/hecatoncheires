@@ -93,6 +93,19 @@ export function runInvocationRepositoryContract(
       expect(page.nextCursor).toBeUndefined();
     });
 
+    it('reads back records with and without the tool counts equal to what was written', async () => {
+      const withCounts = {
+        ...make('with-counts', '2025-03-04T10:00:00Z'),
+        notifyToolCount: 1,
+        tripToolCount: 0,
+      };
+      const without = make('without-counts', '2025-03-04T11:00:00Z');
+      const h = await setup([withCounts, without]);
+      const page = await list(h);
+      expect(page.records).toEqual([withCounts, without]);
+      expect('tripToolCount' in page.records[1]!).toBe(false);
+    });
+
     it('treats from as inclusive and to as exclusive', async () => {
       const h = await setup([
         make('before', '2025-03-03T23:59:59.999Z'),

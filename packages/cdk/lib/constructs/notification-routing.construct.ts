@@ -12,6 +12,7 @@ import {
   type BreakerTrippedDetail,
   type BusRulePattern,
   type DriftDetectedDetail,
+  type EnrichedInvocation,
 } from '@hecaton/core';
 import {
   parseSubscriberConfig,
@@ -46,6 +47,8 @@ export interface NotificationRoutingOutputs {
   driftRule: events.IRule;
   /** Rule `hecaton-{stage}-notify-rearm`, which routes `BreakerRearmed` events. */
   rearmRule: events.IRule;
+  /** Rule `hecaton-{stage}-notify-sensitive-tool`, which routes notify-action tool matches. */
+  sensitiveToolRule: events.IRule;
 }
 
 /** Target retry policy: a delivery older than 1 hour or retried 8 times goes to the DLQ. */
@@ -161,6 +164,27 @@ export class NotificationRouting extends Construct {
       }),
     );
 
+    // notify-sensitive-tool: InvocationEnriched events with notifyToolCount above 0. The message
+    // reads four scalar fields of the record: no tool name, no content, no prompt text.
+    const sensitiveToolRule = new events.Rule(this, 'NotifySensitiveToolRule', {
+      ruleName: ruleNames.sensitiveTool,
+      eventBus: props.opsBus,
+      eventPattern: toEventPattern(BUS_RULE_CONTRACT.notifySensitiveTool),
+    });
+    sensitiveToolRule.addTarget(
+      new targets.SnsTopic(props.notificationTopic, {
+        message: events.RuleTargetInput.fromText(
+          `Sensitive tool requested by config ${invocationField('configName')}` +
+            `. Invocation: ${invocationField('invocationId')}` +
+            `. Occurred at: ${invocationField('occurredAt')}` +
+            `. Matches: ${invocationField('notifyToolCount')}`,
+        ),
+        deadLetterQueue: routingDlq,
+        retryAttempts: TARGET_RETRY_ATTEMPTS,
+        maxEventAge: TARGET_MAX_EVENT_AGE,
+      }),
+    );
+
     // Subscriber_Config: one subscription per entry, none for an empty list (Requirements 21.4,
     // 21.8). Parsed here as well as in bin/app.ts, so an invalid entry fails synthesis whoever
     // constructs the stack (Requirement 21.7).
@@ -172,7 +196,7 @@ export class NotificationRouting extends Construct {
       });
     }
 
-    this.outputs = { routingDlq, breakerRule, driftRule, rearmRule };
+    this.outputs = { routingDlq, breakerRule, driftRule, rearmRule, sensitiveToolRule };
   }
 }
 
@@ -210,4 +234,13 @@ function toEventPattern(pattern: BusRulePattern): events.EventPattern {
  */
 function detailField<TDetail>(field: Extract<keyof TDetail, string>): string {
   return events.EventField.fromPath(`$.detail.${field}`);
+}
+
+/**
+ * Input transformer reference to one top-level field of the Enriched_Invocation inside an
+ * InvocationEnriched detail. The parameter type is the record type, so a field outside the schema
+ * fails to compile.
+ */
+function invocationField(field: keyof EnrichedInvocation & string): string {
+  return events.EventField.fromPath(`$.detail.invocation.${field}`);
 }

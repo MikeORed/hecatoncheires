@@ -55,6 +55,13 @@ const CountSchema = withoutNegativeZero(z.number().int().nonnegative());
  * them here and to the reader. Removing, renaming, or retyping a field, or changing its meaning,
  * requires an `EnrichedInvocationSchemaV2` with `canonicalVersion` 2 and a version 2 branch in
  * `readEnrichedInvocation`.
+ *
+ * Additive-field rationale (detection-and-speed design, "Additive record change"): `notifyToolCount`
+ * and `tripToolCount` are new, optional, and count entries, so they fit the first rule and
+ * `canonicalVersion` stays 1. An old reader strips them and still reads `ok`. A new reader reads a
+ * stored record without them because they are optional. The Invocation_Store holds the record as a
+ * native map, so no item layout change is needed. A version 2 would add a reader branch, a second
+ * schema and a store migration question for two counters.
  */
 export const EnrichedInvocationSchemaV1 = z
   .object({
@@ -91,6 +98,10 @@ export const EnrichedInvocationSchemaV1 = z
     toolNamesTruncated: z.boolean(),
     /** Number of tool-use blocks before truncation. */
     toolUseCount: CountSchema,
+    /** Tool-use names that match a `notify` catalog entry and no `trip` entry. Optional in version 1. */
+    notifyToolCount: CountSchema.optional(),
+    /** Tool-use names that match a `trip` catalog entry. Optional in version 1. */
+    tripToolCount: CountSchema.optional(),
     bodyOverflowed: z.boolean(),
   })
   .strict();

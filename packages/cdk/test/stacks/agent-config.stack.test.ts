@@ -315,8 +315,8 @@ describe('AgentConfigStack (via TestAgentConfigStack)', () => {
 
 describe('AgentPolicyModulator integration (via TestAgentConfigStack)', () => {
   describe('Alarm creation', () => {
-    it('creates exactly 3 CloudWatch alarms', () => {
-      defaultTemplate.resourceCountIs('AWS::CloudWatch::Alarm', 3);
+    it('creates 3 per-profile alarms, one Speed_Alarm and one Tool_Alarm', () => {
+      defaultTemplate.resourceCountIs('AWS::CloudWatch::Alarm', 5);
     });
 
     it('creates a token alarm with correct threshold', () => {

@@ -46,6 +46,42 @@ export const METRIC_DIMENSIONS = {
   sink: 'Sink',
 } as const;
 
+/**
+ * Metric names that a Telemetry_Config projection publishes and a detection alarm reads, defined
+ * once so the projection, the alarm, and the synth check cannot drift apart.
+ */
+export const PROJECTED_METRICS = {
+  invocations: 'Invocations',
+  tripToolUseCount: 'TripToolUseCount',
+} as const;
+
+/** Actions of a Sensitive_Tool_Catalog entry. `trip` wins over `notify`. */
+export const TOOL_ACTIONS = ['notify', 'trip'] as const;
+export type ToolAction = (typeof TOOL_ACTIONS)[number];
+/** Action of a catalog entry that gives none. */
+export const DEFAULT_TOOL_ACTION: ToolAction = 'notify';
+
+/** Limits of the Sensitive_Tool_Catalog in the Telemetry_Config. */
+export const SENSITIVE_TOOL_LIMITS = { maxEntries: 50, maxPatternLength: 128 } as const;
+
+/** Defaults of the Detection_Thresholds: Speed_Alarm and Tool_Alarm. */
+export const DETECTION_DEFAULTS = {
+  speed: { periodSeconds: 60, threshold: 300 },
+  tool: { periodSeconds: 60, threshold: 1 },
+} as const;
+
+/** Limits of the detection alarms and the Composite_Alarm. */
+export const DETECTION_LIMITS = {
+  /** CloudWatch: underlying alarms of one composite alarm. */
+  maxCompositeComponents: 100,
+  /** CloudWatch: length of a composite alarm rule expression. */
+  maxCompositeRuleLength: 10_240,
+  /** The projected metrics are standard resolution, so periods are multiples of 60 seconds. */
+  periodStepSeconds: 60,
+  /** Design cap, not a CloudWatch limit. */
+  maxPeriodSeconds: 3_600,
+} as const;
+
 /** Metric identity that one alarm reads: namespace, metric name, and dimension names. */
 export interface AlarmMetric {
   readonly namespace: string;
@@ -89,7 +125,22 @@ export const ALARM_METRICS = {
       METRIC_DIMENSIONS.profileEntityId,
     ],
   },
-} as const satisfies Record<'token' | 'block' | 'observation', AlarmMetric>;
+  /**
+   * Records per config and stage, for the Speed_Alarm. The `Invocations` metric has no profile
+   * dimension, so the alarm is per config.
+   */
+  speed: {
+    namespace: METRIC_NAMESPACE,
+    metricName: PROJECTED_METRICS.invocations,
+    dimensions: [METRIC_DIMENSIONS.configName, METRIC_DIMENSIONS.stage],
+  },
+  /** Trip-action tool requests per config and stage, for the Tool_Alarm. */
+  tool: {
+    namespace: METRIC_NAMESPACE,
+    metricName: PROJECTED_METRICS.tripToolUseCount,
+    dimensions: [METRIC_DIMENSIONS.configName, METRIC_DIMENSIONS.stage],
+  },
+} as const satisfies Record<'token' | 'block' | 'observation' | 'speed' | 'tool', AlarmMetric>;
 
 /**
  * Pipeline health metrics that the Enrichment_Lambda publishes once per batch from its use-case
@@ -109,6 +160,11 @@ export const PIPELINE_METRICS = {
    * the batch; one datum per non-empty batch (Requirement 16.7). Dimensions: Stage only.
    */
   subscriptionLagMs: 'SubscriptionLagMs',
+  /**
+   * Largest (handler start minus `occurredAt`) of the derived records of a batch. Includes the
+   * Bedrock delivery delay. Dimensions: Stage.
+   */
+  logDeliveryLagMs: 'LogDeliveryLagMs',
 } as const;
 
 /** Reasons for skipping a record: the `Reason` dimension values of `RecordsSkipped`. */
@@ -178,6 +234,8 @@ export const TELEMETRY_LIMITS = {
   invocationStoreRetryBaseDelayMs: 50,
   /** Backoff delay cap of unprocessed-item retries. */
   invocationStoreRetryMaxDelayMs: 1_000,
+  /** Lambda limit on the total size of the environment variables: 4 KB. */
+  lambdaEnvironmentMaxBytes: 4_096,
 } as const;
 
 /**
@@ -270,5 +328,11 @@ export const BUS_RULE_CONTRACT = {
   driftDetected: {
     source: [EVENT_SOURCE.DRIFT],
     'detail-type': [EVENT_DETAIL_TYPE.DRIFT_DETECTED],
+  },
+  /** `InvocationEnriched` events of a record with at least one notify-action tool match. */
+  notifySensitiveTool: {
+    source: [EVENT_SOURCE.ENRICHMENT],
+    'detail-type': [EVENT_DETAIL_TYPE.INVOCATION_ENRICHED],
+    detail: { invocation: { notifyToolCount: [{ numeric: ['>', 0] }] } },
   },
 } as const satisfies Record<string, BusRulePattern>;

@@ -11,8 +11,15 @@ import {
 import {
   TELEMETRY_CONFIG_CONTEXT_KEY,
   assertAlarmProjections,
+  assertDetectionConfig,
   loadTelemetryConfig,
 } from '../lib/config/telemetry-config.js';
+import {
+  readDetectionContext,
+  resolveDetectionThresholds,
+  validateDetectionThresholds,
+} from '../lib/config/detection-thresholds.js';
+import type { DetectionThresholdsOverride } from '../lib/config/detection-thresholds.js';
 import { SharedInfraStack } from '../lib/stacks/shared-infra.stack.js';
 import {
   AgentCoreManagedStack,
@@ -102,6 +109,26 @@ assertAlarmProjections(
     );
   }),
 );
+
+// --- Detection thresholds: seed over the four context keys over the defaults. The speed alarm
+// of every agent needs an enabled `Invocations` projection. ---
+const detectionContext = readDetectionContext((key) => app.node.tryGetContext(key));
+const detectionBySeed = new Map(
+  managedSeeds.map((seed) => {
+    const resolved = resolveDetectionThresholds(
+      seed.detectionThresholds as DetectionThresholdsOverride | undefined,
+      detectionContext,
+    );
+    validateDetectionThresholds(resolved);
+    return [seed.configName as string, resolved] as const;
+  }),
+);
+assertDetectionConfig(
+  telemetryConfig.value,
+  managedSeeds.map((seed) => seed.configName as string),
+  stage,
+);
+
 // --- Shared infrastructure — deployed once per stage ---
 const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
   stage,
@@ -124,6 +151,7 @@ for (const seedConfig of managedSeeds) {
       ? (seedConfig.modelBindings as AgentCoreManagedStackProps['modelBindings'])
       : [{ modelId: seedConfig.modelId as string, label: 'default' }],
     thresholds: seedConfig.thresholds as AgentCoreManagedStackProps['thresholds'],
+    detectionThresholds: detectionBySeed.get(configName),
     harnessConfig: seedConfig.harnessConfig as AgentCoreManagedStackProps['harnessConfig'],
     signalChannel: seedConfig.signalChannel as AgentCoreManagedStackProps['signalChannel'],
     guardrailOverrides:

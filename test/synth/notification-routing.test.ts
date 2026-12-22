@@ -11,7 +11,7 @@ import {
 } from '../support/synth.js';
 
 /**
- * Notification path (Requirements 17.5, 21.9, 21.12, 28.7): three Ops_Bus rules deliver to the
+ * Notification path (Requirements 17.5, 21.9, 21.12, 28.7): four Ops_Bus rules deliver to the
  * Notification_Topic, every Ops_Bus rule target dead-letters to the Routing_DLQ, no Lambda role
  * holds `sns:Publish`, and a Subscriber_Config entry becomes one subscription.
  */
@@ -25,6 +25,7 @@ type Resource = Resources[string];
 
 interface RuleTarget {
   Arn?: unknown;
+  InputTransformer?: unknown;
   DeadLetterConfig?: { Arn?: unknown };
 }
 
@@ -116,16 +117,32 @@ describe('notification path (default scenario)', () => {
     const toTopic = opsBusRules().filter(([, rule]) =>
       targetsOf(rule).some((target) => refOf(target.Arn) === topicIds[0]),
     );
-    expect(toTopic).toHaveLength(3);
+    expect(toTopic).toHaveLength(4);
     const patterns = toTopic.map(([, rule]) => rule.Properties?.EventPattern);
-    expect(patterns).toHaveLength(3);
+    expect(patterns).toHaveLength(4);
     expect(patterns).toEqual(
       expect.arrayContaining([
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.breakerTripped)),
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.driftDetected)),
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.breakerRearmed)),
+        JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.notifySensitiveTool)),
       ]),
     );
+  });
+
+  it('delivers the notify-sensitive-tool rule to the topic with the DLQ and no tool names', () => {
+    const topicId = entriesOfType(resources, 'AWS::SNS::Topic')[0]?.[0];
+    const rule = opsBusRules().find(
+      ([, r]) => r.Properties?.Name === NAMING.notificationRuleNames().sensitiveTool,
+    );
+    expect(rule).toBeDefined();
+    const targets = targetsOf((rule as [string, Resource])[1]);
+    expect(targets).toHaveLength(1);
+    expect(refOf(targets[0]?.Arn)).toBe(topicId);
+    expect(targets[0]?.DeadLetterConfig?.Arn).toBeDefined();
+    const text = JSON.stringify((targets[0] as { InputTransformer?: unknown }).InputTransformer);
+    expect(text).toContain('notifyToolCount');
+    expect(text).not.toContain('toolNames');
   });
 
   it('gives every Ops_Bus rule target the Routing_DLQ as dead-letter queue', () => {

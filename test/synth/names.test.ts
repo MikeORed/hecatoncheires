@@ -1,4 +1,4 @@
-import { NamingGenerator } from '@hecaton/core';
+import { ALARM_METRICS, NamingGenerator } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
 import {
   FAKE_ACCOUNT,
@@ -64,6 +64,8 @@ const CHECKS: Record<string, Check> = {
     const config = requireConfig(c);
     const base = c.naming.alarmNames(config);
     if ([base.token, base.block, base.observation].includes(v)) return true;
+    if (v === c.naming.speedAlarmName(config)) return true;
+    if (v === c.naming.toolAlarmName(config)) return true;
     const label = middle(
       v,
       `${c.naming.roleName(config).slice(0, -'-agent-role'.length)}-`,
@@ -89,7 +91,9 @@ const CHECKS: Record<string, Check> = {
   'AWS::Events::Archive.ArchiveName': (v, c) => v === `${c.naming.busName()}-archive`,
   'AWS::Events::Rule.Name': (v, c) => {
     const rules = c.naming.notificationRuleNames();
-    return v === rules.breaker || v === rules.drift || v === rules.rearm;
+    return (
+      v === rules.breaker || v === rules.drift || v === rules.rearm || v === rules.sensitiveTool
+    );
   },
   'AWS::SQS::Queue.QueueName': (v, c) =>
     v === c.naming.routingDlqName() || v === c.naming.enrichmentFailureQueueName(),
@@ -179,5 +183,44 @@ describe.each(scenarios)('resource names (%s scenario)', (scenario) => {
     }
     expect(failures).toEqual([]);
     expect(checked).toBeGreaterThan(20);
+  });
+
+  it('names the Speed_Alarm with speedAlarmName, once per config, outside the composite name', async () => {
+    const { stage } = SYNTH_SCENARIOS[scenario];
+    const assembly = await loadAssembly(stage, inject('synthOutdirs')[scenario]);
+    const naming = new NamingGenerator(stage);
+    let speedAlarms = 0;
+    for (const template of Object.values(assembly.templates)) {
+      const configName = configNameOf(template);
+      const alarms = Object.values(template.Resources ?? {}).filter(
+        (r) => r.Type === 'AWS::CloudWatch::Alarm',
+      );
+      if (!configName || alarms.length === 0) continue;
+      const speed = alarms.filter(
+        (r) => r.Properties?.MetricName === ALARM_METRICS.speed.metricName,
+      );
+      expect(speed).toHaveLength(1);
+      expect(speed[0]?.Properties?.AlarmName).toBe(naming.speedAlarmName(configName));
+      speedAlarms += 1;
+    }
+    expect(speedAlarms).toBeGreaterThan(0);
+  });
+  it('names the Tool_Alarm with toolAlarmName, once per config, outside the composite name', async () => {
+    const { stage } = SYNTH_SCENARIOS[scenario];
+    const assembly = await loadAssembly(stage, inject('synthOutdirs')[scenario]);
+    const naming = new NamingGenerator(stage);
+    let toolAlarms = 0;
+    for (const template of Object.values(assembly.templates)) {
+      const configName = configNameOf(template);
+      const alarms = Object.values(template.Resources ?? {}).filter(
+        (r) => r.Type === 'AWS::CloudWatch::Alarm',
+      );
+      if (!configName || alarms.length === 0) continue;
+      const tool = alarms.filter((r) => r.Properties?.MetricName === ALARM_METRICS.tool.metricName);
+      expect(tool).toHaveLength(1);
+      expect(tool[0]?.Properties?.AlarmName).toBe(naming.toolAlarmName(configName));
+      toolAlarms += 1;
+    }
+    expect(toolAlarms).toBeGreaterThan(0);
   });
 });

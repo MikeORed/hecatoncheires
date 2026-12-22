@@ -16,6 +16,29 @@ import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Fails synthesis when the Lambda environment exceeds the service limit. The size is the sum of
+ * the UTF-8 bytes of every key and value (Requirements 1.6, 12.6).
+ *
+ * @throws Error naming the total, the limit and the largest variable.
+ */
+export function assertLambdaEnvironmentSize(environment: Readonly<Record<string, string>>): void {
+  const limit = TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes;
+  let total = 0;
+  let largest = { name: '', bytes: -1 };
+  for (const [key, value] of Object.entries(environment)) {
+    const bytes = Buffer.byteLength(key, 'utf8') + Buffer.byteLength(value, 'utf8');
+    total += bytes;
+    if (bytes > largest.bytes) largest = { name: key, bytes };
+  }
+  if (total <= limit) return;
+  throw new Error(
+    `Lambda environment is ${total} bytes, over the limit of ${limit} bytes. ` +
+      `The largest variable is ${largest.name} (${largest.bytes} bytes). ` +
+      `Shorten the Telemetry_Config document, for example the sensitiveTools catalog.`,
+  );
+}
+
 /** Props for the TelemetryPipeline construct. */
 export interface TelemetryPipelineProps {
   /** Deployment stage. */
@@ -79,6 +102,21 @@ export class TelemetryPipeline extends Construct {
       enforceSSL: true,
     });
 
+    const environment: Record<string, string> = {
+      [EnvVar.STAGE]: stage,
+      [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
+      [EnvVar.OPS_BUS_ARN]: opsBus.eventBusArn,
+      [EnvVar.TELEMETRY_CONFIG]: telemetryConfigJson,
+      ...(archiveBucket ? { [EnvVar.ARCHIVE_BUCKET_NAME]: archiveBucket.bucketName } : {}),
+      ...(invocationStoreTable
+        ? {
+            [EnvVar.INVOCATION_STORE_TABLE_NAME]: invocationStoreTable.tableName,
+            [EnvVar.INVOCATION_STORE_RETENTION_DAYS]: String(invocationStoreRetentionDays),
+          }
+        : {}),
+    };
+    assertLambdaEnvironmentSize(environment);
+
     const fn = new NodejsFunction(this, 'EnrichmentLambda', {
       functionName: naming.enrichmentLambdaName(),
       entry: join(
@@ -102,19 +140,7 @@ export class TelemetryPipeline extends Construct {
         externalModules: ['@aws-sdk/*'],
         target: ESBUILD_TARGET,
       },
-      environment: {
-        [EnvVar.STAGE]: stage,
-        [EnvVar.AGENT_REGISTRY_TABLE_NAME]: registryTable.tableName,
-        [EnvVar.OPS_BUS_ARN]: opsBus.eventBusArn,
-        [EnvVar.TELEMETRY_CONFIG]: telemetryConfigJson,
-        ...(archiveBucket ? { [EnvVar.ARCHIVE_BUCKET_NAME]: archiveBucket.bucketName } : {}),
-        ...(invocationStoreTable
-          ? {
-              [EnvVar.INVOCATION_STORE_TABLE_NAME]: invocationStoreTable.tableName,
-              [EnvVar.INVOCATION_STORE_RETENTION_DAYS]: String(invocationStoreRetentionDays),
-            }
-          : {}),
-      },
+      environment,
     });
 
     // The only IAM grants of the role, besides the basic execution managed policy. SqsDestination

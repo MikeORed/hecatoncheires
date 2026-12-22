@@ -74,6 +74,36 @@ const NON_FINITE_LATENCIES = [
   { latencyMs: Number.NaN, issues: ['latencyMs: Expected number, received nan'] },
 ];
 
+describe('notifyToolCount and tripToolCount (additive fields)', () => {
+  it('reads a record without the fields as ok and leaves them absent', () => {
+    const result = readEnrichedInvocation(JSON.parse(JSON.stringify(TOOL_USE_EXAMPLE)));
+    expect(result.status).toBe('ok');
+    if (result.status === 'ok') {
+      expect(result.value).not.toHaveProperty('notifyToolCount');
+      expect(result.value).not.toHaveProperty('tripToolCount');
+    }
+  });
+
+  it('keeps both fields on a record that carries them', () => {
+    const record = { ...TOOL_USE_EXAMPLE, notifyToolCount: 2, tripToolCount: 1 };
+    expect(EnrichedInvocationSchemaV1.parse(record)).toStrictEqual(record);
+    expect(readEnrichedInvocation(record)).toEqual({ status: 'ok', value: record });
+  });
+
+  it('still fails a producer record with an undeclared field next to the new fields', () => {
+    const result = EnrichedInvocationSchemaV1.safeParse({
+      ...TOOL_USE_EXAMPLE,
+      notifyToolCount: 0,
+      tripToolCount: 0,
+      sensitiveToolCount: 1,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ code: 'unrecognized_keys', keys: ['sensitiveToolCount'] }),
+    ]);
+  });
+});
+
 describe('GuardrailOutcomeSchema', () => {
   it('accepts exactly the five guardrail outcomes', () => {
     expect(GuardrailOutcomeSchema.options).toEqual([
@@ -116,6 +146,8 @@ describe('EnrichedInvocationSchemaV1 (producer, strict)', () => {
       'toolNames',
       'toolNamesTruncated',
       'toolUseCount',
+      'notifyToolCount',
+      'tripToolCount',
       'bodyOverflowed',
     ]);
     expect(Object.keys(EnrichedInvocationSchemaV1.shape.guardrail.shape)).toEqual([

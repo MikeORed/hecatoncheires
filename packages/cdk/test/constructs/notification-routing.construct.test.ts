@@ -8,6 +8,7 @@ import {
   BreakerRearmedDetailSchema,
   BreakerTrippedDetailSchema,
   DriftDetectedDetailSchema,
+  EnrichedInvocationSchemaV1,
   NamingGenerator,
 } from '@hecaton/core';
 import type { SubscriberEntry } from '../../lib/config/subscriber-config.js';
@@ -87,10 +88,20 @@ const RULES = [
   },
 ];
 
+/** Pattern and target checks that also cover the sensitive-tool rule. */
+const ALL_RULES = [
+  ...RULES,
+  {
+    label: 'notify-sensitive-tool',
+    name: ruleNames.sensitiveTool,
+    pattern: BUS_RULE_CONTRACT.notifySensitiveTool,
+  },
+];
+
 describe('NotificationRouting construct', () => {
   describe('Ops_Bus rules', () => {
-    it('creates exactly three rules, both on the Ops_Bus', () => {
-      template.resourceCountIs('AWS::Events::Rule', 3);
+    it('creates exactly four rules, all on the Ops_Bus', () => {
+      template.resourceCountIs('AWS::Events::Rule', 4);
       const rules = Object.values(template.findResources('AWS::Events::Rule'));
       for (const rule of rules) {
         expect(rule.Properties.EventBusName).toEqual({ Ref: busId });
@@ -101,21 +112,24 @@ describe('NotificationRouting construct', () => {
       const names = Object.values(template.findResources('AWS::Events::Rule'))
         .map((rule) => rule.Properties.Name as string)
         .sort();
-      expect(names).toEqual([ruleNames.breaker, ruleNames.drift, ruleNames.rearm].sort());
+      expect(names).toEqual(
+        [ruleNames.breaker, ruleNames.drift, ruleNames.rearm, ruleNames.sensitiveTool].sort(),
+      );
       expect(names).toEqual([
         'hecaton-test-notify-breaker',
         'hecaton-test-notify-drift',
         'hecaton-test-notify-rearm',
+        'hecaton-test-notify-sensitive-tool',
       ]);
     });
 
-    it.each(RULES)('$label uses its Bus_Rule_Contract pattern exactly', ({ name, pattern }) => {
+    it.each(ALL_RULES)('$label uses its Bus_Rule_Contract pattern exactly', ({ name, pattern }) => {
       expect(ruleNamed(name).properties.EventPattern).toEqual(pattern);
     });
   });
 
   describe('targets', () => {
-    it.each(RULES)(
+    it.each(ALL_RULES)(
       '$label has one target: the topic, with the Routing_DLQ and a 1 hour, 8 attempt retry policy',
       ({ name }) => {
         const targets = ruleNamed(name).properties.Targets as Record<string, unknown>[];
@@ -171,6 +185,34 @@ describe('NotificationRouting construct', () => {
       });
     });
 
+    it('formats the sensitive-tool notification from four scalar fields of the record', () => {
+      const { InputPathsMap, InputTemplate } = transformerOf(ruleNames.sensitiveTool);
+      const keyOf = (field: string): string => {
+        const entry = Object.entries(InputPathsMap).find(
+          ([, path]) => path === `$.detail.invocation.${field}`,
+        );
+        expect(entry, field).toBeDefined();
+        return entry![0];
+      };
+      expect(Object.keys(InputPathsMap)).toHaveLength(4);
+      expect(InputTemplate).toBe(
+        `"Sensitive tool requested by config <${keyOf('configName')}>.` +
+          ` Invocation: <${keyOf('invocationId')}>. Occurred at: <${keyOf('occurredAt')}>.` +
+          ` Matches: <${keyOf('notifyToolCount')}>"`,
+      );
+    });
+
+    it('the sensitive-tool message references only fields of the record and no toolNames', () => {
+      const { InputPathsMap, InputTemplate } = transformerOf(ruleNames.sensitiveTool);
+      const recordFields = Object.keys(EnrichedInvocationSchemaV1.shape);
+      for (const path of Object.values(InputPathsMap)) {
+        const field = /^\$\.detail\.invocation\.([A-Za-z0-9_]+)$/.exec(path)?.[1];
+        expect(field, path).toBeDefined();
+        expect(recordFields, path).toContain(field);
+      }
+      expect(JSON.stringify(InputPathsMap)).not.toContain('toolNames');
+      expect(InputTemplate).not.toContain('toolNames');
+    });
     it.each(RULES)(
       '$label reads only top-level fields of its Ops_Event_Envelope detail schema',
       ({ name, detailFields }) => {
@@ -200,7 +242,7 @@ describe('NotificationRouting construct', () => {
       expect(dlq.UpdateReplacePolicy).toBe('Delete');
     });
 
-    it('lets EventBridge send messages only from the three notification rules', () => {
+    it('lets EventBridge send messages only from the four notification rules', () => {
       const policies = Object.values(template.findResources('AWS::SQS::QueuePolicy'));
       expect(policies).toHaveLength(1);
       expect(policies[0].Properties.Queues).toEqual([{ Ref: dlqId }]);
@@ -209,8 +251,8 @@ describe('NotificationRouting construct', () => {
         Effect: string;
       }[];
       const allows = statements.filter((s) => s.Effect === 'Allow');
-      expect(allows).toHaveLength(3);
-      for (const { name } of RULES) {
+      expect(allows).toHaveLength(4);
+      for (const { name } of ALL_RULES) {
         expect(allows).toContainEqual(
           expect.objectContaining({
             Action: 'sqs:SendMessage',

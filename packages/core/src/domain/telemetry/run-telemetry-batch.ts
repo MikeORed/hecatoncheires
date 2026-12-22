@@ -1,4 +1,5 @@
 import { RawInvocationRecordSchema } from '../../schemas/raw-invocation-record.schema.js';
+import { resolveSensitiveToolCatalog } from '../../schemas/telemetry-config.schema.js';
 import type { TelemetryConfig } from '../../schemas/index.js';
 import type { EnrichedInvocation, MetricDatumInput, OpsEvent } from '../../types/index.js';
 import { deriveEnrichedInvocation } from './derive-enriched-invocation.js';
@@ -41,6 +42,10 @@ export function runTelemetryBatch(
   now: Date,
 ): BatchOutput {
   const out: BatchOutput = { invocations: [], events: [], skipped: [], metrics: [] };
+  const derivationCtx: DerivationContext = {
+    ...ctx,
+    catalog: ctx.catalog ?? resolveSensitiveToolCatalog(cfg),
+  };
 
   for (const { raw } of input.records) {
     const parsed = RawInvocationRecordSchema.safeParse(raw);
@@ -54,7 +59,7 @@ export function runTelemetryBatch(
     const record = parsed.data;
     const profileId = extractProfileEntityId(record.modelId);
     const resolution = profileId.status === 'ok' ? lookup(profileId.profileEntityId) : null;
-    const result = deriveEnrichedInvocation(record, resolution, ctx);
+    const result = deriveEnrichedInvocation(record, resolution, derivationCtx);
     if (result.status === 'skipped') {
       out.skipped.push(
         result.requestId === undefined

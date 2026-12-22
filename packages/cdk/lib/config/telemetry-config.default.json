@@ -39,7 +39,7 @@
     },
     {
       "metricName": "Invocations",
-      "enabled": false,
+      "enabled": true,
       "unit": "Count",
       "source": "one",
       "dimensions": ["configName", "stage"]
@@ -56,6 +56,13 @@
       "enabled": false,
       "unit": "Count",
       "source": "toolUseCount",
+      "dimensions": ["configName", "stage"]
+    },
+    {
+      "metricName": "TripToolUseCount",
+      "enabled": true,
+      "unit": "Count",
+      "source": "tripToolCount",
       "dimensions": ["configName", "stage"]
     }
   ]

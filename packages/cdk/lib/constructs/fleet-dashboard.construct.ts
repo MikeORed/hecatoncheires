@@ -170,6 +170,12 @@ export class FleetDashboard extends Construct {
           `${stageFilter} MetricName="${PIPELINE_METRICS.subscriptionLagMs}"`,
           'Maximum',
         ),
+        search(
+          'Log delivery lag (ms)',
+          custom([stageDim]),
+          `${stageFilter} MetricName="${PIPELINE_METRICS.logDeliveryLagMs}"`,
+          'Maximum',
+        ),
       ],
     });
 

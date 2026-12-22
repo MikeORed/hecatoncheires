@@ -30,7 +30,8 @@ const TIMESTAMP = '2026-01-20T09:00:00.000Z';
 
 /** One event of each Ops_Event detail type, built by its factory, under the entry that routes it. */
 const FACTORY_EVENTS: Readonly<Record<BusRuleName, OpsEvent>> = {
-  invocationEnriched: createInvocationEnrichedEvent(INVOCATION),
+  invocationEnriched: createInvocationEnrichedEvent({ ...INVOCATION, notifyToolCount: 0 }),
+  notifySensitiveTool: createInvocationEnrichedEvent({ ...INVOCATION, notifyToolCount: 2 }),
   breakerTripped: createBreakerTrippedEvent({
     configName: 'test-managed',
     roleName: 'hecaton-dev-test-managed-agent-role',
@@ -98,6 +99,9 @@ function matchesCondition(condition: unknown, value: unknown): boolean {
       Object.entries(condition).every(([key, nested]) => matchesCondition(nested, value[key]))
     );
   }
+  if (isNumericFilter(condition)) {
+    return typeof value === 'number' && value > condition[0].numeric[1];
+  }
   if (!Array.isArray(condition) || condition.some((allowed) => isPatternObject(allowed))) {
     throw new Error(`condition outside the matcher subset: ${JSON.stringify(condition)}`);
   }
@@ -107,6 +111,19 @@ function matchesCondition(condition: unknown, value: unknown): boolean {
   return condition.includes(value);
 }
 
+/** The one numeric content filter of the matcher subset: `[{ numeric: ['>', n] }]`. */
+function isNumericFilter(condition: unknown): condition is [{ numeric: ['>', number] }] {
+  if (!Array.isArray(condition) || condition.length !== 1 || !isPatternObject(condition[0])) {
+    return false;
+  }
+  const numeric: unknown = condition[0].numeric;
+  return (
+    Array.isArray(numeric) &&
+    numeric.length === 2 &&
+    numeric[0] === '>' &&
+    typeof numeric[1] === 'number'
+  );
+}
 function isPatternObject(value: unknown): value is PatternObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -171,7 +188,7 @@ function objectShape(schema: z.ZodTypeAny): z.ZodRawShape | undefined {
 }
 
 describe('BUS_RULE_CONTRACT', () => {
-  it('pins the six patterns', () => {
+  it('pins the seven patterns', () => {
     expect(BUS_RULE_CONTRACT).toStrictEqual({
       invocationEnriched: {
         source: ['hecatoncheires.enrichment'],
@@ -182,6 +199,11 @@ describe('BUS_RULE_CONTRACT', () => {
       capabilityChanged: { source: ['hecatoncheires.api'], 'detail-type': ['CapabilityChanged'] },
       grantChanged: { source: ['hecatoncheires.api'], 'detail-type': ['GrantChanged'] },
       driftDetected: { source: ['hecatoncheires.drift'], 'detail-type': ['drift.detected'] },
+      notifySensitiveTool: {
+        source: ['hecatoncheires.enrichment'],
+        'detail-type': ['InvocationEnriched'],
+        detail: { invocation: { notifyToolCount: [{ numeric: ['>', 0] }] } },
+      },
     });
   });
 
@@ -189,8 +211,11 @@ describe('BUS_RULE_CONTRACT', () => {
     expect(matchesPattern(BUS_RULE_CONTRACT[name], FACTORY_EVENTS[name])).toBe(true);
   });
 
-  it.each(RULE_NAMES)('%s matches no event of the other five detail types', (name) => {
-    for (const other of RULE_NAMES.filter((candidate) => candidate !== name)) {
+  it.each(RULE_NAMES)('%s matches no event of the other detail types', (name) => {
+    // invocationEnriched matches every InvocationEnriched event, so it also matches the event of
+    // its refinement notifySensitiveTool.
+    const refinement = name === 'invocationEnriched' ? 'notifySensitiveTool' : undefined;
+    for (const other of RULE_NAMES.filter((c) => c !== name && c !== refinement)) {
       expect(matchesPattern(BUS_RULE_CONTRACT[name], FACTORY_EVENTS[other]), other).toBe(false);
     }
   });
@@ -198,6 +223,21 @@ describe('BUS_RULE_CONTRACT', () => {
   it('the invocationEnriched pattern references only fields stable within envelopeVersion 1', () => {
     expect(unstableV1Paths(BUS_RULE_CONTRACT.invocationEnriched)).toStrictEqual([]);
   });
+});
+
+it('notifySensitiveTool matches only a record with notifyToolCount above 0 and references only v1 fields', () => {
+  const withCount = (notifyToolCount?: number): OpsEvent => {
+    const { notifyToolCount: _omit, ...rest } = INVOCATION;
+    return createInvocationEnrichedEvent({
+      ...rest,
+      ...(notifyToolCount === undefined ? {} : { notifyToolCount }),
+    });
+  };
+  const pattern = BUS_RULE_CONTRACT.notifySensitiveTool;
+  expect(matchesPattern(pattern, withCount(1))).toBe(true);
+  expect(matchesPattern(pattern, withCount(0))).toBe(false);
+  expect(matchesPattern(pattern, withCount())).toBe(false);
+  expect(unstableV1Paths(pattern)).toStrictEqual([]);
 });
 
 describe('matchesPattern', () => {

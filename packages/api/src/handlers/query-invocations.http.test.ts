@@ -114,6 +114,22 @@ describe('query-invocations.http handler', () => {
     expect(data.nextCursor).toBeNull();
   });
 
+  it('carries the tool counts only on records that have them', async () => {
+    const repo = new InMemoryInvocationRepository();
+    await repo.putBatch(
+      [
+        { ...make('req-counts', '2025-03-04T10:00:00.000Z'), notifyToolCount: 1, tripToolCount: 2 },
+        make('req-plain', '2025-03-04T11:00:00.000Z'),
+      ],
+      new Date('2025-03-04T12:00:00.000Z'),
+    );
+    useRepo(repo);
+    const records = JSON.parse((await handler(makeEvent(validQuery))).body).data.records;
+    expect(records[0]).toMatchObject({ notifyToolCount: 1, tripToolCount: 2 });
+    expect('notifyToolCount' in records[1]).toBe(false);
+    expect('tripToolCount' in records[1]).toBe(false);
+  });
+
   it('returns 200 with the record for the lookup route', async () => {
     const result = await handler(makeEvent(null, { requestId: REQUEST_ID }));
     expect(result.statusCode).toBe(200);

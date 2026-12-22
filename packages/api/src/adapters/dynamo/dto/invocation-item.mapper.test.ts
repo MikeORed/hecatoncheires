@@ -61,6 +61,16 @@ describe('fromItem', () => {
     expect(result).toEqual({ status: 'ok', value: invocation });
   });
 
+  it('round trips a record with the tool counts, and one without reads back without them', () => {
+    const withCounts = { ...invocation, notifyToolCount: 0, tripToolCount: 1 };
+    expect(fromItem(toItem(withCounts, ingestedAt, 30))).toEqual({
+      status: 'ok',
+      value: withCounts,
+    });
+    const result = fromItem(toItem(invocation, ingestedAt, 30));
+    expect(result.status === 'ok' && 'tripToolCount' in result.value).toBe(false);
+  });
+
   it('skips an item without a readable invocation map', () => {
     expect(fromItem({ pk: { S: 'x' } })).toEqual({ status: 'invalid' });
     expect(fromItem({ invocation: { S: 'nope' } })).toEqual({ status: 'invalid' });

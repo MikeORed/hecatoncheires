@@ -1,9 +1,11 @@
 import { EnrichedInvocationSchemaV1 } from '../../schemas/enriched-invocation.schema.js';
 import type { RawInvocationRecord } from '../../schemas/raw-invocation-record.schema.js';
+import type { ResolvedCatalogEntry } from '../../schemas/telemetry-config.schema.js';
 import type { EnrichedInvocation } from '../../types/index.js';
 import { deriveGuardrailOutcome } from './guardrail-outcome.js';
 import { extractProfileEntityId } from './profile-entity-id.js';
 import { extractToolNames } from './tool-names.js';
+import { classifyTools } from './tool-classifier.js';
 
 /** Registry result for one profile: the agent, config, and role that own it. */
 export interface ProfileResolution {
@@ -17,6 +19,8 @@ export interface ProfileResolution {
 export interface DerivationContext {
   stage: string;
   maxEntryBytes?: number;
+  /** Resolved Sensitive_Tool_Catalog. Absent means empty, so both counts are 0. */
+  catalog?: readonly ResolvedCatalogEntry[];
 }
 
 export type DeriveSkipReason = 'malformed' | 'unknown-profile' | 'overflow-missing-metadata';
@@ -67,6 +71,7 @@ export function deriveEnrichedInvocation(
 
   const body = record.output.outputBodyJson;
   const toolNames = extractToolNames(record);
+  const { notifyToolCount, tripToolCount } = classifyTools(toolNames, ctx.catalog ?? []);
   const guardrail = deriveGuardrailOutcome(record);
   const inputTokens = record.input.inputTokenCount;
   const outputTokens = record.output.outputTokenCount;
@@ -98,6 +103,8 @@ export function deriveEnrichedInvocation(
     toolNames,
     toolNamesTruncated: false,
     toolUseCount: toolNames.length,
+    notifyToolCount,
+    tripToolCount,
     bodyOverflowed,
   };
 

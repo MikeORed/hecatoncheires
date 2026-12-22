@@ -89,6 +89,41 @@ export function buildPipelineMetrics(
 }
 
 /**
+ * Largest of (handlerStartMs - occurredAt), each floored at 0 against clock skew or a record
+ * stamped after the handler start. Null for an empty list (Requirements 9.1, 9.2).
+ */
+export function computeLogDeliveryLagMs(
+  handlerStartMs: number,
+  occurredAtMs: readonly number[],
+): number | null {
+  if (occurredAtMs.length === 0) return null;
+  return occurredAtMs.reduce((max, t) => Math.max(max, handlerStartMs - t), 0);
+}
+
+/**
+ * One `LogDeliveryLagMs` datum (`Milliseconds`, dimension `Stage`) stamped at the handler end, or
+ * none for an empty list (Requirements 9.1-9.3). `buildPipelineMetrics` is unchanged.
+ */
+export function buildLogDeliveryLagMetric(
+  handlerStartMs: number,
+  handlerEndMs: number,
+  occurredAtMs: readonly number[],
+  stage: string,
+): MetricDatumInput[] {
+  const lag = computeLogDeliveryLagMs(handlerStartMs, occurredAtMs);
+  if (lag === null) return [];
+  return [
+    {
+      metricName: PIPELINE_METRICS.logDeliveryLagMs,
+      value: lag,
+      unit: 'Milliseconds',
+      timestamp: new Date(handlerEndMs),
+      dimensions: { [METRIC_DIMENSIONS.stage]: stage },
+    },
+  ];
+}
+
+/**
  * The single `RecordsFailed` datum (`Sink=decode`, value 1) for a subscription event that could not
  * be decoded. The use-case reads the clock and passes `now`, so the function reads none.
  */

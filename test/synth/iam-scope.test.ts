@@ -181,6 +181,56 @@ describe('IAM scope of the re-arm, state and sweep roles (default scenario)', ()
 });
 
 /**
+ * Enrichment_Lambda role (Requirements 6.4, 12.3, 12.4): no iam:* action, no
+ * lambda:InvokeFunction, no statement on the Breaker Lambda, and PutMetricData only with the
+ * namespace condition.
+ */
+describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])(
+  'IAM scope of the Enrichment_Lambda role (%s scenario)',
+  (scenario) => {
+    it('holds no iam:*, no lambda:InvokeFunction, nothing on the Breaker Lambda', async () => {
+      const { stage } = SYNTH_SCENARIOS[scenario];
+      const naming = new NamingGenerator(stage);
+      const assembly = await loadAssembly(stage, inject('synthOutdirs')[scenario]);
+
+      let roleId: string | undefined;
+      let breakerId: string | undefined;
+      let resources: TemplateResources | undefined;
+      for (const template of Object.values(assembly.templates)) {
+        for (const [id, r] of Object.entries(template.Resources ?? {})) {
+          if (r.Type !== 'AWS::Lambda::Function') continue;
+          if (r.Properties?.FunctionName === naming.enrichmentLambdaName()) {
+            roleId = (r.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+              'Fn::GetAtt'
+            ]?.[0];
+            resources = template.Resources;
+          }
+          if (r.Properties?.FunctionName === naming.lambdaName('breaker-trip')) breakerId = id;
+        }
+      }
+      if (!roleId || !resources || !breakerId)
+        throw new Error('Enrichment role or Breaker missing');
+
+      const statements = roleStatements(resources, roleId);
+      expect(statements.length).toBeGreaterThan(0);
+      const actions = statements.flatMap((s) => actionsOf(s)).map((a) => a.toLowerCase());
+      expect(actions.filter((a) => a === '*' || a.startsWith('iam:'))).toEqual([]);
+      expect(actions.filter((a) => a === 'lambda:invokefunction' || a === 'lambda:*')).toEqual([]);
+      const onBreaker = statements.filter((s) => JSON.stringify(s.Resource).includes(breakerId));
+      expect(onBreaker).toEqual([]);
+
+      const putMetric = statements.filter((s) =>
+        actionsOf(s).some((a) => a.toLowerCase() === PUT_METRIC_DATA),
+      );
+      expect(putMetric.length).toBeGreaterThan(0);
+      for (const s of putMetric) {
+        expect(s.Condition?.StringEquals?.['cloudwatch:namespace']).toBe(METRIC_NAMESPACE);
+      }
+    });
+  },
+);
+
+/**
  * Invocation_Store grants (Requirements 7.5, 10.1, 10.2, 10.3, 10.4).
  * Enrichment role: BatchWriteItem on the table ARN only. Query role: Query on the table and
  * its request-lookup index, GetItem on the table. No other role holds an action on the table.

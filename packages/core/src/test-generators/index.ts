@@ -29,6 +29,16 @@ export {
 export { arbMetricDatum, arbInvalidMetricDatum } from './metric-datum.arb.js';
 export { arbTelemetryConfig, arbInvalidTelemetryConfig } from './telemetry-config.arb.js';
 export type { InvalidTelemetryConfigSample } from './telemetry-config.arb.js';
+export {
+  REGEX_SPECIAL_CHARS,
+  INVALID_CATALOG_KINDS,
+  arbCatalogToolName,
+  arbToolPattern,
+  arbSensitiveToolEntry,
+  arbSensitiveToolCatalog,
+  arbInvalidSensitiveToolCatalog,
+} from './sensitive-tool-catalog.arb.js';
+export type { InvalidCatalogKind, InvalidCatalogSample } from './sensitive-tool-catalog.arb.js';
 export { arbEnrichedInvocation, arbEnrichedInvocationWith } from './enriched-invocation.arb.js';
 export type {
   EnrichedInvocationOptions,

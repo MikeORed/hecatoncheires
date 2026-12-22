@@ -10,8 +10,14 @@ import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
 import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 import {
+  validateDetectionThresholds,
+  type DetectionThresholds,
+} from '../config/detection-thresholds.js';
+import {
   ALARM_METRICS,
   BEDROCK_METRICS,
+  DETECTION_DEFAULTS,
+  DETECTION_LIMITS,
   EnvVar,
   METRIC_DIMENSIONS,
   NamingGenerator,
@@ -50,6 +56,8 @@ export interface AgentPolicyModulatorProps {
     guardrailBlocksPer10Min: number;
     guardrailObservationsPerHour: number;
   };
+  /** Speed_Alarm and Tool_Alarm values. Defaults to `DETECTION_DEFAULTS`. */
+  detection?: DetectionThresholds;
 }
 
 /** Typed outputs from the AgentPolicyModulator construct. */
@@ -60,6 +68,10 @@ export interface AgentPolicyModulatorOutputs {
     blockAlarm: cloudwatch.IAlarm;
     observationAlarm: cloudwatch.IAlarm;
   }>;
+  /** The per-config Speed_Alarm on the `Invocations` projection. */
+  speedAlarm: cloudwatch.IAlarm;
+  /** The per-config Tool_Alarm on the `TripToolUseCount` projection. */
+  toolAlarm: cloudwatch.IAlarm;
   compositeAlarm: cloudwatch.CompositeAlarm;
 }
 
@@ -87,12 +99,15 @@ export class AgentPolicyModulator extends Construct {
       throw new Error('AgentPolicyModulator: profileBindings must be non-empty');
     }
     this.validateThresholds(props.thresholds);
+    const detection: DetectionThresholds = props.detection ?? DETECTION_DEFAULTS;
+    validateDetectionThresholds(detection);
 
     const naming = new NamingGenerator(props.stage);
 
     // --- Per-Profile CloudWatch Alarms ---
     const allAlarms: cloudwatch.IAlarm[] = [];
     const perProfileAlarms: AgentPolicyModulatorOutputs['perProfileAlarms'] = [];
+    const componentNames: string[] = [];
 
     for (const binding of props.profileBindings) {
       const names = naming.perProfileAlarmNames(props.configName, binding.label);
@@ -182,8 +197,58 @@ export class AgentPolicyModulator extends Construct {
       });
 
       allAlarms.push(tokenAlarm, blockAlarm, observationAlarm);
+      componentNames.push(names.token, names.block, names.observation);
       perProfileAlarms.push({ label: binding.label, tokenAlarm, blockAlarm, observationAlarm });
     }
+
+    // --- Speed_Alarm: one per config, because Invocations has no profile dimension ---
+    const speedAlarmName = naming.speedAlarmName(props.configName);
+    const speedAlarm = new cloudwatch.Alarm(this, 'SpeedAlarm', {
+      alarmName: speedAlarmName,
+      metric: new cloudwatch.Metric({
+        namespace: ALARM_METRICS.speed.namespace,
+        metricName: ALARM_METRICS.speed.metricName,
+        dimensionsMap: alarmDimensionsMap(speedAlarmName, ALARM_METRICS.speed.dimensions, {
+          [METRIC_DIMENSIONS.configName]: props.configName,
+          [METRIC_DIMENSIONS.stage]: props.stage,
+        }),
+        statistic: 'Sum',
+        period: cdk.Duration.seconds(detection.speed.periodSeconds),
+      }),
+      threshold: detection.speed.threshold,
+      evaluationPeriods: 1,
+      datapointsToAlarm: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    allAlarms.push(speedAlarm);
+    componentNames.push(speedAlarmName);
+
+    // --- Tool_Alarm: one per config. It exists with an empty catalog too; the metric then
+    // reads no data and the alarm stays OK under notBreaching. ---
+    const toolAlarmName = naming.toolAlarmName(props.configName);
+    const toolAlarm = new cloudwatch.Alarm(this, 'ToolAlarm', {
+      alarmName: toolAlarmName,
+      metric: new cloudwatch.Metric({
+        namespace: ALARM_METRICS.tool.namespace,
+        metricName: ALARM_METRICS.tool.metricName,
+        dimensionsMap: alarmDimensionsMap(toolAlarmName, ALARM_METRICS.tool.dimensions, {
+          [METRIC_DIMENSIONS.configName]: props.configName,
+          [METRIC_DIMENSIONS.stage]: props.stage,
+        }),
+        statistic: 'Sum',
+        period: cdk.Duration.seconds(detection.tool.periodSeconds),
+      }),
+      threshold: detection.tool.threshold,
+      evaluationPeriods: 1,
+      datapointsToAlarm: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    allAlarms.push(toolAlarm);
+    componentNames.push(toolAlarmName);
+
+    assertCompositeWithinLimits(componentNames);
 
     // --- Composite Alarm → Breaker Lambda ---
     const compositeAlarm = new cloudwatch.CompositeAlarm(this, 'CompositeAlarm', {
@@ -255,7 +320,22 @@ export class AgentPolicyModulator extends Construct {
     });
 
     // --- Outputs ---
-    this.outputs = { perProfileAlarms, compositeAlarm };
+    // The values are the effective ones that the Speed_Alarm and Tool_Alarm use.
+    const stackName = cdk.Stack.of(this).stackName;
+    const detectionOutputs: Record<string, number> = {
+      SpeedAlarmThreshold: detection.speed.threshold,
+      SpeedAlarmPeriodSeconds: detection.speed.periodSeconds,
+      ToolAlarmThreshold: detection.tool.threshold,
+      ToolAlarmPeriodSeconds: detection.tool.periodSeconds,
+    };
+    for (const [outputId, value] of Object.entries(detectionOutputs)) {
+      new cdk.CfnOutput(this, outputId, {
+        value: String(value),
+        exportName: `${stackName}-${outputId}`,
+      });
+    }
+
+    this.outputs = { perProfileAlarms, speedAlarm, toolAlarm, compositeAlarm };
   }
 
   private validateThresholds(thresholds: AgentPolicyModulatorProps['thresholds']): void {
@@ -267,6 +347,28 @@ export class AgentPolicyModulator extends Construct {
         );
       }
     }
+  }
+}
+
+/** Estimated characters that one `ALARM(arn)` reference adds to a rule, beyond the alarm name. */
+const RULE_OVERHEAD_PER_COMPONENT = 72;
+
+/**
+ * Throws when a composite alarm would exceed the CloudWatch limits: 100 component alarms, or a
+ * rule expression longer than 10,240 characters. The length is estimated as the sum of
+ * `name.length + 72` over the components.
+ */
+export function assertCompositeWithinLimits(alarmNames: readonly string[]): void {
+  const count = alarmNames.length;
+  const estimatedLength = alarmNames.reduce(
+    (sum, name) => sum + name.length + RULE_OVERHEAD_PER_COMPONENT,
+    0,
+  );
+  const { maxCompositeComponents, maxCompositeRuleLength } = DETECTION_LIMITS;
+  if (count > maxCompositeComponents || estimatedLength > maxCompositeRuleLength) {
+    throw new Error(
+      `AgentPolicyModulator: composite alarm exceeds CloudWatch limits: ${count} alarms (limit ${maxCompositeComponents}), rule length estimate ${estimatedLength} (limit ${maxCompositeRuleLength})`,
+    );
   }
 }
 

@@ -65,6 +65,18 @@ describe('FleetDashboard', () => {
     expect(pipeline).toContain(METRIC_NAMESPACE);
   });
 
+  it('graphs log delivery lag as a Maximum search on the right axis of the pipeline widget', () => {
+    const pipeline = widgets()[4];
+    const entry = (pipeline.properties.metrics as unknown[]).find((m) =>
+      JSON.stringify(m).includes(PIPELINE_METRICS.logDeliveryLagMs),
+    );
+    expect(entry).toBeDefined();
+    const text = JSON.stringify(entry);
+    expect(text).toContain('Log delivery lag (ms)');
+    expect(text).toContain(`'Maximum', 300`);
+    expect(text).toContain('"yAxis":"right"');
+  });
+
   it('titles state trips, scope, and native account-wide series', () => {
     const titles = widgets().map((w) => w.properties.title);
     expect(titles[0]).toMatch(/per profile.*account and Region wide/);

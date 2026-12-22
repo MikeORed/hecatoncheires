@@ -41,6 +41,16 @@ describe('NamingGenerator', () => {
       });
     });
 
+    it('speedAlarmName and toolAlarmName produce correct patterns', () => {
+      expect(naming.speedAlarmName(configName)).toBe('hecaton-dev-sre-ops-speed-alarm');
+      expect(naming.toolAlarmName(configName)).toBe('hecaton-dev-sre-ops-tool-alarm');
+    });
+
+    it('parseCompositeAlarmName returns undefined for the speed and tool alarm names', () => {
+      expect(naming.parseCompositeAlarmName(naming.speedAlarmName(configName))).toBeUndefined();
+      expect(naming.parseCompositeAlarmName(naming.toolAlarmName(configName))).toBeUndefined();
+    });
+
     it('multiProfileName produces correct pattern', () => {
       expect(naming.multiProfileName(configName, 'primary')).toBe(
         'hecaton-dev-sre-ops-primary-profile',
@@ -203,6 +213,7 @@ describe('NamingGenerator', () => {
           breaker: 'hecaton-dev-notify-breaker',
           drift: 'hecaton-dev-notify-drift',
           rearm: 'hecaton-dev-notify-rearm',
+          sensitiveTool: 'hecaton-dev-notify-sensitive-tool',
         },
         dashboard: 'hecaton-dev-fleet',
       },
@@ -216,6 +227,7 @@ describe('NamingGenerator', () => {
           breaker: 'hecaton-itest-notify-breaker',
           drift: 'hecaton-itest-notify-drift',
           rearm: 'hecaton-itest-notify-rearm',
+          sensitiveTool: 'hecaton-itest-notify-sensitive-tool',
         },
         dashboard: 'hecaton-itest-fleet',
       },

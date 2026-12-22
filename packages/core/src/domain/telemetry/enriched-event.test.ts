@@ -90,6 +90,14 @@ describe('toEnrichedEvent', () => {
     expect(detail.invocation.toolUseCount).toBe(5);
   });
 
+  it('keeps notifyToolCount and tripToolCount when the names are truncated', () => {
+    const inv = { ...withTools(20_000), notifyToolCount: 7, tripToolCount: 3 };
+    const detail = toEnrichedEvent(inv).detail as { invocation: EnrichedInvocation };
+    expect(detail.invocation.toolNamesTruncated).toBe(true);
+    expect(detail.invocation.notifyToolCount).toBe(7);
+    expect(detail.invocation.tripToolCount).toBe(3);
+  });
+
   it('measures multi-byte names in UTF-8 bytes', () => {
     const inv = {
       ...withTools(200, 1),

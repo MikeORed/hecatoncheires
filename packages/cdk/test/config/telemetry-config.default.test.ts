@@ -25,11 +25,11 @@ describe('telemetry-config.default.json', () => {
     expect(parseTelemetryConfig(defaultConfig).status).toBe('ok');
   });
 
-  it('enables only GuardrailObservedCount', () => {
+  it('enables only GuardrailObservedCount, Invocations and TripToolUseCount', () => {
     const enabled = parsed()
       .metricProjections.filter((p) => p.enabled)
       .map((p) => p.metricName);
-    expect(enabled).toEqual(['GuardrailObservedCount']);
+    expect(enabled).toEqual(['GuardrailObservedCount', 'Invocations', 'TripToolUseCount']);
   });
 
   it('sets sinks: opsEvents required, archive disabled, metrics optional', () => {

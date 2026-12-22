@@ -7,7 +7,11 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { EnvVar, NamingGenerator, TELEMETRY_LIMITS } from '@hecaton/core';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
-import { TelemetryPipeline } from '../../lib/constructs/telemetry-pipeline.construct.js';
+import {
+  TelemetryPipeline,
+  assertLambdaEnvironmentSize,
+} from '../../lib/constructs/telemetry-pipeline.construct.js';
+import { loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
 
 // ---------------------------------------------------------------------------
 // TelemetryPipeline construct assertion tests
@@ -19,7 +23,7 @@ const STAGE = 'test';
 const naming = new NamingGenerator(STAGE);
 const CONFIG_JSON = '{"configVersion":1}';
 
-function synth(withArchive: boolean, storeDays?: number): Template {
+function synth(withArchive: boolean, storeDays?: number, configJson = CONFIG_JSON): Template {
   const stack = new Stack(new App(), 'TestStack');
   const bus = new events.EventBus(stack, 'OpsBus', { eventBusName: naming.busName() });
   const registry = new dynamodb.Table(stack, 'Registry', {
@@ -41,7 +45,7 @@ function synth(withArchive: boolean, storeDays?: number): Template {
     opsBus: bus,
     registryTable: registry,
     invocationLogGroup: logGroup,
-    telemetryConfigJson: CONFIG_JSON,
+    telemetryConfigJson: configJson,
     archiveBucket: withArchive ? bucket : undefined,
     ...(storeDays === undefined
       ? {}
@@ -201,5 +205,45 @@ describe('TelemetryPipeline construct', () => {
       SourceArn: Match.objectLike({ 'Fn::GetAtt': Match.anyValue() }),
       SourceAccount: Match.objectLike({ Ref: 'AWS::AccountId' }),
     });
+  });
+});
+
+describe('assertLambdaEnvironmentSize (Requirements 1.6, 12.6)', () => {
+  const limit = TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes;
+
+  it('counts the UTF-8 bytes of keys and values', () => {
+    expect(() => assertLambdaEnvironmentSize({ K: 'a'.repeat(limit - 1) })).not.toThrow();
+    expect(() => assertLambdaEnvironmentSize({ K: 'a'.repeat(limit) })).toThrow(/over the limit/);
+    // U+00E9 is two bytes: 1 + 2 * 2048 = 4097.
+    expect(() => assertLambdaEnvironmentSize({ K: '\u00e9'.repeat(2048) })).toThrow(/4097 bytes/);
+  });
+
+  it('accepts the default document with the other pipeline variables', () => {
+    const json = loadTelemetryConfig().json;
+    expect(() => synth(true, 45, json)).not.toThrow();
+  });
+
+  it('accepts a catalog that fits', () => {
+    const base = loadTelemetryConfig().value;
+    const sensitiveTools = Array.from({ length: 5 }, (_, i) => ({
+      pattern: `tool-${i}-*`,
+      action: 'trip' as const,
+    }));
+    expect(() => synth(true, 45, JSON.stringify({ ...base, sensitiveTools }))).not.toThrow();
+  });
+
+  it('rejects a catalog that exceeds the limit, naming total, limit and largest variable', () => {
+    const base = loadTelemetryConfig().value;
+    const sensitiveTools = Array.from({ length: 50 }, (_, i) => ({
+      pattern: `${'x'.repeat(100)}-${i}`,
+      action: 'trip' as const,
+    }));
+    const json = JSON.stringify({ ...base, sensitiveTools });
+    expect(() => synth(true, 45, json)).toThrow(
+      new RegExp(
+        `over the limit of ${limit} bytes.*largest variable is ${EnvVar.TELEMETRY_CONFIG}`,
+      ),
+    );
+    expect(() => synth(true, 45, json)).toThrow(/is \d+ bytes/);
   });
 });

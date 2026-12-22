@@ -77,6 +77,16 @@ export class NamingGenerator {
     return m ? m[1] : undefined;
   }
 
+  /** Per-config Speed_Alarm. Pattern: hecaton-{stage}-{configName}-speed-alarm */
+  speedAlarmName(configName: string): string {
+    return `${this.projectPrefix}-${this.stage}-${configName}-speed-alarm`;
+  }
+
+  /** Per-config Tool_Alarm. Pattern: hecaton-{stage}-{configName}-tool-alarm */
+  toolAlarmName(configName: string): string {
+    return `${this.projectPrefix}-${this.stage}-${configName}-tool-alarm`;
+  }
+
   /** Pattern: hecaton-{stage}-{configName}-guardrail */
   guardrailName(configName: string): string {
     return `${this.projectPrefix}-${this.stage}-${configName}-guardrail`;
@@ -227,14 +237,21 @@ export class NamingGenerator {
   /**
    * Ops-bus notification rules, one per routed detail type.
    * Patterns: hecaton-{stage}-notify-breaker, hecaton-{stage}-notify-drift,
-   * hecaton-{stage}-notify-rearm
+   * hecaton-{stage}-notify-rearm,
+   * hecaton-{stage}-notify-sensitive-tool
    */
-  notificationRuleNames(): { breaker: string; drift: string; rearm: string } {
+  notificationRuleNames(): {
+    breaker: string;
+    drift: string;
+    rearm: string;
+    sensitiveTool: string;
+  } {
     const prefix = `${this.projectPrefix}-${this.stage}`;
     return {
       breaker: `${prefix}-notify-breaker`,
       drift: `${prefix}-notify-drift`,
       rearm: `${prefix}-notify-rearm`,
+      sensitiveTool: `${prefix}-notify-sensitive-tool`,
     };
   }
 

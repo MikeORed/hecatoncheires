@@ -1,4 +1,4 @@
-import { NamingGenerator } from '@hecaton/core';
+import { ALARM_METRICS, NamingGenerator } from '@hecaton/core';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   loadAssembly,
@@ -81,6 +81,51 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])('tags (%s scenari
 
     expect(checked).toBeGreaterThan(0);
     expect(failures).toEqual([]);
+  });
+  it('tags the Speed_Alarm with managed, stage and config', () => {
+    const speed = Object.values(assembly.templates)
+      .flatMap((t) => Object.values(t.Resources ?? {}))
+      .filter(
+        (r) =>
+          r.Type === 'AWS::CloudWatch::Alarm' &&
+          r.Properties?.MetricName === ALARM_METRICS.speed.metricName,
+      );
+    expect(speed.length).toBeGreaterThan(0);
+    for (const alarm of speed) {
+      const tags = tagMap(alarm.Properties?.Tags);
+      expect(tags[MANAGED_TAG]).toBe('true');
+      expect(tags[STAGE_TAG]).toBe(stage);
+      expect(tags['hecatoncheires:config']).toBeTypeOf('string');
+    }
+  });
+  it('tags the Tool_Alarm with managed, stage and config', () => {
+    const tool = Object.values(assembly.templates)
+      .flatMap((t) => Object.values(t.Resources ?? {}))
+      .filter(
+        (r) =>
+          r.Type === 'AWS::CloudWatch::Alarm' &&
+          r.Properties?.MetricName === ALARM_METRICS.tool.metricName,
+      );
+    expect(tool.length).toBeGreaterThan(0);
+    for (const alarm of tool) {
+      const tags = tagMap(alarm.Properties?.Tags);
+      expect(tags[MANAGED_TAG]).toBe('true');
+      expect(tags[STAGE_TAG]).toBe(stage);
+      expect(tags['hecatoncheires:config']).toBeTypeOf('string');
+    }
+  });
+  it('tags the notify-sensitive-tool rule with managed and stage', () => {
+    const naming = new NamingGenerator(stage);
+    const template = assembly.templates[naming.stackName('SharedInfra')];
+    const rules = Object.values(template?.Resources ?? {}).filter(
+      (r) =>
+        r.Type === 'AWS::Events::Rule' &&
+        r.Properties?.Name === naming.notificationRuleNames().sensitiveTool,
+    );
+    expect(rules).toHaveLength(1);
+    const tags = tagMap(rules[0]?.Properties?.Tags);
+    expect(tags[MANAGED_TAG]).toBe('true');
+    expect(tags[STAGE_TAG]).toBe(stage);
   });
   it('tags the invocation store table and the query-invocations role', () => {
     const naming = new NamingGenerator(stage);

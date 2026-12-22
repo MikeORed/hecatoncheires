@@ -13,6 +13,7 @@ import {
   AgentPolicyModulator,
   AgentPolicyModulatorOutputs,
 } from '../constructs/agent-policy-modulator.construct.js';
+import type { DetectionThresholds } from '../config/detection-thresholds.js';
 import { GuardrailPolicyConfig } from './shared-infra.stack.js';
 
 /** A single model binding within the agent configuration. */
@@ -44,6 +45,8 @@ export interface AgentConfigStackProps extends cdk.StackProps {
     guardrailBlocksPer10Min: number;
     guardrailObservationsPerHour: number;
   };
+  /** Speed and tool alarm thresholds. Optional: the modulator falls back to DETECTION_DEFAULTS. */
+  detectionThresholds?: DetectionThresholds;
   /** Cross-stack references from SharedInfraStack. */
   sharedInfra: {
     opsBus: events.IEventBus;
@@ -228,6 +231,7 @@ export abstract class AgentConfigStack extends cdk.Stack {
       agentRegistryTable: sharedInfra.agentRegistryTable,
       stage,
       thresholds: props.thresholds,
+      detection: props.detectionThresholds,
     });
 
     this.modulator = modulator.outputs;

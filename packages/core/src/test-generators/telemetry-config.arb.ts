@@ -8,6 +8,7 @@ import {
   BOOLEAN_WHEN_FIELDS,
 } from '../schemas/telemetry-config.schema.js';
 import type { TelemetryConfig } from '../schemas/telemetry-config.schema.js';
+import { arbSensitiveToolCatalog } from './sensitive-tool-catalog.arb.js';
 
 const DIMENSION_NAMES = Object.keys(PROJECTION_DIMENSIONS) as Array<
   keyof typeof PROJECTION_DIMENSIONS
@@ -57,14 +58,16 @@ function arbConfigWithProjections(minProjections: number, maxProjections: number
         minLength: minProjections,
         maxLength: maxProjections,
       }),
+      sensitiveTools: fc.option(arbSensitiveToolCatalog, { nil: undefined }),
     })
-    .map(({ sinks, metricProjections }): TelemetryConfig => ({
+    .map(({ sinks, metricProjections, sensitiveTools }): TelemetryConfig => ({
       configVersion: 1,
       sinks,
       metricProjections: metricProjections.map(([base, body], index) => ({
         ...body,
         metricName: `${base}${index}`,
       })),
+      ...(sensitiveTools === undefined ? {} : { sensitiveTools }),
     }));
 }
 

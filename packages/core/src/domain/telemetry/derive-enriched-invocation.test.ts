@@ -93,6 +93,33 @@ describe('deriveEnrichedInvocation spike fixtures', () => {
   });
 });
 
+describe('deriveEnrichedInvocation tool classification', () => {
+  it('sets both counts to 0 with no catalog and with an empty catalog', () => {
+    for (const c of [ctx, { ...ctx, catalog: [] }]) {
+      const result = deriveEnrichedInvocation(fixture('tool-use'), resolution, c);
+      if (result.status !== 'enriched') throw new Error(`skipped: ${result.reason}`);
+      expect(result.invocation.notifyToolCount).toBe(0);
+      expect(result.invocation.tripToolCount).toBe(0);
+    }
+  });
+
+  it('counts a trip match and a notify match from the catalog', () => {
+    const run = (catalog: Array<{ pattern: string; action: 'notify' | 'trip' }>) => {
+      const result = deriveEnrichedInvocation(fixture('tool-use'), resolution, { ...ctx, catalog });
+      if (result.status !== 'enriched') throw new Error(`skipped: ${result.reason}`);
+      return result.invocation;
+    };
+    expect(run([{ pattern: 'rea*', action: 'trip' }])).toMatchObject({
+      tripToolCount: 1,
+      notifyToolCount: 0,
+    });
+    expect(run([{ pattern: 'read', action: 'notify' }])).toMatchObject({
+      tripToolCount: 0,
+      notifyToolCount: 1,
+    });
+  });
+});
+
 describe('deriveEnrichedInvocation skips', () => {
   it('skips an unknown profile', () => {
     const record = fixture('tool-use');

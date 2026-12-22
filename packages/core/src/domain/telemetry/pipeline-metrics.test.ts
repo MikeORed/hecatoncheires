@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MetricDatumSchema } from '../../schemas/index.js';
-import { buildDecodeFailureMetrics, buildPipelineMetrics } from './pipeline-metrics.js';
+import {
+  buildDecodeFailureMetrics,
+  buildLogDeliveryLagMetric,
+  buildPipelineMetrics,
+  computeLogDeliveryLagMs,
+} from './pipeline-metrics.js';
 
 const EMPTY = { processed: 0, skipped: {}, failed: {} };
 
@@ -56,6 +61,48 @@ describe('buildPipelineMetrics', () => {
     for (const d of data) {
       expect(MetricDatumSchema.safeParse(d).success).toBe(true);
     }
+  });
+});
+
+describe('computeLogDeliveryLagMs', () => {
+  it('returns null for an empty list', () => {
+    expect(computeLogDeliveryLagMs(10_000, [])).toBeNull();
+  });
+
+  it('returns the difference for one record', () => {
+    expect(computeLogDeliveryLagMs(10_000, [7_500])).toBe(2_500);
+  });
+
+  it('floors a record after the handler start at 0', () => {
+    expect(computeLogDeliveryLagMs(10_000, [12_000])).toBe(0);
+  });
+
+  it('returns the maximum over several records', () => {
+    expect(computeLogDeliveryLagMs(10_000, [9_000, 4_000, 12_000, 8_000])).toBe(6_000);
+  });
+});
+
+describe('buildLogDeliveryLagMetric', () => {
+  it('builds no datum for an empty list', () => {
+    expect(buildLogDeliveryLagMetric(10_000, 11_000, [], 'dev')).toEqual([]);
+  });
+
+  it('builds one valid datum stamped at the handler end', () => {
+    const data = buildLogDeliveryLagMetric(10_000, 11_000, [9_000, 4_000], 'dev');
+    expect(data).toEqual([
+      {
+        metricName: 'LogDeliveryLagMs',
+        value: 6_000,
+        unit: 'Milliseconds',
+        timestamp: new Date(11_000),
+        dimensions: { Stage: 'dev' },
+      },
+    ]);
+    expect(MetricDatumSchema.safeParse(data[0]).success).toBe(true);
+  });
+
+  it('reports 0 when every record is after the handler start', () => {
+    expect(buildLogDeliveryLagMetric(10_000, 11_000, [10_500], 'dev')[0]?.value).toBe(0);
   });
 });
 

@@ -30,6 +30,9 @@ export interface InvocationResponse {
   toolNames: string[];
   toolNamesTruncated: boolean;
   toolUseCount: number;
+  /** Present only on records written after sensitive-tool detection shipped. */
+  notifyToolCount?: number;
+  tripToolCount?: number;
   bodyOverflowed: boolean;
 }
 
