@@ -13,6 +13,7 @@ export default defineConfig({
     sequence: { concurrent: false },
     pool: 'forks',
     maxWorkers: 1,
+    disableConsoleIntercept: true,
     globalSetup: ['test/live/global-setup.ts'],
   },
 });

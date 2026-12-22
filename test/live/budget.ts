@@ -10,10 +10,19 @@
  * invocation rate, but it has a Detection_Floor (the log delivery delay, the alarm period and
  * the alarm evaluation time), so a burst shorter than the floor is not caught. It is a
  * detective control and does not cap spend. These constants are what bound a live run.
+ *
+ * Close-out cap: up to 6 harness invocations per live file (not a global counter), 1
+ * unassigned-profile attempt, plus the synthetic-record and alarm-wait caps below.
  */
 
-/** Maximum number of governed harness invocations in one live run. */
-export const MAX_HARNESS_INVOCATIONS = 2;
+/**
+ * Close-out run cap: governed harness invocations per live file, raised from 2 to 6. This is a
+ * per-file limit, not a global counter across files. The run notes record the totals used.
+ */
+export const MAX_HARNESS_INVOCATIONS = 6;
+
+/** Maximum attempts to invoke with an unassigned inference profile in one live file. */
+export const MAX_UNASSIGNED_PROFILE_ATTEMPTS = 1;
 
 /** Maximum output tokens requested per harness invocation. */
 export const MAX_OUTPUT_TOKENS_PER_INVOCATION = 64;

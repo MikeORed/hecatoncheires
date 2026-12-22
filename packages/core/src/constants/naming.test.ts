@@ -212,6 +212,7 @@ describe('NamingGenerator', () => {
         rules: {
           breaker: 'hecaton-dev-notify-breaker',
           drift: 'hecaton-dev-notify-drift',
+          driftState: 'hecaton-dev-notify-drift-state',
           rearm: 'hecaton-dev-notify-rearm',
           sensitiveTool: 'hecaton-dev-notify-sensitive-tool',
         },
@@ -226,6 +227,7 @@ describe('NamingGenerator', () => {
         rules: {
           breaker: 'hecaton-itest-notify-breaker',
           drift: 'hecaton-itest-notify-drift',
+          driftState: 'hecaton-itest-notify-drift-state',
           rearm: 'hecaton-itest-notify-rearm',
           sensitiveTool: 'hecaton-itest-notify-sensitive-tool',
         },
@@ -256,6 +258,36 @@ describe('NamingGenerator', () => {
       }
       // CloudWatch dashboard name: up to 255 characters of [A-Za-z0-9_-].
       expect(naming.fleetDashboardName()).toMatch(/^[A-Za-z0-9_-]{1,255}$/);
+    });
+  });
+
+  describe('drift detection names', () => {
+    it.each(['dev', 'itest'])('follow hecaton-{stage}-{purpose} for stage %s', (stage) => {
+      const naming = new NamingGenerator(stage);
+      expect(naming.roleDriftLambdaName()).toBe(`hecaton-${stage}-evaluate-role-drift`);
+      expect(naming.roleDriftRuleName()).toBe(`hecaton-${stage}-agent-role-drift`);
+      expect(naming.configRecorderName()).toBe(`hecaton-${stage}-config-recorder`);
+      expect(naming.configDeliveryChannelName()).toBe(`hecaton-${stage}-config-delivery`);
+      expect(naming.notificationRuleNames().driftState).toBe(`hecaton-${stage}-notify-drift-state`);
+    });
+
+    it('parseAgentRoleName round-trips roleName, including hyphenated config names', () => {
+      const naming = new NamingGenerator('dev');
+      for (const configName of ['sre', 'sre-ops', 'a-agent-role-b', 'agent-role']) {
+        expect(naming.parseAgentRoleName(naming.roleName(configName))).toEqual({ configName });
+      }
+    });
+
+    it.each([
+      'hecaton-dev-agent-role',
+      'hecaton-dev--agent-role',
+      'hecaton-itest-sre-agent-role',
+      'hecaton-dev-sre-profile',
+      'other-dev-sre-agent-role',
+      'hecaton-dev-sre-agent-role-x',
+      '',
+    ])('parseAgentRoleName returns undefined for "%s"', (name) => {
+      expect(new NamingGenerator('dev').parseAgentRoleName(name)).toBeUndefined();
     });
   });
 

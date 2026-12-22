@@ -11,7 +11,7 @@ import {
 } from '../support/synth.js';
 
 /**
- * Notification path (Requirements 17.5, 21.9, 21.12, 28.7): four Ops_Bus rules deliver to the
+ * Notification path (Requirements 17.5, 21.9, 21.12, 28.7): five Ops_Bus rules deliver to the
  * Notification_Topic, every Ops_Bus rule target dead-letters to the Routing_DLQ, no Lambda role
  * holds `sns:Publish`, and a Subscriber_Config entry becomes one subscription.
  */
@@ -117,13 +117,14 @@ describe('notification path (default scenario)', () => {
     const toTopic = opsBusRules().filter(([, rule]) =>
       targetsOf(rule).some((target) => refOf(target.Arn) === topicIds[0]),
     );
-    expect(toTopic).toHaveLength(4);
+    expect(toTopic).toHaveLength(5);
     const patterns = toTopic.map(([, rule]) => rule.Properties?.EventPattern);
-    expect(patterns).toHaveLength(4);
+    expect(patterns).toHaveLength(5);
     expect(patterns).toEqual(
       expect.arrayContaining([
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.breakerTripped)),
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.driftDetected)),
+        JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.driftStateDetected)),
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.breakerRearmed)),
         JSON.parse(JSON.stringify(BUS_RULE_CONTRACT.notifySensitiveTool)),
       ]),
@@ -145,6 +146,18 @@ describe('notification path (default scenario)', () => {
     expect(text).not.toContain('toolNames');
   });
 
+  it('delivers the drift-state rule to the topic with the Routing_DLQ', () => {
+    const topicId = entriesOfType(resources, 'AWS::SNS::Topic')[0]?.[0];
+    const rule = opsBusRules().find(
+      ([, r]) => r.Properties?.Name === NAMING.notificationRuleNames().driftState,
+    );
+    expect(rule).toBeDefined();
+    const targets = targetsOf((rule as [string, Resource])[1]);
+    expect(targets).toHaveLength(1);
+    expect(refOf(targets[0]?.Arn)).toBe(topicId);
+    expect(targets[0]?.DeadLetterConfig?.Arn).toBeDefined();
+  });
+
   it('gives every Ops_Bus rule target the Routing_DLQ as dead-letter queue', () => {
     const dlqs = entriesOfType(resources, 'AWS::SQS::Queue').filter(
       ([, queue]) => queue.Properties?.QueueName === NAMING.routingDlqName(),
@@ -163,10 +176,11 @@ describe('notification path (default scenario)', () => {
     }
   });
 
-  it('grants none of the breaker, drift, re-arm, state and sweep roles sns:Publish', () => {
+  it('grants none of the breaker, drift, role-drift, re-arm, state and sweep roles sns:Publish', () => {
     for (const functionName of [
       NAMING.lambdaName('breaker-trip'),
       NAMING.driftDetectionLambdaName(),
+      NAMING.roleDriftLambdaName(),
       NAMING.lambdaName('rearm-breaker'),
       NAMING.lambdaName('query-breaker-state'),
       NAMING.lambdaName('expire-grants'),

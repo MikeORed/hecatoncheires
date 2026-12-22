@@ -10,9 +10,10 @@
  * until a child alarm changes state. The test therefore sets the composite to `OK` itself when it
  * needs the alarm to leave `ALARM`, instead of waiting for CloudWatch to do it.
  *
- * Model spend: harness invocations are counted against ./budget.ts. With two model bindings, the
- * post-re-arm invoke uses the first binding's profile and the per-profile test covers the rest,
- * so the file stays within MAX_HARNESS_INVOCATIONS.
+ * Model spend: harness invocations are counted against ./budget.ts. The seed has two model
+ * bindings. The post-re-arm invoke uses the first binding's profile and the per-profile test covers
+ * the second, so the file uses 2 of MAX_HARNESS_INVOCATIONS. The unassigned-profile call is denied
+ * before any model runs and is counted against MAX_UNASSIGNED_PROFILE_ATTEMPTS.
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -28,7 +29,12 @@ import {
 import { GetRolePolicyCommand, IAMClient } from '@aws-sdk/client-iam';
 import { NamingGenerator } from '@hecaton/core';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { MAX_HARNESS_INVOCATIONS, MAX_OUTPUT_TOKENS_PER_INVOCATION } from './budget.js';
+import {
+  MAX_HARNESS_INVOCATIONS,
+  MAX_OUTPUT_TOKENS_PER_INVOCATION,
+  MAX_UNASSIGNED_PROFILE_ATTEMPTS,
+} from './budget.js';
+import { cfnOutputKey } from '../support/output-key.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
 interface PolicyStatement {
@@ -75,7 +81,6 @@ const configName = seed.configName;
 const roleName = naming.roleName(configName);
 const compositeAlarmName = naming.compositeAlarmName(configName);
 const bindings = seed.modelBindings;
-const hasTwoBindings = bindings.length >= 2;
 const iam = new IAMClient({ region });
 const cloudwatch = new CloudWatchClient({ region });
 
@@ -272,7 +277,7 @@ async function invokeHarness(label?: string): Promise<void> {
           bedrockModelConfig: {
             modelId: `arn:aws:bedrock:${region}:${account}:application-inference-profile/${output(
               agentStackPurpose,
-              `ProfileEntityId-${label}`,
+              cfnOutputKey(`ProfileEntityId-${label}`),
             )}`,
             apiFormat: 'converse_stream' as const,
             additionalParams: {
@@ -317,6 +322,42 @@ async function invokeHarness(label?: string): Promise<void> {
   expect(events).toBeGreaterThan(0);
 }
 
+let unassignedAttempts = 0;
+
+/**
+ * One harness call with a model that is not assigned to the agent. It makes no retry, because a
+ * denial is the expected result. Denied means the call or its stream failed with an access error
+ * before any event arrived, so no tokens were spent.
+ */
+async function invokeUnassignedProfile(
+  modelId: string,
+): Promise<{ denied: boolean; events: number }> {
+  unassignedAttempts += 1;
+  expect(unassignedAttempts).toBeLessThanOrEqual(MAX_UNASSIGNED_PROFILE_ATTEMPTS);
+  const client = new BedrockAgentCoreClient({ region });
+  let events = 0;
+  try {
+    const response = await client.send(
+      new InvokeHarnessCommand({
+        harnessArn: output(agentStackPurpose, 'HarnessArn'),
+        runtimeSessionId: `hecaton-live-${randomUUID()}`,
+        messages: [{ role: 'user', content: [{ text: 'Reply with exactly one word: ready.' }] }],
+        maxIterations: 1,
+        maxTokens: MAX_OUTPUT_TOKENS_PER_INVOCATION,
+        model: { bedrockModelConfig: { modelId, apiFormat: 'converse_stream' as const } },
+      }),
+    );
+    for await (const _event of response.stream ?? []) {
+      events += 1;
+    }
+    return { denied: false, events };
+  } catch (err) {
+    const denied =
+      err instanceof Error &&
+      /AccessDenied|not authorized|ValidationException/i.test(` ${err.message}`);
+    return { denied, events };
+  }
+}
 /** Leaves the agent armed and without grants, so other live files see the resting state. */
 async function resetAgent(): Promise<void> {
   await setCompositeState('OK', 'Live test reset. No tokens were spent.');
@@ -389,14 +430,22 @@ describe('breaker re-arm and grant expiry (live)', () => {
 
     await pollUntil('the policy to allow invoke again', readOperatingPolicy, allowsInvoke);
     expect((await fetchAgent()).breakerState).not.toBe('tripped');
-    // With two bindings, this call goes through the first profile and the next test covers the rest.
-    await invokeHarness(hasTwoBindings ? bindings[0]?.label : undefined);
+    // This call goes through the first profile and the per-profile test covers the rest.
+    await invokeHarness(bindings[0]?.label);
   });
 
-  it.skipIf(!hasTwoBindings)('invokes through each remaining inference profile', async () => {
+  it('invokes through each remaining inference profile and is denied on an unassigned one', async () => {
+    expect(bindings.length).toBeGreaterThanOrEqual(2);
     for (const binding of bindings.slice(1)) {
       await invokeHarness(binding.label);
     }
+
+    // The system inference profile behind the first binding is not assigned to the agent.
+    const unassignedModelId = bindings[0]?.modelId;
+    expect(unassignedModelId).toBeDefined();
+    const outcome = await invokeUnassignedProfile(unassignedModelId as string);
+    expect(outcome.denied).toBe(true);
+    expect(outcome.events).toBe(0);
   });
 
   it('removes an expired grant from the policy and the ledger', async () => {

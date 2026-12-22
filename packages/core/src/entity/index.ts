@@ -7,5 +7,6 @@ export {
   createBreakerTrippedEvent,
   createBreakerRearmedEvent,
   createDriftDetectedEvent,
+  createDriftStateDetectedEvent,
   createInvocationEnrichedEvent,
 } from './ops-event.factory.js';

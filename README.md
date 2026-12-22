@@ -183,6 +183,8 @@ $env:HECATON_LIVE = '1'; pnpm test:live
 
 Without `HECATON_LIVE=1` the suite exits before making any AWS call.
 
+The live config sets `disableConsoleIntercept: true`, so `console.log` output from the tests reaches the terminal as it happens, including in non-TTY captures. If you would rather have vitest's own per-test output, run with `--reporter=verbose`.
+
 The stage defaults to `itest`. Set `HECATON_LIVE_STAGE` to use another name, for example `itest-a`. The name must match `^itest[a-z0-9-]{0,20}$`. Anything else, including `dev` and `prod`, is rejected before any AWS call, so the suite cannot read, write, or delete `dev` resources.
 
 The run deploys every stack for the stage, then checks in order: deny-at-rest on the agent role, a capability grant taking effect, a governed harness invoke, the breaker trip removing invocation permission, the AppConfig reader returning the deployed tunables, and the CloudWatch emitter publishing one datum. Stack outputs (including the API key) are written to a temporary directory outside the repository and are not logged.

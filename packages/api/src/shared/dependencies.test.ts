@@ -10,6 +10,7 @@ import {
   getMetricEmitter,
   getRearmDependencies,
   getBreakerStateDependencies,
+  getRoleDriftDependencies,
   getRuntimeTunablesReader,
   resetDependencies,
 } from './dependencies.js';
@@ -137,6 +138,32 @@ describe('dependencies container', () => {
       ]);
       expect(Object.keys(getDriftDependencies())).toEqual(['busEmitter']);
     });
+  });
+
+  describe('getRoleDriftDependencies', () => {
+    const BUS = 'arn:aws:events:us-east-1:123456789012:event-bus/ops';
+
+    it('returns the emitter, reporter and stage, cached, and rebuilds after reset', () => {
+      process.env[EnvVar.OPS_BUS_ARN] = BUS;
+      process.env[EnvVar.STAGE] = 'dev';
+      const deps = getRoleDriftDependencies();
+      expect(Object.keys(deps).sort()).toEqual(['busEmitter', 'reporter', 'stage']);
+      expect(deps.stage).toBe('dev');
+      expect(typeof deps.reporter.report).toBe('function');
+      expect(getRoleDriftDependencies()).toBe(deps);
+      resetDependencies();
+      expect(getRoleDriftDependencies()).not.toBe(deps);
+    });
+
+    it.each([EnvVar.OPS_BUS_ARN, EnvVar.STAGE])(
+      'throws InternalError naming %s when it is missing',
+      (missing) => {
+        process.env[EnvVar.OPS_BUS_ARN] = BUS;
+        process.env[EnvVar.STAGE] = 'dev';
+        delete process.env[missing];
+        expect(() => getRoleDriftDependencies()).toThrow(missing);
+      },
+    );
   });
 
   describe('getRearmDependencies and getBreakerStateDependencies', () => {

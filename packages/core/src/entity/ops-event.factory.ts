@@ -8,6 +8,7 @@ import {
   BreakerTrippedDetailSchema,
   CapabilityChangedDetailSchema,
   DriftDetectedDetailSchema,
+  DriftStateDetectedDetailSchema,
   GrantChangedDetailSchema,
   InvocationEnrichedDetailSchema,
   OPS_EVENT_ENVELOPE_VERSION,
@@ -17,6 +18,7 @@ import type {
   BreakerTrippedInput,
   CapabilityChangedInput,
   DriftDetectedInput,
+  DriftStateDetectedInput,
   EnrichedInvocation,
   GrantChangedInput,
   OpsEvent,
@@ -132,6 +134,22 @@ export function createDriftDetectedEvent(
   });
 }
 
+/** Builds a drift.state-detected event: the AWS Config rule found a role out of compliance. */
+export function createDriftStateDetectedEvent(
+  input: DriftStateDetectedInput,
+  correlationId?: string,
+): OpsEventOf<'drift.state-detected'> {
+  return freezeEvent({
+    source: EVENT_SOURCE.DRIFT,
+    detailType: EVENT_DETAIL_TYPE.DRIFT_STATE_DETECTED,
+    detail: parseDetail(
+      DriftStateDetectedDetailSchema,
+      EVENT_DETAIL_TYPE.DRIFT_STATE_DETECTED,
+      input,
+      correlationId,
+    ),
+  });
+}
 /**
  * Builds the Enriched_Event of one Enriched_Invocation: the whole invocation under
  * `detail.invocation` (Requirement 31.1) and `detail.eventId` set to `invocation.invocationId`.

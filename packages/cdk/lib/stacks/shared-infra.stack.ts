@@ -18,6 +18,8 @@ import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 import type { SubscriberEntry } from '../config/subscriber-config.js';
 import { loadTelemetryConfig } from '../config/telemetry-config.js';
 import type { LoadedTelemetryConfig } from '../config/telemetry-config.js';
+import { ConfigRecorder } from '../constructs/config-recorder.construct.js';
+import { RoleDriftRule } from '../constructs/role-drift-rule.construct.js';
 import { FleetDashboard } from '../constructs/fleet-dashboard.construct.js';
 import { NotificationRouting } from '../constructs/notification-routing.construct.js';
 import { TelemetryPipeline } from '../constructs/telemetry-pipeline.construct.js';
@@ -73,6 +75,13 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    */
   manageBedrockLogging?: boolean;
   /**
+   * Whether to create the AWS Config recorder (AWS::IAM::Role only), its role, delivery channel
+   * and delivery bucket. A recorder is one per account and Region, so only the stage that owns
+   * it sets this.
+   * @default false
+   */
+  manageConfigRecorder?: boolean;
+  /**
    * Subscriber_Config: one Notification_Topic subscription per entry. `bin/app.ts` reads it from
    * the `notificationSubscribers` context value. An invalid entry fails synthesis.
    * @default - no subscription
@@ -115,7 +124,12 @@ export class SharedInfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: SharedInfraStackProps) {
     super(scope, id, props);
 
-    const { stage, manageBedrockLogging = true, notificationSubscribers = [] } = props;
+    const {
+      stage,
+      manageBedrockLogging = true,
+      manageConfigRecorder = false,
+      notificationSubscribers = [],
+    } = props;
     const naming = new NamingGenerator(stage);
 
     // --- EventBridge custom bus ---
@@ -657,6 +671,14 @@ export class SharedInfraStack extends cdk.Stack {
     });
 
     driftRule.addTarget(new targets.LambdaFunction(driftLambda));
+
+    // --- Role drift Config rule, and the Config recorder when this stage owns it ---
+    const roleDriftRule = new RoleDriftRule(this, 'RoleDriftRule', { stage, opsBus: bus });
+    if (manageConfigRecorder) {
+      const configRecorder = new ConfigRecorder(this, 'ConfigRecorder', { stage });
+      roleDriftRule.rule.addDependency(configRecorder.recorder);
+      roleDriftRule.rule.addDependency(configRecorder.deliveryChannel);
+    }
 
     // --- Expose Lambda role ARNs for cross-stack consumption ---
     this.breakerLambdaRoleArn = breakerLambda.role!.roleArn;

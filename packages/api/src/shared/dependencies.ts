@@ -4,6 +4,7 @@ import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { AppConfigDataClient } from '@aws-sdk/client-appconfigdata';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { S3Client } from '@aws-sdk/client-s3';
+import { ConfigServiceClient } from '@aws-sdk/client-config-service';
 import {
   EnvVar,
   InternalError,
@@ -24,6 +25,7 @@ import { MetricProjectionSink } from '../adapters/cloudwatch/metric-projection-s
 import { CloudWatchAlarmStateAdapter } from '../adapters/cloudwatch/alarm-state.adapter.js';
 import { InvocationStoreAdapter } from '../adapters/dynamo/invocation-store.adapter.js';
 import { InvocationStoreSinkAdapter } from '../adapters/dynamo/invocation-store.sink.js';
+import { ConfigComplianceReporterAdapter } from '../adapters/config/compliance-reporter.adapter.js';
 import { CachingAgentRegistry } from './caching-agent-registry.js';
 import { createLogger } from './logger.js';
 import type { EnrichmentDependencies } from '../use-cases/enrich-invocation-batch.js';
@@ -38,6 +40,7 @@ import type { AgentRegistryPort } from '../ports/agent-registry.port.js';
 import type { OperatingPolicyPort } from '../ports/operating-policy.port.js';
 import type { InvocationRepositoryPort } from '../ports/invocation-repository.port.js';
 import type { BusEmitterPort } from '../ports/bus-emitter.port.js';
+import type { ComplianceReporterPort } from '../ports/compliance-reporter.port.js';
 
 export interface Dependencies {
   grantLedger: GrantLedgerPort;
@@ -110,6 +113,7 @@ function requirePositiveInteger(name: string): number {
 export function resetDependencies(): void {
   cached = undefined;
   cachedDrift = undefined;
+  cachedRoleDrift = undefined;
   cachedRearm = undefined;
   cachedAlarmState = undefined;
   cachedBreakerState = undefined;
@@ -199,6 +203,32 @@ export function getDriftDependencies(): DriftDependencies {
   };
 
   return cachedDrift;
+}
+
+export interface RoleDriftDependencies {
+  busEmitter: BusEmitterPort;
+  reporter: ComplianceReporterPort;
+  stage: string;
+}
+
+let cachedRoleDrift: RoleDriftDependencies | undefined;
+
+/**
+ * Lazy-evaluated factory for the role drift (AWS Config rule) handler. Needs OPS_BUS_ARN and
+ * STAGE. The Ops_Bus rule for `drift.state-detected` delivers the notification.
+ */
+export function getRoleDriftDependencies(): RoleDriftDependencies {
+  if (cachedRoleDrift) return cachedRoleDrift;
+
+  const busArn = requireEnv(EnvVar.OPS_BUS_ARN);
+  const stage = requireEnv(EnvVar.STAGE);
+
+  cachedRoleDrift = {
+    busEmitter: new BusEmitterAdapter(new EventBridgeClient({}), busArn),
+    reporter: new ConfigComplianceReporterAdapter(new ConfigServiceClient({})),
+    stage,
+  };
+  return cachedRoleDrift;
 }
 
 let cachedRuntimeTunablesReader: RuntimeTunablesPort | undefined;

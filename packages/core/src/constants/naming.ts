@@ -39,6 +39,19 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-${configName}-agent-role`;
   }
 
+  /**
+   * Inverse of `roleName` for this stage: returns the configName embedded in an agent role
+   * name, or undefined when the name is not `hecaton-{stage}-{configName}-agent-role`
+   * (shared-stack roles, roles of another stage, an empty configName).
+   */
+  parseAgentRoleName(roleName: string): { configName: string } | undefined {
+    const prefix = `${this.projectPrefix}-${this.stage}-`;
+    const suffix = '-agent-role';
+    if (!roleName.startsWith(prefix) || !roleName.endsWith(suffix)) return undefined;
+    if (roleName.length <= prefix.length + suffix.length) return undefined;
+    return { configName: roleName.slice(prefix.length, roleName.length - suffix.length) };
+  }
+
   /** Pattern: hecaton-{stage}-{configName}-profile */
   profileName(configName: string): string {
     return `${this.projectPrefix}-${this.stage}-${configName}-profile`;
@@ -191,6 +204,26 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-drift-detection`;
   }
 
+  /** Pattern: hecaton-{stage}-evaluate-role-drift */
+  roleDriftLambdaName(): string {
+    return `${this.projectPrefix}-${this.stage}-evaluate-role-drift`;
+  }
+
+  /** Pattern: hecaton-{stage}-agent-role-drift */
+  roleDriftRuleName(): string {
+    return `${this.projectPrefix}-${this.stage}-agent-role-drift`;
+  }
+
+  /** AWS Config configuration recorder. Pattern: hecaton-{stage}-config-recorder */
+  configRecorderName(): string {
+    return `${this.projectPrefix}-${this.stage}-config-recorder`;
+  }
+
+  /** AWS Config delivery channel. Pattern: hecaton-{stage}-config-delivery */
+  configDeliveryChannelName(): string {
+    return `${this.projectPrefix}-${this.stage}-config-delivery`;
+  }
+
   /** Pattern: /aws/bedrock/invocations/{stage} */
   bedrockLogGroupName(): string {
     return `/aws/bedrock/invocations/${this.stage}`;
@@ -237,12 +270,13 @@ export class NamingGenerator {
   /**
    * Ops-bus notification rules, one per routed detail type.
    * Patterns: hecaton-{stage}-notify-breaker, hecaton-{stage}-notify-drift,
-   * hecaton-{stage}-notify-rearm,
+   * hecaton-{stage}-notify-drift-state, hecaton-{stage}-notify-rearm,
    * hecaton-{stage}-notify-sensitive-tool
    */
   notificationRuleNames(): {
     breaker: string;
     drift: string;
+    driftState: string;
     rearm: string;
     sensitiveTool: string;
   } {
@@ -250,6 +284,7 @@ export class NamingGenerator {
     return {
       breaker: `${prefix}-notify-breaker`,
       drift: `${prefix}-notify-drift`,
+      driftState: `${prefix}-notify-drift-state`,
       rearm: `${prefix}-notify-rearm`,
       sensitiveTool: `${prefix}-notify-sensitive-tool`,
     };

@@ -10,6 +10,7 @@ import type {
   BreakerTrippedInput,
   CapabilityChangedInput,
   DriftDetectedInput,
+  DriftStateDetectedInput,
   EnrichedInvocation,
   GrantChangedInput,
 } from '../types/index.js';
@@ -18,6 +19,7 @@ import {
   createBreakerTrippedEvent,
   createCapabilityChangedEvent,
   createDriftDetectedEvent,
+  createDriftStateDetectedEvent,
   createGrantChangedEvent,
   createInvocationEnrichedEvent,
 } from './ops-event.factory.js';
@@ -106,6 +108,16 @@ const INVOCATION: EnrichedInvocation = {
  * (`detail: { ...detail }`), and the drift handler builds the same keys, leaving out an absent
  * `policyArn`.
  */
+const DRIFT_STATE_INPUT: DriftStateDetectedInput = {
+  roleName: 'hecaton-dev-test-managed-agent-role',
+  configName: 'test-managed',
+  findings: [
+    { code: 'missing-tag', tagKey: 'hecatoncheires:managed' },
+    { code: 'missing-boundary' },
+  ],
+  summary: 'missing-tag:hecatoncheires:managed, missing-boundary',
+  timestamp: '2026-01-20T09:00:00.000Z',
+};
 const BUILDER_CASES = [
   {
     name: 'createGrantChangedEvent',
@@ -127,6 +139,12 @@ const BUILDER_CASES = [
     name: 'createDriftDetectedEvent',
     create: (correlationId?: string) => createDriftDetectedEvent(DRIFT_INPUT, correlationId),
     builderDetail: { ...DRIFT_INPUT },
+  },
+  {
+    name: 'createDriftStateDetectedEvent',
+    create: (correlationId?: string) =>
+      createDriftStateDetectedEvent(DRIFT_STATE_INPUT, correlationId),
+    builderDetail: { ...DRIFT_STATE_INPUT },
   },
 ];
 

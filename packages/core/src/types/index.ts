@@ -18,6 +18,7 @@ import {
   BreakerTrippedDetailSchema,
   BreakerRearmedDetailSchema,
   DriftDetectedDetailSchema,
+  DriftStateDetectedDetailSchema,
   InvocationEnrichedDetailSchema,
 } from '../schemas/index.js';
 
@@ -43,6 +44,7 @@ export type CapabilityChangedDetail = z.infer<typeof CapabilityChangedDetailSche
 export type BreakerTrippedDetail = z.infer<typeof BreakerTrippedDetailSchema>;
 export type BreakerRearmedDetail = z.infer<typeof BreakerRearmedDetailSchema>;
 export type DriftDetectedDetail = z.infer<typeof DriftDetectedDetailSchema>;
+export type DriftStateDetectedDetail = z.infer<typeof DriftStateDetectedDetailSchema>;
 export type InvocationEnrichedDetail = z.infer<typeof InvocationEnrichedDetailSchema>;
 
 /** Input of an Ops_Event factory: the detail without the envelope fields, which the factory sets. */
@@ -55,3 +57,4 @@ export type CapabilityChangedInput = OpsEventFactoryInput<typeof CapabilityChang
 export type BreakerTrippedInput = OpsEventFactoryInput<typeof BreakerTrippedDetailSchema>;
 export type BreakerRearmedInput = OpsEventFactoryInput<typeof BreakerRearmedDetailSchema>;
 export type DriftDetectedInput = OpsEventFactoryInput<typeof DriftDetectedDetailSchema>;
+export type DriftStateDetectedInput = OpsEventFactoryInput<typeof DriftStateDetectedDetailSchema>;

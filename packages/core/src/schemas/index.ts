@@ -47,5 +47,6 @@ export {
   BreakerTrippedDetailSchema,
   BreakerRearmedDetailSchema,
   DriftDetectedDetailSchema,
+  DriftStateDetectedDetailSchema,
   InvocationEnrichedDetailSchema,
 } from './ops-event.schema.js';

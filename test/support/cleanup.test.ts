@@ -10,7 +10,16 @@ function notFound(name: string): Error {
   return err;
 }
 
-function makeClients(opts: { missing?: boolean; objects?: string[] } = {}) {
+function makeClients(
+  opts: {
+    missing?: boolean;
+    objects?: string[];
+    /** Log groups per describe prefix, as pages; page i is returned for token `t{i}`. */
+    logPages?: Record<string, string[][]>;
+    /** Log group names whose delete reports not found (deleted concurrently). */
+    vanished?: string[];
+  } = {},
+) {
   const sent: Sent[] = [];
   const record = (command: object): Sent => {
     const entry = {
@@ -29,8 +38,19 @@ function makeClients(opts: { missing?: boolean; objects?: string[] } = {}) {
   };
   const logs = {
     send: vi.fn(async (c: object) => {
-      record(c);
-      if (opts.missing) throw notFound('ResourceNotFoundException');
+      const { name, input } = record(c);
+      if (name === 'DescribeLogGroupsCommand') {
+        const pages = opts.logPages?.[input.logGroupNamePrefix as string] ?? [];
+        const index = input.nextToken ? Number((input.nextToken as string).slice(1)) : 0;
+        const page = pages[index];
+        return {
+          logGroups: (page ?? []).map((logGroupName) => ({ logGroupName })),
+          nextToken: index + 1 < pages.length ? `t${index + 1}` : undefined,
+        };
+      }
+      if (opts.missing || opts.vanished?.includes(input.logGroupName as string)) {
+        throw notFound('ResourceNotFoundException');
+      }
       return {};
     }),
   };
@@ -118,11 +138,59 @@ describe('cleanupRetainedResources', () => {
     });
   });
 
+  describe('Lambda log groups', () => {
+    const namedPrefix = '/aws/lambda/hecaton-itest-';
+    const registryPrefix = '/aws/lambda/Hecaton-Itest-AgentConfig-PolicyModulatorRegistryS-';
+
+    it('deletes present groups found under both prefixes', async () => {
+      const { clients, sent } = makeClients({
+        logPages: {
+          [namedPrefix]: [[`${namedPrefix}enrich-invocation-log`]],
+          [registryPrefix]: [[`${registryPrefix}ABC123`]],
+        },
+      });
+      const report = await cleanupRetainedResources(target, clients);
+      expect(
+        sent
+          .filter((s) => s.name === 'DescribeLogGroupsCommand')
+          .map((s) => s.input.logGroupNamePrefix),
+      ).toEqual([namedPrefix, registryPrefix]);
+      expect(report.lambdaLogGroups).toEqual([
+        `${namedPrefix}enrich-invocation-log`,
+        `${registryPrefix}ABC123`,
+      ]);
+    });
+
+    it('reports nothing when no group matches', async () => {
+      const { clients, sent } = makeClients();
+      const report = await cleanupRetainedResources(target, clients);
+      expect(report.lambdaLogGroups).toEqual([]);
+      // Only the Bedrock log group is deleted.
+      expect(sent.filter((s) => s.name === 'DeleteLogGroupCommand')).toHaveLength(1);
+    });
+
+    it('follows nextToken across pages and skips groups that vanished', async () => {
+      const a = `${namedPrefix}a`;
+      const b = `${namedPrefix}b`;
+      const c = `${namedPrefix}c`;
+      const { clients, sent } = makeClients({
+        logPages: { [namedPrefix]: [[a, b], [c]] },
+        vanished: [b],
+      });
+      const report = await cleanupRetainedResources(target, clients);
+      expect(report.lambdaLogGroups).toEqual([a, c]);
+      const describes = sent.filter(
+        (s) => s.name === 'DescribeLogGroupsCommand' && s.input.logGroupNamePrefix === namedPrefix,
+      );
+      expect(describes.map((s) => s.input.nextToken)).toEqual([undefined, 't1']);
+    });
+  });
+
   it('has the report shape: tables, logGroup and bucket with names and outcomes', async () => {
     const naming = new NamingGenerator('itest');
     const { clients } = makeClients();
     const report = await cleanupRetainedResources(target, clients);
-    expect(Object.keys(report).sort()).toEqual(['bucket', 'logGroup', 'tables']);
+    expect(Object.keys(report).sort()).toEqual(['bucket', 'lambdaLogGroups', 'logGroup', 'tables']);
     expect(Object.keys(report.tables)).toEqual([
       naming.tableName(),
       naming.agentRegistryTableName(),

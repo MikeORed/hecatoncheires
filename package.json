@@ -20,6 +20,7 @@
     "@aws-sdk/client-bedrock-agentcore": "3.1194.0",
     "@aws-sdk/client-cloudwatch": "3.1194.0",
     "@aws-sdk/client-cloudwatch-logs": "3.1194.0",
+    "@aws-sdk/client-config-service": "3.1194.0",
     "@aws-sdk/client-dynamodb": "3.1194.0",
     "@aws-sdk/client-eventbridge": "3.1194.0",
     "@aws-sdk/client-iam": "3.1194.0",

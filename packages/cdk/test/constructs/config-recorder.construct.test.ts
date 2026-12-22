@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { App, Stack } from 'aws-cdk-lib';
+import { Match, Template } from 'aws-cdk-lib/assertions';
+import { NamingGenerator } from '@hecaton/core';
+import { ConfigRecorder } from '../../lib/constructs/config-recorder.construct.js';
+
+// ---------------------------------------------------------------------------
+// ConfigRecorder construct assertion tests
+// Validates: Requirements 4.1, 4.2, 4.3, 4.5
+// ---------------------------------------------------------------------------
+
+const STAGE = 'test';
+const naming = new NamingGenerator(STAGE);
+
+const stack = new Stack(new App(), 'TestStack', {
+  env: { account: '111122223333', region: 'us-east-1' },
+});
+new ConfigRecorder(stack, 'ConfigRecorder', { stage: STAGE });
+const template = Template.fromStack(stack);
+
+describe('ConfigRecorder construct', () => {
+  it('records AWS::IAM::Role only, without global or all-supported types', () => {
+    template.resourceCountIs('AWS::Config::ConfigurationRecorder', 1);
+    template.hasResourceProperties('AWS::Config::ConfigurationRecorder', {
+      Name: naming.configRecorderName(),
+      RecordingGroup: {
+        AllSupported: false,
+        IncludeGlobalResourceTypes: false,
+        ResourceTypes: ['AWS::IAM::Role'],
+      },
+    });
+  });
+
+  it('creates a delivery channel named by the NamingGenerator, after the recorder', () => {
+    template.resourceCountIs('AWS::Config::DeliveryChannel', 1);
+    template.hasResourceProperties('AWS::Config::DeliveryChannel', {
+      Name: naming.configDeliveryChannelName(),
+      S3BucketName: Match.anyValue(),
+    });
+    const channel = Object.values(template.findResources('AWS::Config::DeliveryChannel'))[0];
+    const recorderIds = Object.keys(template.findResources('AWS::Config::ConfigurationRecorder'));
+    expect(channel.DependsOn).toEqual(expect.arrayContaining(recorderIds));
+  });
+
+  it('assumes the recorder role from config.amazonaws.com in this account only', () => {
+    template.hasResourceProperties('AWS::IAM::Role', {
+      AssumeRolePolicyDocument: {
+        Statement: [
+          Match.objectLike({
+            Principal: { Service: 'config.amazonaws.com' },
+            Condition: { StringEquals: { 'aws:SourceAccount': '111122223333' } },
+          }),
+        ],
+      },
+    });
+  });
+
+  describe('delivery bucket', () => {
+    it('is retained, encrypted, and blocks public access', () => {
+      template.resourceCountIs('AWS::S3::Bucket', 1);
+      const bucket = Object.values(template.findResources('AWS::S3::Bucket'))[0];
+      expect(bucket.DeletionPolicy).toBe('Retain');
+      expect(bucket.UpdateReplacePolicy).toBe('Retain');
+      template.hasResourceProperties('AWS::S3::Bucket', {
+        BucketEncryption: Match.anyValue(),
+        PublicAccessBlockConfiguration: {
+          BlockPublicAcls: true,
+          BlockPublicPolicy: true,
+          IgnorePublicAcls: true,
+          RestrictPublicBuckets: true,
+        },
+      });
+    });
+
+    it('expires objects after 30 days', () => {
+      template.hasResourceProperties('AWS::S3::Bucket', {
+        LifecycleConfiguration: {
+          Rules: [Match.objectLike({ ExpirationInDays: 30, Status: 'Enabled' })],
+        },
+      });
+    });
+
+    it('denies requests without TLS', () => {
+      template.hasResourceProperties('AWS::S3::BucketPolicy', {
+        PolicyDocument: {
+          Statement: Match.arrayWith([
+            Match.objectLike({
+              Effect: 'Deny',
+              Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+            }),
+          ]),
+        },
+      });
+    });
+
+    it('lets Config write only under its AWSLogs prefix for this account', () => {
+      template.hasResourceProperties('AWS::S3::BucketPolicy', {
+        PolicyDocument: {
+          Statement: Match.arrayWith([
+            Match.objectLike({
+              Effect: 'Allow',
+              Action: 's3:PutObject',
+              Principal: { Service: 'config.amazonaws.com' },
+              Resource: Match.objectLike({
+                'Fn::Join': ['', Match.arrayWith(['/AWSLogs/111122223333/Config/*'])],
+              }),
+            }),
+          ]),
+        },
+      });
+    });
+  });
+
+  it('carries the shared tags', () => {
+    template.hasResourceProperties('AWS::S3::Bucket', {
+      Tags: Match.arrayWith([
+        { Key: `${naming.projectFullName}:managed`, Value: 'true' },
+        { Key: `${naming.projectFullName}:stage`, Value: STAGE },
+      ]),
+    });
+  });
+});
