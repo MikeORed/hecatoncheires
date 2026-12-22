@@ -109,38 +109,38 @@ The open questions in `design.md` have defaults. Follow the defaults and ask the
     - **Property 13: A required store sink asks for a retry exactly when an entry can still succeed**
     - **Validates: Requirements 4.6, 4.7**
 
-- [-] 6. Checkpoint: repositories and sink
+- [x] 6. Checkpoint: repositories and sink
   - Run the api build, tests, lint and format check. Confirm the contract suite passes on both implementations. Ask the user if questions arise.
 
-- [ ] 7. Read API and wiring
-  - [~] 7.1 Add the query use-cases
+- [x] 7. Read API and wiring
+  - [x] 7.1 Add the query use-cases
     - Create `use-cases/query-invocations.ts` and `use-cases/get-invocation.ts`. The first calls the repository with the query and returns the page. The second returns the record or throws `InvocationNotFoundError`. Add example tests with the in-memory repository.
     - _Requirements: 11.2, 11.3, 11.4_
-  - [~] 7.2 Add the request and response DTOs, mappers and the error status
+  - [x] 7.2 Add the request and response DTOs, mappers and the error status
     - Create `adapters/http/dto/requests/query-invocations.request.ts` (zod: `configName`, ISO `from` and `to`, optional integer `limit` defaulting to `invocationQueryDefaultLimit`, optional `cursor`), `get-invocation.request.ts` (`requestId`, non-empty, at most 256 characters), `responses/invocation.response.ts` (`InvocationResponse` with the Enriched_Invocation fields declared explicitly, and `InvocationPageResponse` with `nextCursor` as `null` at the end) and `mappers/invocation.mapper.ts` (`toWindowQuery`, `toInvocationResponse`, `toPageResponse`). Add `INVOCATION_NOT_FOUND: 404` to `error-status-map.ts`. Add example tests.
     - _Requirements: 11.4, 11.5, 11.6, 11.8_
-  - [~] 7.3 Add the handler
+  - [x] 7.3 Add the handler
     - Create `handlers/query-invocations.http.ts`. It chooses the use-case by `event.pathParameters?.requestId`, parses with the request DTO, maps the result, maps `DomainError` through `errorStatusMap` and any other error to a 500 without detail, and holds no business logic. It logs counts and the error class only. Add handler tests with the in-memory repository: 200 for each route, 400 for a missing parameter, a bad window and a bad cursor, 404 for an unknown request ID, and a log check that no field value appears.
     - _Requirements: 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.9_
-  - [~] 7.4 Write property test for Property 14
+  - [x] 7.4 Write property test for Property 14
     - **Property 14: An invalid query string is refused before any repository call**
     - **Validates: Requirements 11.5**
-  - [~] 7.5 Write property test for Property 15
+  - [x] 7.5 Write property test for Property 15
     - **Property 15: The response holds exactly the Enriched_Invocation fields**
     - **Validates: Requirements 11.8**
-  - [~] 7.6 Wire the dependencies
+  - [x] 7.6 Wire the dependencies
     - In `shared/dependencies.ts`, make `getEnrichmentDependencies` build the Invocation_Store_Sink when `policy.invocationStore.enabled`: read `INVOCATION_STORE_TABLE_NAME` with `requireEnv`, read `INVOCATION_STORE_RETENTION_DAYS` and throw `InternalError` that names the variable and not the value when it is missing, not an integer, or not positive, and pass the policy's `required` flag. Add `getInvocationQueryDependencies` that reads `INVOCATION_STORE_TABLE_NAME` only and returns the adapter. Add both to `resetDependencies`. Export the repository port, the adapter, the item mapper and the estimate helper that the sizing script needs through `packages/api/src/public-api.ts`. Add dependency tests for the enabled and disabled switch and for each invalid retention value.
     - _Requirements: 4.2, 4.3, 8.4, 8.5_
 
-- [ ] 8. Sizing script
-  - [~] 8.1 Add the sizing summary and the script
+- [x] 8. Sizing script
+  - [x] 8.1 Add the sizing summary and the script
     - Create `packages/api/src/shared/summarize-invocation-lines.ts` with the pure `summarizeLines(lines)` of the design: lines read, used and skipped by reason (`invalid-json`, `unsupported-version`, `invalid`), item-size mean, p95 and maximum, records per agent per hour, the peak-to-average ratio over one-minute windows, tool uses per record, and the fraction of records with a guardrail outcome other than `none`. Create `packages/api/scripts/estimate-store-sizing.mjs` that reads a file or directory of plain or gzip NDJSON, calls the summary through the built `@hecaton/api`, and prints the result, with records per call shown as `not determinable`. The script must import no AWS client and write only to standard output. Add example tests for the summary and a test that the script's imports hold no `@aws-sdk` module.
     - _Requirements: 13.2, 13.3, 13.4, 13.5_
-  - [~] 8.2 Write property test for Property 16
+  - [x] 8.2 Write property test for Property 16
     - **Property 16: The sizing summary accounts for every line**
     - **Validates: Requirements 13.3, 13.5**
 
-- [~] 9. Checkpoint: api
+- [x] 9. Checkpoint: api
   - Run `pnpm build`, the api tests, lint and format check. Ask the user if questions arise.
 
 - [ ] 10. Infrastructure

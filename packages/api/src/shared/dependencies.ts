@@ -22,6 +22,8 @@ import { OpsEventSinkAdapter } from '../adapters/eventbridge/ops-event-sink.adap
 import { CanonicalArchiveSinkAdapter } from '../adapters/s3/canonical-archive-sink.adapter.js';
 import { MetricProjectionSink } from '../adapters/cloudwatch/metric-projection-sink.adapter.js';
 import { CloudWatchAlarmStateAdapter } from '../adapters/cloudwatch/alarm-state.adapter.js';
+import { InvocationStoreAdapter } from '../adapters/dynamo/invocation-store.adapter.js';
+import { InvocationStoreSinkAdapter } from '../adapters/dynamo/invocation-store.sink.js';
 import { CachingAgentRegistry } from './caching-agent-registry.js';
 import { createLogger } from './logger.js';
 import type { EnrichmentDependencies } from '../use-cases/enrich-invocation-batch.js';
@@ -34,6 +36,7 @@ import type { RuntimeTunablesPort } from '../ports/runtime-tunables.port.js';
 import type { GrantLedgerPort } from '../ports/grant-ledger.port.js';
 import type { AgentRegistryPort } from '../ports/agent-registry.port.js';
 import type { OperatingPolicyPort } from '../ports/operating-policy.port.js';
+import type { InvocationRepositoryPort } from '../ports/invocation-repository.port.js';
 import type { BusEmitterPort } from '../ports/bus-emitter.port.js';
 
 export interface Dependencies {
@@ -86,6 +89,23 @@ function requireEnv(name: string): string {
   return value;
 }
 
+/**
+ * Reads a positive integer variable. The error names the variable and never its value.
+ */
+function requirePositiveInteger(name: string): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') {
+    throw new InternalError(`Missing required environment variable: ${name}`, { variable: name });
+  }
+  const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new InternalError(`Environment variable ${name} must be a positive integer`, {
+      variable: name,
+    });
+  }
+  return value;
+}
+
 /** Reset for testing — allows injecting mock dependencies */
 export function resetDependencies(): void {
   cached = undefined;
@@ -96,6 +116,7 @@ export function resetDependencies(): void {
   cachedRuntimeTunablesReader = undefined;
   cachedMetricEmitter = undefined;
   cachedEnrichment = undefined;
+  cachedInvocationQuery = undefined;
 }
 
 /**
@@ -284,6 +305,23 @@ export function getEnrichmentDependencies(): EnrichmentDependencies {
     );
   }
 
+  if (policy.invocationStore.enabled) {
+    const tableName = requireEnv(EnvVar.INVOCATION_STORE_TABLE_NAME);
+    const retentionDays = requirePositiveInteger(EnvVar.INVOCATION_STORE_RETENTION_DAYS);
+    sinks.push(
+      new InvocationStoreSinkAdapter(
+        new InvocationStoreAdapter({
+          client: new DynamoDBClient({}),
+          tableName,
+          logger: createLogger(),
+          retentionDays,
+        }),
+        () => new Date(),
+        policy.invocationStore.required,
+      ),
+    );
+  }
+
   cachedEnrichment = {
     agentRegistry: new CachingAgentRegistry(
       new AgentRegistryAdapter(new DynamoDBClient({}), registryTableName),
@@ -299,4 +337,28 @@ export function getEnrichmentDependencies(): EnrichmentDependencies {
   };
 
   return cachedEnrichment;
+}
+
+export interface InvocationQueryDependencies {
+  invocationRepository: InvocationRepositoryPort;
+}
+
+let cachedInvocationQuery: InvocationQueryDependencies | undefined;
+
+/**
+ * Lazy-evaluated factory for the invocation query handler. Needs INVOCATION_STORE_TABLE_NAME only;
+ * the read path takes no retention value.
+ */
+export function getInvocationQueryDependencies(): InvocationQueryDependencies {
+  if (cachedInvocationQuery) return cachedInvocationQuery;
+
+  const tableName = requireEnv(EnvVar.INVOCATION_STORE_TABLE_NAME);
+  cachedInvocationQuery = {
+    invocationRepository: new InvocationStoreAdapter({
+      client: new DynamoDBClient({}),
+      tableName,
+      logger: createLogger(),
+    }),
+  };
+  return cachedInvocationQuery;
 }
