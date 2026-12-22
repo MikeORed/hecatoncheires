@@ -31,15 +31,21 @@ describe('ConfigRecorder construct', () => {
     });
   });
 
-  it('creates a delivery channel named by the NamingGenerator, after the recorder', () => {
+  it('creates a delivery channel named by the NamingGenerator, in parallel with the recorder', () => {
     template.resourceCountIs('AWS::Config::DeliveryChannel', 1);
     template.hasResourceProperties('AWS::Config::DeliveryChannel', {
       Name: naming.configDeliveryChannelName(),
       S3BucketName: Match.anyValue(),
     });
     const channel = Object.values(template.findResources('AWS::Config::DeliveryChannel'))[0];
+    const recorder = Object.values(template.findResources('AWS::Config::ConfigurationRecorder'))[0];
+    const channelIds = Object.keys(template.findResources('AWS::Config::DeliveryChannel'));
+    const bucketPolicyIds = Object.keys(template.findResources('AWS::S3::BucketPolicy'));
+    // Either ordering deadlocks, so neither resource depends on the other.
+    expect(channel.DependsOn).toEqual(expect.arrayContaining(bucketPolicyIds));
     const recorderIds = Object.keys(template.findResources('AWS::Config::ConfigurationRecorder'));
-    expect(channel.DependsOn).toEqual(expect.arrayContaining(recorderIds));
+    for (const id of recorderIds) expect(channel.DependsOn ?? []).not.toContain(id);
+    for (const id of channelIds) expect(recorder.DependsOn ?? []).not.toContain(id);
   });
 
   it('assumes the recorder role from config.amazonaws.com in this account only', () => {

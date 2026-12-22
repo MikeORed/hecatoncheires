@@ -589,6 +589,11 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797960050857
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797964938465
       }
     ],
     "10.2 Verify the detect-only guardrail alarm on dev": [
@@ -596,6 +601,16 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797955112091
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797964966688
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797966335575
       }
     ],
     "10.3 Run the close-out live run": [
@@ -603,6 +618,16 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797955112281
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797966367116
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797971111629
       }
     ],
     "11.1 Append the decisions": [
@@ -610,6 +635,16 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797955112474
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797971120501
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797972474537
       }
     ],
     "11.2 Update `architecture.md`": [
@@ -617,6 +652,16 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797955112663
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797971127051
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797972475006
       }
     ],
     "11.3 Update the status documents": [
@@ -624,6 +669,16 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797955112863
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797972481718
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797972670852
       }
     ],
     "11.4 Check the exit criteria and the links": [
@@ -631,6 +686,16 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797955113061
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797972678092
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797972823745
       }
     ],
     "11.5 Run the Definition of Done checks": [
@@ -638,6 +703,11 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797955113275
+      },
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797972832302
       }
     ],
     "1. Test-tier and hygiene fixes": [
@@ -673,6 +743,13 @@
         "executionId": "65ed15db-fa22-484a-9b89-792165d6fb5c",
         "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
         "timestamp": 1797959588279
+      }
+    ],
+    "10. Operations (each needs user approval)": [
+      {
+        "executionId": "05b3002e-3aec-4999-9730-72d003faecdf",
+        "chatSessionId": "sess_a4cf200e-fa00-4949-8bf9-c97608d4875d",
+        "timestamp": 1797971111842
       }
     ]
   }

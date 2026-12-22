@@ -1,0 +1,50 @@
+﻿{
+    "name": "hecaton-dev-test-managed-guardrail",
+    "guardrailId": "evqw6zd7hs21",
+    "guardrailArn": "arn:aws:bedrock:us-east-1:723944466306:guardrail/evqw6zd7hs21",
+    "version": "DRAFT",
+    "status": "READY",
+    "contentPolicy": {
+        "filters": [
+            {
+                "type": "VIOLENCE",
+                "inputStrength": "MEDIUM",
+                "outputStrength": "MEDIUM"
+            },
+            {
+                "type": "PROMPT_ATTACK",
+                "inputStrength": "HIGH",
+                "outputStrength": "NONE"
+            },
+            {
+                "type": "MISCONDUCT",
+                "inputStrength": "HIGH",
+                "outputStrength": "HIGH"
+            },
+            {
+                "type": "HATE",
+                "inputStrength": "HIGH",
+                "outputStrength": "HIGH"
+            },
+            {
+                "type": "SEXUAL",
+                "inputStrength": "HIGH",
+                "outputStrength": "HIGH"
+            },
+            {
+                "type": "INSULTS",
+                "inputStrength": "MEDIUM",
+                "outputStrength": "MEDIUM"
+            }
+        ],
+        "tier": {
+            "tierName": "CLASSIC"
+        }
+    },
+    "createdAt": "2026-09-21T21:51:23.875361+00:00",
+    "updatedAt": "2026-09-21T21:51:23.947879+00:00",
+    "statusReasons": [],
+    "failureRecommendations": [],
+    "blockedInputMessaging": "Your request was blocked by the content safety guardrail.",
+    "blockedOutputsMessaging": "The response was blocked by the content safety guardrail."
+}

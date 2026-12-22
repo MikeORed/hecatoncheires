@@ -16,14 +16,14 @@ Autonomous agents need a governance plane that matches their execution speed. Wi
 
 ## Agent Harness Types
 
-| Harness           | Description                                             | Keystone for                                     |
-| ----------------- | ------------------------------------------------------- | ------------------------------------------------ |
-| AgentCore Managed | Config-driven, AWS-hosted agent loop (primary test rig) | Phase 1, delivered                               |
-| OpenClaw          | External agent assumes a governed role                  | Phase 2, deferred, no phase assigned             |
-| AgentCore Runtime | Container-based custom agent code                       | Phase 3.1, planned, not delivered                |
+| Harness           | Description                                             | Keystone for                         |
+| ----------------- | ------------------------------------------------------- | ------------------------------------ |
+| AgentCore Managed | Config-driven, AWS-hosted agent loop (primary test rig) | Phase 1, delivered                   |
+| OpenClaw          | External agent assumes a governed role                  | Phase 2, deferred, no phase assigned |
+| AgentCore Runtime | Container-based custom agent code                       | Phase 3.1, planned, not delivered    |
 
 ## Current Status
 
-Phases 1 and 2 are delivered and verified on dev, with two items open. Phase 1 (Identity + Boundaries + Basic Safety) still lacks the drift tag check, which moved to Phase 3 (P3-8). Phase 2 (Telemetry Pipeline) still lacks its keystone, a live OpenClaw agent under governance, which is deferred with no phase assigned.
+Phase 1 (Identity + Boundaries + Basic Safety) is delivered and verified on dev. Its drift tag check moved to Phase 3 (P3-8) and is delivered. Phase 2 (Telemetry Pipeline) is delivered and verified on dev except its keystone, a live OpenClaw agent under governance, which is still deferred with no phase assigned.
 
-Phase 3 has started. Breaker re-arm, time-boxed grants, the queryable record store (the DynamoDB invocation store, P3-7), sensitive-tool detection (P3-4) and the pipeline-speed breaker (P3-5) are delivered. Both detection paths are detective and have a detection floor of about 110 s. The rest of the core is a Config Rule drift supplement (P3-8). Phase 3.1 (per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents) is not started and lands before Phase 4. Single-account deployment for now; multi-account is a future enhancement.
+Phase 3 core is built and live-verified on itest but not yet marked delivered: its Definition-of-done sweep has no evidence yet (exit criteria check, `.phase3-planning/phase3-plan.md` section 2). Breaker re-arm, time-boxed grants, the queryable record store (the DynamoDB invocation store, P3-7), sensitive-tool detection (P3-4), the pipeline-speed breaker (P3-5) and the Config Rule drift supplement (P3-8) are delivered items, live-verified on itest. Both detection paths are detective and have a detection floor of about 110 s. The Config Rule path found a tag change in 82 s and 92 s and does not evaluate inline policies, which only the CloudTrail path sees. Phase 3.1 (per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents) is not started and lands before Phase 4. Single-account deployment for now; multi-account is a future enhancement.

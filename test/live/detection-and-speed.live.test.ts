@@ -510,7 +510,10 @@ describe('detection and speed (live)', () => {
       const agentId = agent.agentId;
       try {
         // Start from the resting state: armed, then one grant so a deny is observable.
-        if (agent.breakerState === 'tripped') await rearm(agentId);
+        if (agent.breakerState === 'tripped') {
+          // An earlier live file must leave the breaker armed. Fail here with the cause if not.
+          expect((await rearm(agentId)).status).toBe(200);
+        }
         await revokeAll(await fetchAgent());
         await callOk('POST', 'grants', {
           agentId,

@@ -94,7 +94,9 @@ export class ConfigRecorder extends Construct {
       name: naming.configDeliveryChannelName(),
       s3BucketName: this.deliveryBucket.bucketName,
     });
-    this.deliveryChannel.addDependency(this.recorder);
+    // No dependency between the recorder and the channel, in either direction. The recorder
+    // handler cannot start the recorder until a channel exists, and PutDeliveryChannel needs an
+    // existing recorder, so any ordering deadlocks. Created in parallel, both calls succeed.
     this.deliveryChannel.node.addDependency(this.deliveryBucket.policy ?? this.deliveryBucket);
 
     for (const [key, value] of Object.entries(naming.sharedTags())) {

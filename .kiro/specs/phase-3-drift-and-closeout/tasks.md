@@ -137,31 +137,31 @@ Tasks 10.1, 10.2 and 10.3 touch the deployed `dev` stage or spend money on the `
 - [x] 9. Checkpoint: before operations
   - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test` and `pnpm test`. Ensure all tests pass. Ask the user to approve the operations in task 10.
 
-- [ ] 10. Operations (each needs user approval)
-  - [-] 10.1 Deploy the Phase 3 changes to the dev stage
+- [x] 10. Operations (each needs user approval)
+  - [x] 10.1 Deploy the Phase 3 changes to the dev stage
     - Follow "Dev and live verification procedures: Dev deploy" of `design.md`. Deploy with `-c manageConfigRecorder=true`. If the combined Grant_Ledger update fails, split it (index first, TTL removal second). Run `packages/api/scripts/smoke-check.mjs`, read the `expire-grants` invocations, count rows with `expiresAt` and no `expiryAt`, and read how long a tag change takes to reach the rule. Record every outcome in `notes.md`
     - _Requirements: 4.1, 4.3, 6.2, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6_
-  - [~] 10.2 Verify the detect-only guardrail alarm on dev
+  - [x] 10.2 Verify the detect-only guardrail alarm on dev
     - Follow "S17" of `design.md`: save the guardrail, set one filter to detect mode, send at most 2 prompts, read `GuardrailObservedCount`, then redeploy dev and confirm the guardrail is restored. Record the dimensions and value, or the defect, or the reason that the check was not possible
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5_
-  - [~] 10.3 Run the close-out live run
+  - [x] 10.3 Run the close-out live run
     - Ask the user to approve the cost, then run `HECATON_LIVE=1 pnpm test:live` on `itest` with the console forwarded. Confirm teardown and the log group cleanup. Record the date, the scenarios that passed or skipped, the budget used, the measured drift delay and the measured delivery lag. If the run has to be repeated, record each attempt
     - _Requirements: 6.2, 7.1, 7.2, 7.3, 7.4, 10.2, 10.3, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7_
 
 - [ ] 11. Records and the Definition of Done
-  - [~] 11.1 Append the decisions
+  - [x] 11.1 Append the decisions
     - In `.initial-planning/decisions.md` append D42 to D47 as listed in the "Documentation plan" of `design.md`, each with question, decision and alternatives, and date. D44 records that the event mapper is dropped and D45 that S18 stays open as an accepted risk, with the guards and the Detection_Floor of about 110 s
     - _Requirements: 6.5, 14.1, 16.1, 16.2, 16.3, 16.4, 19.2_
-  - [~] 11.2 Update `architecture.md`
+  - [x] 11.2 Update `architecture.md`
     - Add the "Drift detection" section (both paths, what each misses, the measured delay or `not measured`, the cost driver and the single recorded resource type). Update the tracked-table rows named in the plan with dates and evidence (DEF-P3-02, DEF-P3-04, GAP-P3-02, GAP-P3-04, GAP-P3-05, GAP-P3-06, GAP-P3-12, GAP-P3-13, GAP-P3-14, GAP-P3-25), add DEF-P3-28 and GAP-P3-26, keep GAP-P3-03 and GAP-P3-07 open with any new evidence, and refresh the "Next steps" text
     - _Requirements: 6.1, 6.2, 6.3, 10.5, 10.6, 12.6, 13.2, 13.4, 14.3, 14.4, 15.5, 17.6, 19.3, 19.4, 19.5_
-  - [~] 11.3 Update the status documents
+  - [x] 11.3 Update the status documents
     - Update `Hecatoncheires.md` (P3-8 and the Phase 1 drift item, milestone dates or a dated reason, status line, progress, weekly log), `README.md` (status table, text, live-tier recorder prerequisite), `.kiro/steering/product.md` (Current Status, if it names the Phase 3 state), `phase3-plan.md` (section 9 answered questions) and add the superseded note to `phase-1-api-package-setup`. Use one wording for Phase 1 and Phase 2 status across the README, the milestone table and the product summary
     - _Requirements: 6.4, 14.3, 17.1, 17.2, 17.3, 17.4, 17.5, 17.7, 17.8_
-  - [~] 11.4 Check the exit criteria and the links
+  - [x] 11.4 Check the exit criteria and the links
     - Add the exit criteria table with evidence to `phase3-plan.md` section 2, state each change from the original plan, and mark Phase 3 core delivered only when every criterion has evidence (else record the open item with a reason and a trigger). Restate the Phase 3.1 scope and target without change. Check that every link and ID added to a changed document resolves
     - _Requirements: 17.9, 18.1, 18.2, 18.3, 18.4, 18.5_
-  - [~] 11.5 Run the Definition of Done checks
+  - [-] 11.5 Run the Definition of Done checks
     - Run `pnpm test:synth` (the Hygiene_Check), then `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test` and `pnpm test`. Confirm that decisions, deferrals and gaps use the next free identifiers and that each deferral has a reason and a trigger
     - _Requirements: 4.6, 15.6, 19.1, 19.2, 19.3, 19.4, 19.6_
 
