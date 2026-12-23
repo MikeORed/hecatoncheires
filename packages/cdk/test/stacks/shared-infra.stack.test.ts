@@ -1204,10 +1204,30 @@ describe('SharedInfraStack breaker re-arm, breaker state and grant expiry (Requi
     const cw = (name: string) =>
       allowedActionsOfFunctionRole(name).filter((a) => a.startsWith('cloudwatch:'));
     expect(cw(sweep)).toEqual(['cloudwatch:PutMetricData']);
-    expect(cw(rearm)).toEqual(['cloudwatch:DescribeAlarms']);
+    expect(cw(rearm).sort()).toEqual(['cloudwatch:DescribeAlarms', 'cloudwatch:PutMetricData']);
     expect(cw(state)).toEqual(['cloudwatch:DescribeAlarms']);
   });
 
+  it.each([
+    'hecaton-test-breaker-trip',
+    'hecaton-test-grant-shape',
+    'hecaton-test-revoke-shape',
+    sweep,
+    rearm,
+  ])('%s role may publish metrics only to the platform namespace', (name) => {
+    const puts = statementsOf(name).filter((s) =>
+      asList(s.Action).includes('cloudwatch:PutMetricData'),
+    );
+    expect(puts, name).toHaveLength(1);
+    expect(puts[0].Effect).toBe('Allow');
+    expect(puts[0].Resource).toBe('*');
+    expect((puts[0] as { Condition?: unknown }).Condition).toEqual({
+      StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE },
+    });
+  });
+  it('does not grant PutMetricData to the state role', () => {
+    expect(allowedActionsOfFunctionRole(state)).not.toContain('cloudwatch:PutMetricData');
+  });
   it('grants PutRolePolicy on the agent role pattern to the sweep and re-arm roles, not the state role', () => {
     for (const name of [sweep, rearm]) {
       const put = statementsOf(name).filter((s) => s.Action === 'iam:PutRolePolicy');

@@ -13,6 +13,7 @@ import {
   AgentPolicyModulator,
   AgentPolicyModulatorOutputs,
 } from '../constructs/agent-policy-modulator.construct.js';
+import { ConfigDashboard } from '../constructs/config-dashboard.construct.js';
 import type { DetectionThresholds } from '../config/detection-thresholds.js';
 import { GuardrailPolicyConfig } from './shared-infra.stack.js';
 
@@ -235,6 +236,16 @@ export abstract class AgentConfigStack extends cdk.Stack {
     });
 
     this.modulator = modulator.outputs;
+
+    // --- 6b. Per-config dashboard and its outputs (no exportName: nothing imports them) ---
+    const configDashboard = new ConfigDashboard(this, 'ConfigDashboard', {
+      stage,
+      configName,
+      profiles: profileOutputs.map((p) => ({ label: p.label, entityId: p.entityId })),
+      alarms: modulator.outputs,
+    });
+    new cdk.CfnOutput(this, 'ConfigDashboardName', { value: configDashboard.dashboardName });
+    new cdk.CfnOutput(this, 'ConfigDashboardUrl', { value: configDashboard.consoleUrl });
 
     // --- 7. CfnOutputs for profile entity IDs ---
     for (const profile of profileOutputs) {

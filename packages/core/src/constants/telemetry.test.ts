@@ -3,6 +3,7 @@ import { METRIC_NAMESPACE } from './metrics.js';
 import {
   ALARM_METRICS,
   BEDROCK_METRICS,
+  BREAKER_STATE_GAUGE,
   DETECTION_DEFAULTS,
   DETECTION_LIMITS,
   PROJECTED_METRICS,
@@ -126,7 +127,12 @@ describe('pipeline and state metrics', () => {
     expect(STATE_METRICS).toEqual({
       breakerTripCount: 'BreakerTripCount',
       activeGrantCount: 'ActiveGrantCount',
+      breakerState: 'BreakerState',
     });
+  });
+
+  it('maps the breaker states to gauge values', () => {
+    expect(BREAKER_STATE_GAUGE).toEqual({ armed: 0, tripped: 1 });
   });
 
   it('lists the skip reasons and the failed sink values', () => {

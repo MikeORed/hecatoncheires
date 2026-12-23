@@ -2,7 +2,7 @@ import { DomainError, createBreakerTrippedEvent } from '@hecaton/core';
 import type { IamPolicyDocument } from '@hecaton/core';
 
 import type { BreakerDependencies } from '../shared/dependencies.js';
-import { emitBreakerTripCount } from '../shared/state-metrics.js';
+import { emitBreakerState, emitBreakerTripCount } from '../shared/state-metrics.js';
 
 export interface TripBreakerInput {
   configName: string;
@@ -54,6 +54,8 @@ export async function tripBreaker(
   // 2. Update registry breaker state (best-effort)
   try {
     await deps.agentRegistry.updateBreakerState(input.agentId, 'tripped', 'breaker-tripped');
+    // Gauge after the registry write, so a datum never claims a state the registry lacks
+    await emitBreakerState(deps.metricEmitter, 'tripped', input.configName, deps.stage);
   } catch (err) {
     // Best-effort, but visible: the registry now says `armed` while IAM holds deny-all.
     // Config name and error class/code only: no message and no details.

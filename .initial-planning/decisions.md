@@ -511,3 +511,50 @@ Decision: Four parts. (1) Account ID: the repo-hygiene check scans every tracked
 Decided: 2026-12-22
 Code: `test/support/account-id-scan.ts`, `test/support/repo-hygiene.ts`, `packages/core/src/constants/naming.ts`, `packages/core/src/domain/identity/role-compliance.ts`, `packages/cdk/lib/constructs/agent-identity.construct.ts`, `packages/cdk/lib/constructs/config-recorder.construct.ts`, `packages/cdk/lib/constructs/role-drift-rule.construct.ts`, `test/support/cleanup-steps.ts`, `packages/api/src/adapters/config/dto/config-item.dto.ts`
 Supersedes: The "compare against the expected boundary ARN" and "add `sourceArn`" fixes in the Phase 3.1 triage of `.phase3-planning/phase3-plan.md`, and the Spec F presence-only boundary check.
+
+### D53: Per-config dashboards live in the agent stack, with name and URL outputs and no export name
+Question: Where does the per-config dashboard live, and how does a consumer find it?
+Decision: `AgentConfigStack` creates one `ConfigDashboard` per config, named `hecaton-{stage}-{configName}-dashboard`. The alarms and profile entity IDs are already in that stack, so `SharedInfraStack` is untouched and the circular reference behind DEF-P2-13 does not arise. The stack outputs `ConfigDashboardName` and `ConfigDashboardUrl` carry no `exportName`, because nothing imports them and an export locks the output against change. The operator UI spec (3.1-2b) decides how the UI reads them. The alarm status widget lists the composite alarm, the speed and tool alarms, and three alarms per model binding (6 for one binding, 9 for two).
+Alternatives: One dashboard with a variable per config. CloudWatch dashboard variables cannot select alarms for an alarm status widget, and the Fleet_Dashboard would have to know every config.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/core/src/constants/naming.ts`
+Supersedes: None.
+
+### D54: The breaker state is a BreakerState gauge metric (reverses the Q3 "no metric" choice)
+Question: How does a dashboard show whether a breaker is armed or tripped?
+Decision: The trip and re-arm use cases publish `BreakerState` (0 armed, 1 tripped, dimensions `ConfigName` and `Stage`) after the registry write succeeds. A failed publish is logged and ignored, like `BreakerTripCount`. This reverses Q3 of the Phase 3 plan, which chose no metric because the registry could be read through the API. A CloudWatch dashboard cannot call the API, and the alarm status widget shows alarm state, which differs from breaker state once the alarm clears. The registry stays the source of truth (`GET /breakers`), and a text widget on the dashboard says so. The widget is titled "Breaker state (from trip and re-arm events)" and the alarm widget "Alarm state (not breaker state)".
+Alternatives: Alarm status only, which can disagree with the registry. A custom widget Lambda, which adds a Lambda, an IAM read on the registry and a cost per dashboard load.
+Decided: 2026-12-23
+Code: `packages/api/src/shared/state-metrics.ts`, `packages/api/src/use-cases/trip-breaker.ts`, `packages/api/src/use-cases/rearm-breaker.ts`, `packages/core/src/constants/telemetry.ts`
+Supersedes: Q3 in `.phase3-planning/phase3-plan.md` (the "no metric" part), and the S4 row note that Q3 removes the need for a metric.
+
+### D55: The gauge widget uses FILL(m, REPEAT), with a recorded limit
+Question: What does the gauge show when the breaker stays in one state longer than the dashboard time range?
+Decision: The gauge changes only on a transition, so a long-tripped breaker has no datum in the range. The widget uses `FILL(m, REPEAT)` with the y axis fixed to 0 to 1, so the last value in the range carries forward. A value from before the range start is not carried in. The text widget states this. The deployed check on itest (2026-12-23) showed the line held flat at 1 for 25 minutes with no datum, so `REPEAT` carries the last value forward. Periodic re-emission of the gauge is deferred (DEF-P3-29).
+Alternatives: The plain series, which shows gaps. Periodic re-emission now, which needs a scheduled job nothing else needs yet.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`
+Supersedes: None.
+
+### D56: The wrong-boundary live scenario swaps to an AWS managed policy
+Question: Which policy does the live scenario swap the boundary to, and how does it recover?
+Decision: The scenario sets `arn:aws:iam::aws:policy/ReadOnlyAccess` with `PutRolePermissionsBoundary`. That policy exists in every account and as a boundary can only narrow the role, so the test creates nothing and cannot widen access. It restores the original boundary ARN it read before the swap, not a recomputed one, and a cleanup step restores it when the body fails. It asserts a `wrong-boundary` finding and that the event leaks neither the swapped policy name nor the expected boundary policy name. The live run (task 8.2) passed on itest on 2026-12-23: wrong boundary detected after 122 s, role compliant again after 133 s.
+Alternatives: Create a throwaway policy for the swap, which adds a resource to clean up and the `iam:CreatePolicy` permission.
+Decided: 2026-12-23
+Code: `test/live/role-drift.live.test.ts`
+Supersedes: None.
+### D57: The re-arm Lambda gets cloudwatch:PutMetricData in the platform namespace
+Question: Which Lambda roles may publish platform metrics, and how is that kept true?
+Decision: The re-arm Lambda role holds `cloudwatch:PutMetricData` on `*`, conditioned on `cloudwatch:namespace` equal to the platform namespace, like the breaker, grant, revoke and expire-grants roles. The design had counted the expire-grants grant as the re-arm grant. The live check on itest (2026-12-23) found the defect: the re-arm logged `state-metric-emit-failed` for `BreakerState` and the dashboard stayed at 1 while the registry said armed. Unit tests mock the emitter, so none caught it. The synth test in `shared-infra.stack.test.ts` now asserts the statement and condition for every metric-publishing Lambda role and that the state role has none. The fix was verified live after redeploy (BreakerState 0 published, no emit failure).
+Alternatives: A shared managed policy for all metric-publishing roles, which is a refactor beyond this spec. Reading the datum failure as a logging issue and leaving it, which leaves the dashboard stale after every re-arm.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`
+Supersedes: The design statement that the re-arm Lambda already held the grant.
+
+### D58: The breaker state widget uses a 60 s period with Maximum
+Question: What period does the `BreakerState` series use?
+Decision: The series and the widget use a 60 s period with `Maximum`. At the 300 s default, a trip (1) and a re-arm (0) in the same 5-minute bucket gave a Maximum of 1 and `FILL(m1, REPEAT)` carried it forward, so the widget kept showing tripped after the re-arm (found live on itest, 2026-12-23). With `Maximum` a trip wins over a re-arm inside one bucket, so a trip and re-arm within the same minute still show as tripped. Ranges of about a week or more can merge points. The text widget states both limits. Other widgets stay at 300 s. The 60 s change was not re-verified live (owner accepted).
+Alternatives: `Minimum`, which would hide a trip that is followed by a re-arm in the same bucket and is worse for an operator. `Average`, which gives fractional values on a 0/1 gauge. Publishing the gauge on a schedule, which is DEF-P3-29.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/cdk/test/constructs/config-dashboard.construct.test.ts`
+Supersedes: The 300 s period in the design layout table.

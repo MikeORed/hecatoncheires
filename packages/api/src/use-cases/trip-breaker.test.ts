@@ -282,7 +282,7 @@ describe('BreakerTripCount state metric', () => {
   it('emits one BreakerTripCount datum of 1 with ConfigName and Stage after the deny-all write', async () => {
     const deps = createMockDeps({ stage: 'dev' });
     await tripBreaker(DEFAULT_INPUT, deps);
-    expect(deps.metricEmitter.emit).toHaveBeenCalledOnce();
+    expect(deps.metricEmitter.emit).toHaveBeenCalledTimes(2);
     expect(deps.metricEmitter.emit).toHaveBeenCalledWith([
       expect.objectContaining({
         metricName: 'BreakerTripCount',
@@ -310,5 +310,36 @@ describe('BreakerTripCount state metric', () => {
     expect(result.operation).toBe('breaker-tripped');
     expect(deps.agentRegistry.updateBreakerState).toHaveBeenCalledOnce();
     expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+  });
+});
+
+describe('BreakerState gauge metric', () => {
+  it('emits BreakerState 1 after the registry write, besides BreakerTripCount', async () => {
+    const deps = createMockDeps({ stage: 'dev' });
+    await tripBreaker(DEFAULT_INPUT, deps);
+    const emit = vi.mocked(deps.metricEmitter.emit);
+    expect(emit.mock.calls.map(([data]) => data[0].metricName)).toEqual([
+      'BreakerTripCount',
+      'BreakerState',
+    ]);
+    expect(emit).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        metricName: 'BreakerState',
+        value: 1,
+        unit: 'Count',
+        dimensions: { ConfigName: 'test-agent', Stage: 'dev' },
+      }),
+    ]);
+    const writeOrder = vi.mocked(deps.agentRegistry.updateBreakerState).mock.invocationCallOrder[0];
+    expect(writeOrder).toBeLessThan(emit.mock.invocationCallOrder[1]);
+  });
+  it('emits no BreakerState datum when the registry write throws, and still trips', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deps = createMockDeps();
+    vi.mocked(deps.agentRegistry.updateBreakerState).mockRejectedValue(new Error('ddb down'));
+    const result = await tripBreaker(DEFAULT_INPUT, deps);
+    expect(result.operation).toBe('breaker-tripped');
+    const names = vi.mocked(deps.metricEmitter.emit).mock.calls.map(([d]) => d[0].metricName);
+    expect(names).toEqual(['BreakerTripCount']);
   });
 });

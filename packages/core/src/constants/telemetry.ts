@@ -188,7 +188,13 @@ export const STATE_METRICS = {
   breakerTripCount: 'BreakerTripCount',
   /** Published by the grant and revoke Lambdas: distinct Grant_Identity values of the config. */
   activeGrantCount: 'ActiveGrantCount',
+  /** Gauge: the value is `BREAKER_STATE_GAUGE[state]`. Dimensions: ConfigName, Stage. */
+  breakerState: 'BreakerState',
 } as const;
+
+/** Value of the BreakerState datum for each registry breaker state. */
+export const BREAKER_STATE_GAUGE = { armed: 0, tripped: 1 } as const;
+export type BreakerGaugeState = keyof typeof BREAKER_STATE_GAUGE;
 
 /** Service limits and settings of the telemetry pipeline. */
 export const TELEMETRY_LIMITS = {

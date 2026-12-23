@@ -88,7 +88,7 @@ Out of scope: a metrics read API, charts in the operator UI, the UI link wiring 
 2. THE Config_Dashboard SHALL contain an alarm status widget that lists every one of the Breaker_Alarms of its config.
 3. WHERE a config binds more than one profile, THE alarm status widget SHALL list the token, block and observation alarm of each profile.
 4. THE Config_Dashboard SHALL contain a text widget that states that the Breaker_State_Gauge changes only on a trip or a re-arm, and that the registry state returned by `GET /breakers` is the source of truth.
-5. THE Config_Dashboard SHALL label the alarm status widget as alarm state and the Breaker_State_Gauge widget as breaker state.
+5. THE Config_Dashboard SHALL title the alarm status widget Alarms and the Breaker_State_Gauge widget Breaker state, and THE text widget SHALL state that the alarm state can differ from the breaker state.
 6. THE Config_Dashboard SHALL place the breaker state widget and the alarm status widget in the first row.
 
 ### Requirement 5: The dashboard location is exposed for the operator UI

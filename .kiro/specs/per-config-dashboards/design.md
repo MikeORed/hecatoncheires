@@ -9,6 +9,7 @@ This spec gives each agent config its own CloudWatch dashboard, publishes the br
 | `configDashboardName`, `BreakerState` constant           | core                   | Requirements 1.1, 3.1, 6.3        |
 | `BreakerState` gauge published on trip and re-arm        | api                    | Requirements 3.2 to 3.7, 6.4      |
 | `ConfigDashboard` construct, wired into `AgentConfigStack` | cdk                    | Requirements 1, 2, 4, 5, 6.1, 6.2 |
+| `cloudwatch:PutMetricData` grant for the re-arm Lambda (namespace-conditioned) | cdk (`shared-infra.stack.ts`) | Requirement 3.3, GAP-P3-38 |
 | Wrong_Boundary_Scenario in the drift live test           | `test/live`            | GAP-P3-32, Requirement 7          |
 | Decisions, deferral table, plan and README               | docs                   | Requirement 8                     |
 
@@ -17,7 +18,7 @@ Key decisions:
 1. **One dashboard per agent stack, built in the agent stack.** The alarms (`modulator` outputs) and the profile entity IDs are already in `AgentConfigStack`, so the construct reads them directly. `SharedInfraStack` holds nothing about agents, so DEF-P2-13 (the circular reference) does not arise. Alternative: one dashboard with a variable per config (CloudWatch dashboard variables cannot select alarms for an alarm status widget, and the Fleet_Dashboard would need to know every config).
 2. **The breaker state is a gauge metric, `BreakerState`, published on every trip and re-arm.** The user chose this over alarm status alone and over a custom widget Lambda. The registry stays the source of truth (`GET /breakers`), and the dashboard says so in a text widget. The gauge reverses the earlier Q3 choice of "no metric", so the decision record says why: the dashboard cannot read the registry. Alternatives: alarm status only (shows alarm state, which can differ from breaker state after the alarm clears); a custom widget Lambda (new Lambda, IAM read, cost per dashboard load).
 3. **The gauge is published after the registry write, never before.** A datum then never claims a state the registry does not hold. A failed publish is logged and ignored, like the existing `BreakerTripCount` and `ActiveGrantCount` metrics.
-4. **The gauge changes only on a transition.** If the breaker stays tripped longer than the dashboard time range, the series has no datum in the range. The widget uses `FILL(m, REPEAT)` so the last value in the range carries forward, and a text widget states the limit. Periodic re-emission is a recorded deferral (Requirement 8.5). Whether `REPEAT` carries a value to the end of the range cannot be checked offline, so task 8.1 checks it on a deployed dashboard and falls back to the plain series if it does not.
+4. **The gauge changes only on a transition.** If the breaker stays tripped longer than the dashboard time range, the series has no datum in the range. The widget uses `FILL(m, REPEAT)` so the last value in the range carries forward, and a text widget states the limit. Periodic re-emission is a recorded deferral (Requirement 8.5). Task 8.1 verified on itest (2026-12-23) that `REPEAT` carries the last value to the end of the range. The series uses a 60 s period with `Maximum`: at the 300 s default, a trip and a re-arm in the same 5-minute bucket gave a Maximum of 1 and `REPEAT` carried it forward, which hid the re-arm (found live). With 60 s points a re-arm in a later minute shows. A trip and re-arm within the same minute still show as tripped, and ranges of about a week or more can merge points. The text widget says both. The 60 s change was not re-verified live.
 5. **Stack outputs expose the dashboard name and console URL, with no export name.** An export name locks the output against change and nothing imports it. 3.1-2b decides how the UI reads outputs.
 6. **The live scenario swaps to an AWS managed policy and creates nothing.** `arn:aws:iam::aws:policy/ReadOnlyAccess` is a policy that exists in every account, and as a boundary it can only narrow the role. The scenario restores the original boundary ARN it read, not a recomputed one.
 
@@ -54,7 +55,7 @@ flowchart LR
   CW --> DASH
 ```
 
-The dependency rules hold. `core` gets two constants and one method and imports nothing new. `api` and `cdk` import them through the `@hecaton/core` barrel. `cdk` does not import `api`. The breaker and re-arm Lambdas already hold `cloudwatch:PutMetricData` limited to the platform namespace (`shared-infra.stack.ts` lines 409 and 526), and both read `STAGE`, so no IAM or environment change is needed.
+The dependency rules hold. `core` gets two constants and one method and imports nothing new. `api` and `cdk` import them through the `@hecaton/core` barrel. `cdk` does not import `api`. The breaker, grant and revoke Lambdas and the expire-grants Lambda already hold `cloudwatch:PutMetricData` limited to the platform namespace. The re-arm Lambda did not: the first draft of this design wrongly counted the expire-grants grant as the re-arm grant, and the live check of task 8.1 found the gap. This spec adds the same namespace-conditioned `PutMetricData` grant to the re-arm Lambda in `shared-infra.stack.ts`. Both Lambdas read `STAGE`, so no environment change is needed.
 
 ## Components and Interfaces
 
@@ -159,17 +160,17 @@ Layout, in grid units (24 wide):
 
 | Row | Widget                                                    | Width | Source                                                                         |
 | --- | --------------------------------------------------------- | ----- | ------------------------------------------------------------------------------ |
-| 0   | Breaker state (gauge, `FILL(m, REPEAT)`, y axis 0 to 1)   | 12    | `BreakerState`, `ConfigName`, `Stage`, `Maximum`, 300 s                        |
-| 0   | Alarm state (`AlarmStatusWidget`)                         | 12    | composite, speed, tool, and token, block, observation of every profile          |
+| 0   | `Breaker state` (gauge, `FILL(m, REPEAT)`, y axis 0 to 1) | 12    | `BreakerState`, `ConfigName`, `Stage`, `Maximum`, 60 s (see decision 4)        |
+| 0   | `Alarms` (`AlarmStatusWidget`, height 6 like the gauge) | 12    | composite, speed, tool, and token, block, observation of every profile          |
 | 1   | Text: the gauge changes only on a trip or re-arm          | 24    | fixed markdown                                                                  |
 | 2   | Breaker trips                                             | 12    | `BreakerTripCount`, `ConfigName`, `Stage`, `Sum`                                |
 | 2   | Active grants                                             | 12    | `ActiveGrantCount`, `ConfigName`, `Stage`, `Maximum`                            |
-| 3   | Tokens per binding (input and output)                     | 12    | `AWS/Bedrock` `InputTokenCount`, `OutputTokenCount`, `ModelId` = entity ID      |
-| 3   | Guardrail observations per profile                        | 12    | `GuardrailObservedCount`, `ConfigName`, `Stage`, `ProfileEntityId`              |
+| 3   | `Token usage by model binding` (input and output)       | 12    | `AWS/Bedrock` `InputTokenCount`, `OutputTokenCount`, `ModelId` = entity ID      |
+| 3   | `Guardrail observations by profile`                     | 12    | `GuardrailObservedCount`, `ConfigName`, `Stage`, `ProfileEntityId`              |
 
 Every metric is built with `dimensionsMap` from the constants `METRIC_NAMESPACE`, `METRIC_DIMENSIONS`, `STATE_METRICS`, `ALARM_METRICS` and `BEDROCK_METRICS` in core, never a literal. There is no `SEARCH` expression, because the config name, the stage and the profile entity IDs are known when the stack is built. Account-wide series (native guardrail metrics have no profile or config dimension) are left out (Requirement 2.6). The token series use the `ModelId` dimension with the profile entity ID, the same value that the token alarm uses.
 
-Titles state what each widget shows: `Breaker state (from trip and re-arm events)` and `Alarm state (not breaker state)` (Requirement 4.5).
+Titles are short: `Breaker state`, `Alarms`, `Breaker trips`, `Active grants`, `Token usage by model binding` and `Guardrail observations by profile`. The distinctions the longer titles carried live in the text widget: `Alarms` shows alarm state, which can differ from breaker state; `Breaker trips` counts trips, not the current state; guardrail observations are detect-only; the gauge changes only on a trip or re-arm; `GET /breakers` is the source of truth (Requirement 4.5).
 
 The construct creates one `Dashboard` named `configDashboardName(configName)` and no other resource (Requirement 5.4). The console URL is:
 
@@ -232,6 +233,7 @@ The scenario runs after the tag scenario in the same file, which leaves the role
 
 ## Deployment impact
 
+- The re-arm Lambda role gains `cloudwatch:PutMetricData` on `*` with the condition `cloudwatch:namespace` equal to the platform namespace. This is an IAM change on `SharedInfraStack`. Without it the re-arm cannot publish the `BreakerState` datum 0 and the dashboard shows a stale tripped state.
 - Every deployed agent stack gets a new dashboard on its next deploy. CloudWatch bills dashboards beyond a free allowance per account, so check the current price before the first prod deploy. The fleet dashboard counts toward the same allowance.
 - The breaker and re-arm Lambdas change code, so `SharedInfraStack` redeploys them. The new metric appears on the next trip or re-arm. Before that, the gauge widget shows no data, which the text widget explains.
 - There is no data migration and no change to an existing resource name.

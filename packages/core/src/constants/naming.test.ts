@@ -261,6 +261,18 @@ describe('NamingGenerator', () => {
     });
   });
 
+  describe('configDashboardName', () => {
+    it.each([
+      ['dev', 'sre-ops', 'hecaton-dev-sre-ops-dashboard'],
+      ['itest', 'test-managed', 'hecaton-itest-test-managed-dashboard'],
+    ])('follows hecaton-{stage}-{configName}-dashboard for stage %s', (stage, config, expected) => {
+      const naming = new NamingGenerator(stage);
+      expect(naming.configDashboardName(config)).toBe(expected);
+      expect(naming.configDashboardName(config)).toMatch(/^[A-Za-z0-9_-]{1,255}$/);
+      expect(naming.configDashboardName(config)).not.toBe(naming.fleetDashboardName());
+    });
+  });
+
   describe('drift detection names', () => {
     it.each(['dev', 'itest'])('follow hecaton-{stage}-{purpose} for stage %s', (stage) => {
       const naming = new NamingGenerator(stage);

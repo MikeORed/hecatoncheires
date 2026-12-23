@@ -116,7 +116,9 @@ const CHECKS: Record<string, Check> = {
   'AWS::ApiGateway::RestApi.Name': (v, c) => v === c.naming.apiGatewayName(),
   'AWS::ApiGateway::UsagePlan.UsagePlanName': (v, c) => v === `${c.naming.apiGatewayName()}-plan`,
   'AWS::AppConfig::Application.Name': (v, c) => v === c.naming.appConfigApplicationName(),
-  'AWS::CloudWatch::Dashboard.DashboardName': (v, c) => v === c.naming.fleetDashboardName(),
+  'AWS::CloudWatch::Dashboard.DashboardName': (v, c) =>
+    v === c.naming.fleetDashboardName() ||
+    (c.configName !== undefined && v === c.naming.configDashboardName(c.configName)),
   'AWS::Config::ConfigRule.ConfigRuleName': (v, c) => v === c.naming.roleDriftRuleName(),
   'AWS::Config::ConfigurationRecorder.Name': (v, c) => v === c.naming.configRecorderName(),
   'AWS::Config::DeliveryChannel.Name': (v, c) => v === c.naming.configDeliveryChannelName(),

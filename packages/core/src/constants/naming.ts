@@ -300,6 +300,11 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-fleet`;
   }
 
+  /** Pattern: hecaton-{stage}-{configName}-dashboard */
+  configDashboardName(configName: string): string {
+    return `${this.projectPrefix}-${this.stage}-${configName}-dashboard`;
+  }
+
   /** Full tag set for per-agent resources. */
   agentTags(configName: string, opts: AgentTagOptions): Record<string, string> {
     return {

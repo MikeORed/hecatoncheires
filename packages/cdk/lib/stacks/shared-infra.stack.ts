@@ -530,13 +530,20 @@ export class SharedInfraStack extends cdk.Stack {
     );
 
     // rearm-breaker: ledger Query; registry Query, GetItem, UpdateItem; PutRolePolicy; PutEvents;
-    // DescribeAlarms.
+    // DescribeAlarms; PutMetricData in the platform namespace (the BreakerState gauge).
     table.grant(rearmLambda, 'dynamodb:Query');
     registryTable.grant(rearmLambda, 'dynamodb:Query', 'dynamodb:GetItem', 'dynamodb:UpdateItem');
     rearmLambda.addToRolePolicy(registryIndexQuery());
     rearmLambda.addToRolePolicy(putAgentRolePolicy());
     bus.grantPutEventsTo(rearmLambda);
     rearmLambda.addToRolePolicy(describeAlarms());
+    rearmLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['cloudwatch:PutMetricData'],
+        resources: ['*'],
+        conditions: { StringEquals: { 'cloudwatch:namespace': METRIC_NAMESPACE } },
+      }),
+    );
 
     // query-breaker-state: registry read; DescribeAlarms. No ledger, IAM write or bus access.
     registryTable.grant(breakerStateLambda, 'dynamodb:Query', 'dynamodb:GetItem');

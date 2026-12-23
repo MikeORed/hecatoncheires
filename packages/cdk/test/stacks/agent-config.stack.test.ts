@@ -829,3 +829,39 @@ describe('AppConfig Runtime Tunables (via TestAgentConfigStack)', () => {
     });
   });
 });
+
+describe('Per-config dashboard (via TestAgentConfigStack)', () => {
+  it('creates exactly one dashboard with the expected name', () => {
+    defaultTemplate.resourceCountIs('AWS::CloudWatch::Dashboard', 1);
+    defaultTemplate.hasResourceProperties('AWS::CloudWatch::Dashboard', {
+      DashboardName: 'hecaton-test-sre-ops-dashboard',
+    });
+  });
+
+  it('outputs the dashboard name and a URL with no 12-digit number and no export name', () => {
+    const outputs = defaultTemplate.findOutputs('*');
+    expect(outputs.ConfigDashboardName.Value).toBe('hecaton-test-sre-ops-dashboard');
+    expect(outputs.ConfigDashboardName.Export).toBeUndefined();
+    expect(outputs.ConfigDashboardUrl.Export).toBeUndefined();
+    expect(JSON.stringify(outputs.ConfigDashboardUrl.Value)).not.toMatch(/\d{12}/);
+  });
+
+  it('imports no alarm from another stack', () => {
+    expect(JSON.stringify(defaultTemplate.toJSON())).not.toMatch(/Fn::ImportValue[^}]*[Aa]larm/);
+  });
+
+  it('gives two configs different dashboard names', () => {
+    const other = createTestStacks({ configName: 'code-review' }).template;
+    other.hasResourceProperties('AWS::CloudWatch::Dashboard', {
+      DashboardName: 'hecaton-test-code-review-dashboard',
+    });
+  });
+
+  it('puts no config dashboard in the SharedInfraStack template', () => {
+    const shared = Template.fromStack(defaultStacks.sharedInfra);
+    const names = Object.values(shared.findResources('AWS::CloudWatch::Dashboard')).map(
+      (r) => r.Properties.DashboardName as string,
+    );
+    expect(names.filter((n) => n.endsWith('-dashboard'))).toEqual([]);
+  });
+});
