@@ -19,7 +19,11 @@ const NOT_EVALUATED_STATUSES: ReadonlySet<string> = new Set([
 /** `code:tagKey` per finding, joined by `, `. Codes and tag keys only; never a tag value. */
 function summarize(findings: readonly RoleComplianceFinding[]): string {
   return findings
-    .map((f) => (f.code === 'missing-boundary' ? f.code : `${f.code}:${f.tagKey}`))
+    .map((f) =>
+      f.code === 'missing-boundary' || f.code === 'wrong-boundary'
+        ? f.code
+        : `${f.code}:${f.tagKey}`,
+    )
     .join(', ');
 }
 

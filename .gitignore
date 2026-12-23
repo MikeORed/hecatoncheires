@@ -21,3 +21,4 @@ yarn.lock
 npm-shrinkwrap.json
 test-output.json
 test-results.json
+.live-run-*.log

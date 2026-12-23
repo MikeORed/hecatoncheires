@@ -1,7 +1,7 @@
 ﻿{
     "name": "hecaton-dev-test-managed-guardrail",
     "guardrailId": "evqw6zd7hs21",
-    "guardrailArn": "arn:aws:bedrock:us-east-1:723944466306:guardrail/evqw6zd7hs21",
+    "guardrailArn": "arn:aws:bedrock:us-east-1:<account-id>:guardrail/evqw6zd7hs21",
     "version": "DRAFT",
     "status": "READY",
     "contentPolicy": {

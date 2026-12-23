@@ -13,7 +13,7 @@ const STAGE = 'test';
 const naming = new NamingGenerator(STAGE);
 
 const stack = new Stack(new App(), 'TestStack', {
-  env: { account: '111122223333', region: 'us-east-1' },
+  env: { account: '123456789012', region: 'us-east-1' },
 });
 new ConfigRecorder(stack, 'ConfigRecorder', { stage: STAGE });
 const template = Template.fromStack(stack);
@@ -54,7 +54,7 @@ describe('ConfigRecorder construct', () => {
         Statement: [
           Match.objectLike({
             Principal: { Service: 'config.amazonaws.com' },
-            Condition: { StringEquals: { 'aws:SourceAccount': '111122223333' } },
+            Condition: { StringEquals: { 'aws:SourceAccount': '123456789012' } },
           }),
         ],
       },
@@ -108,13 +108,40 @@ describe('ConfigRecorder construct', () => {
               Action: 's3:PutObject',
               Principal: { Service: 'config.amazonaws.com' },
               Resource: Match.objectLike({
-                'Fn::Join': ['', Match.arrayWith(['/AWSLogs/111122223333/Config/*'])],
+                'Fn::Join': ['', Match.arrayWith(['/AWSLogs/123456789012/Config/*'])],
               }),
             }),
           ]),
         },
       });
     });
+  });
+
+  it('grants the recorder role s3:PutObject on the Config prefix only', () => {
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: {
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: 's3:PutObject',
+            Resource: {
+              'Fn::Join': ['', [Match.anyValue(), '/AWSLogs/123456789012/Config/*']],
+            },
+          },
+        ],
+      },
+      Roles: [{ Ref: Match.stringLikeRegexp('RecorderRole') }],
+    });
+    const policies = Object.values(template.findResources('AWS::IAM::Policy'));
+    const actions = policies
+      .flatMap((p) => p.Properties.PolicyDocument.Statement)
+      .flatMap((s: { Action: string | string[] }) =>
+        Array.isArray(s.Action) ? s.Action : [s.Action],
+      );
+    expect(actions).toEqual(['s3:PutObject']);
+    expect(actions.some((a: string) => a.startsWith('s3:DeleteObject'))).toBe(false);
+    expect(actions).not.toContain('s3:AbortMultipartUpload');
+    expect(actions.some((a: string) => a.includes('*'))).toBe(false);
   });
 
   it('carries the shared tags', () => {

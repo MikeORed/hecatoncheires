@@ -47,6 +47,8 @@ const requireConfig = (ctx: Context): string => {
  */
 const CHECKS: Record<string, Check> = {
   'AWS::IAM::Role.RoleName': (v, c) => v === c.naming.roleName(requireConfig(c)),
+  'AWS::IAM::ManagedPolicy.ManagedPolicyName': (v, c) =>
+    v === c.naming.agentBoundaryPolicyName(requireConfig(c)),
   'AWS::Bedrock::Guardrail.Name': (v, c) => v === c.naming.guardrailName(requireConfig(c)),
   'AWS::Bedrock::ApplicationInferenceProfile.InferenceProfileName': (v, c) => {
     const config = requireConfig(c);

@@ -9,7 +9,7 @@
  * Bedrock call, so no model spend.
  *
  * The queue and the Ops_Bus rule are temporary and removed also on failure. The tag is restored
- * in `finally`. The drift delay is printed and never asserted.
+ * in the cleanup. The drift delay is printed and never asserted.
  */
 import {
   ConfigServiceClient,
@@ -43,6 +43,7 @@ import { BUS_RULE_CONTRACT, NamingGenerator } from '@hecaton/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
+import { runCleanupSteps, type CleanupStep } from '../support/cleanup-steps.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
 const POLL_INTERVAL_MS = 10_000;
@@ -182,6 +183,8 @@ describe('live: role drift detected by the Config rule', () => {
       let ruleCreated = false;
       let targetAdded = false;
       let tagRemoved = false;
+      let bodyFailed = false;
+      let bodyError: unknown;
 
       try {
         // 2. Temporary queue and Ops_Bus rule.
@@ -258,27 +261,29 @@ describe('live: role drift detected by the Config rule', () => {
         tagRemoved = false;
         const recovered = await pollCompliance(roleId, 'COMPLIANT', Date.now());
         console.log(`[live] role compliant again after ${String(recovered)} s`);
-      } finally {
-        const failures: string[] = [];
-        const attempt = async (fn: () => Promise<unknown>): Promise<void> => {
-          try {
-            await fn();
-          } catch (err) {
-            failures.push(err instanceof Error ? err.message : String(err));
-          }
-        };
-        if (tagRemoved) {
-          await attempt(() =>
+      } catch (err) {
+        bodyFailed = true;
+        bodyError = err;
+        console.error('[live] drift scenario failed, running cleanup:', err);
+      }
+
+      const steps: CleanupStep[] = [];
+      if (tagRemoved) {
+        steps.push({
+          name: 'restore managed tag',
+          run: () =>
             iam.send(
               new TagRoleCommand({
                 RoleName: roleName,
                 Tags: [{ Key: managedTagKey, Value: originalValue }],
               }),
             ),
-          );
-        }
-        if (targetAdded) {
-          await attempt(() =>
+        });
+      }
+      if (targetAdded) {
+        steps.push({
+          name: 'remove queue target',
+          run: () =>
             events.send(
               new RemoveTargetsCommand({
                 Rule: busRuleName,
@@ -286,23 +291,30 @@ describe('live: role drift detected by the Config rule', () => {
                 Ids: ['drift-queue'],
               }),
             ),
-          );
-        }
-        if (ruleCreated) {
-          await attempt(() =>
+        });
+      }
+      if (ruleCreated) {
+        steps.push({
+          name: 'delete bus rule',
+          run: () =>
             events.send(
               new DeleteRuleCommand({ Name: busRuleName, EventBusName: naming.busName() }),
             ),
-          );
-        }
-        if (queueUrl) {
-          const url = queueUrl;
-          await attempt(() => sqs.send(new DeleteQueueCommand({ QueueUrl: url })));
-        }
-        if (failures.length > 0) {
-          console.error(`[live] drift scenario cleanup failures: ${failures.join('; ')}`);
-        }
+        });
       }
+      if (queueUrl) {
+        const url = queueUrl;
+        steps.push({
+          name: 'delete queue',
+          run: () => sqs.send(new DeleteQueueCommand({ QueueUrl: url })),
+        });
+      }
+      try {
+        await runCleanupSteps(steps);
+      } catch (cleanupError) {
+        if (!bodyFailed) throw cleanupError;
+      }
+      if (bodyFailed) throw bodyError;
     },
     TEST_TIMEOUT_MS,
   );

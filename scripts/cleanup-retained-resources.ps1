@@ -39,10 +39,10 @@
   Report what would be deleted without deleting anything.
 
 .EXAMPLE
-  ./scripts/cleanup-retained-resources.ps1 -Stage dev -Account 723944466306 -Region us-east-1 -Profile temp-creds-1 -WhatIf
+  ./scripts/cleanup-retained-resources.ps1 -Stage dev -Account <account-id> -Region us-east-1 -Profile temp-creds-1 -WhatIf
 
 .EXAMPLE
-  ./scripts/cleanup-retained-resources.ps1 -Stage dev -Account 723944466306 -Region us-east-1 -Profile temp-creds-1
+  ./scripts/cleanup-retained-resources.ps1 -Stage dev -Account <account-id> -Region us-east-1 -Profile temp-creds-1
 #>
 
 [CmdletBinding()]

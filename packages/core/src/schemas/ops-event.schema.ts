@@ -127,7 +127,7 @@ export const DriftStateDetectedDetailSchema = z
     findings: z.array(
       z
         .object({
-          code: z.enum(['missing-tag', 'wrong-tag-value', 'missing-boundary']),
+          code: z.enum(['missing-tag', 'wrong-tag-value', 'missing-boundary', 'wrong-boundary']),
           tagKey: z.string().optional(),
         })
         .strict(),

@@ -44,7 +44,7 @@ function constructProps(overrides: Record<string, unknown> = {}) {
       {
         profileEntityId: 'profile-entity-1',
         profileArn:
-          'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/profile-entity-1',
+          'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/profile-entity-1',
         modelId: 'us.anthropic.claude-sonnet-4-20250514-v1:0',
         label: 'default',
       },
@@ -110,7 +110,7 @@ describe('registry-seed handler — construct/handler contract', () => {
     expect(meta).toBeDefined();
     expect(meta!.Put.Item.profileEntityId.S).toBe('profile-entity-1');
     expect(meta!.Put.Item.profileArn.S).toBe(
-      'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/profile-entity-1',
+      'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/profile-entity-1',
     );
     expect(meta!.Put.Item.modelId.S).toBe('us.anthropic.claude-sonnet-4-20250514-v1:0');
   });
@@ -136,7 +136,7 @@ describe('registry-seed handler — construct/handler contract', () => {
     expect(profilesAttr.L!.length).toBe(1);
     const entry = profilesAttr.L![0].M;
     expect(entry.profileArn.S).toBe(
-      'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/profile-entity-1',
+      'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/profile-entity-1',
     );
     expect(entry.profileEntityId.S).toBe('profile-entity-1');
     expect(entry.modelId.S).toBe('us.anthropic.claude-sonnet-4-20250514-v1:0');
@@ -151,14 +151,14 @@ describe('registry-seed handler — construct/handler contract', () => {
           {
             profileEntityId: 'entity-a',
             profileArn:
-              'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/entity-a',
+              'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/entity-a',
             modelId: 'model-a',
             label: 'primary',
           },
           {
             profileEntityId: 'entity-b',
             profileArn:
-              'arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/entity-b',
+              'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/entity-b',
             modelId: 'model-b',
             label: 'secondary',
           },

@@ -291,6 +291,27 @@ describe('NamingGenerator', () => {
     });
   });
 
+  describe('agentBoundaryPolicyName', () => {
+    it.each(['dev', 'itest'])(
+      'follows hecaton-{stage}-{configName}-agent-boundary for %s',
+      (stage) => {
+        expect(new NamingGenerator(stage).agentBoundaryPolicyName('sre')).toBe(
+          `hecaton-${stage}-sre-agent-boundary`,
+        );
+      },
+    );
+    it('keeps hyphens of a hyphenated config name', () => {
+      expect(new NamingGenerator('dev').agentBoundaryPolicyName('sre-ops')).toBe(
+        'hecaton-dev-sre-ops-agent-boundary',
+      );
+    });
+    it('stays within 128 characters at the longest config name (40 characters)', () => {
+      const configName = 'a'.repeat(40);
+      const name = new NamingGenerator('itest').agentBoundaryPolicyName(configName);
+      expect(name).toBe(`hecaton-itest-${configName}-agent-boundary`);
+      expect(name.length).toBeLessThanOrEqual(128);
+    });
+  });
   describe('infrastructure naming across stages', () => {
     it.each([
       { stage: 'prod', expected: 'hecaton-prod-ops-bus' },

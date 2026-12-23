@@ -1,6 +1,6 @@
 # Spike report: Bedrock invocation log records (task 1.1, P5)
 
-Run on 2026-12-19 against the dev stage only (account 723944466306, us-east-1, profile `temp-creds-1`). Fixtures are in `spike/fixtures/`. Raw, unsanitized records were kept in a temp folder outside the repository.
+Run on 2026-12-19 against the dev stage only (account <account-id>, us-east-1, profile `temp-creds-1`). Fixtures are in `spike/fixtures/`. Raw, unsanitized records were kept in a temp folder outside the repository.
 
 ## Environment and commands
 

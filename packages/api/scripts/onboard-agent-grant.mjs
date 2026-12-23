@@ -28,7 +28,7 @@
  *     --shape core-invocation `
  *     --grant-ledger hecaton-dev-grant-ledger `
  *     --agent-registry hecaton-dev-agent-registry `
- *     --ops-bus arn:aws:events:us-east-1:723944466306:event-bus/hecaton-dev-ops-bus `
+ *     --ops-bus arn:aws:events:us-east-1:<account-id>:event-bus/hecaton-dev-ops-bus `
  *     --operating-policy-name AgentIdentityOperatingPolicy3DFEACE7
  *
  * The --operating-policy-name MUST match the inline policy name CDK put on the

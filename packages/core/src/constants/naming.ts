@@ -39,6 +39,11 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-${configName}-agent-role`;
   }
 
+  /** Permission boundary managed policy. Pattern: hecaton-{stage}-{configName}-agent-boundary */
+  agentBoundaryPolicyName(configName: string): string {
+    return `${this.projectPrefix}-${this.stage}-${configName}-agent-boundary`;
+  }
+
   /**
    * Inverse of `roleName` for this stage: returns the configName embedded in an agent role
    * name, or undefined when the name is not `hecaton-{stage}-{configName}-agent-role`

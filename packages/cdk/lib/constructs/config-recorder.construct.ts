@@ -55,7 +55,14 @@ export class ConfigRecorder extends Construct {
       }),
       managedPolicies: [iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWS_ConfigRole')],
     });
-    this.deliveryBucket.grantWrite(this.recorderRole);
+    // Narrow grant: PutObject on the Config prefix only. grantWrite would add DeleteObject* and
+    // AbortMultipartUpload on the whole bucket.
+    this.recorderRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['s3:PutObject'],
+        resources: [this.deliveryBucket.arnForObjects(`AWSLogs/${stack.account}/Config/*`)],
+      }),
+    );
 
     // Config writes snapshots and history files as its service principal.
     this.deliveryBucket.addToResourcePolicy(

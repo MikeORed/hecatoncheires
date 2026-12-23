@@ -657,3 +657,20 @@ describe('Multi-Profile Identity: Per-profile alarm naming', () => {
     });
   });
 });
+
+describe('Phase 3.1-0: boundary policy naming', () => {
+  // Feature: phase-3-1-preflight-hardening, Property 5: The boundary policy name has a fixed shape
+  // **Validates: Requirements 2.1**
+  it('agentBoundaryPolicyName matches hecaton-{stage}-{configName}-agent-boundary', () => {
+    fc.assert(
+      fc.property(validStage, validConfigName, (stage, configName) => {
+        const naming = new NamingGenerator(stage);
+        const result = naming.agentBoundaryPolicyName(configName);
+        expect(result).toBe(`hecaton-${stage}-${configName}-agent-boundary`);
+        expect(result.startsWith(`${naming.projectPrefix}-${stage}-`)).toBe(true);
+        expect(result.endsWith(`-${configName}-agent-boundary`)).toBe(true);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
