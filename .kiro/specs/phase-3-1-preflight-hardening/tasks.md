@@ -111,25 +111,25 @@ Tasks 6.1 and 6.2 touch the deployed `dev` stage or spend money. Ask the user fo
   - Run the core, api and cdk package tests, `pnpm test:synth`, `pnpm lint`, `pnpm format:check` and `pnpm typecheck:test`. Ask the user if questions arise.
   - _Requirements: 5.4_
 
-- [ ] 6. Operations that need approval
-  - [~] 6.1 Settle the Orphan_Buckets
+- [x] 6. Operations that need approval
+  - [x] 6.1 Settle the Orphan_Buckets
     - Ask the user for approval. Then list the contents of the two delivery buckets named in GAP-P3-28 with `aws s3api list-objects-v2 --profile core`. Delete each bucket only if it is empty and the user approved. Otherwise leave it in place
     - Record the outcome, the commands and the date in `notes.md`
     - _Requirements: 5.1, 5.2_
-  - [~] 6.2 Check the wrong-boundary finding on a real deploy
+  - [x] 6.2 Check the wrong-boundary finding on a real deploy
     - Ask the user for approval first. Deploy the dev stacks with the boundary rename and read the CloudFormation diff. Confirm that the replacement of the boundary policy completes and that each agent role keeps a boundary
     - Run the drift live scenario (`HECATON_LIVE=1`, stage `itest`) if the user also approves its cost. Record whether it passed in `notes.md`. If a step is skipped, record it as not run and leave the check open
     - _Requirements: 2.2, 2.3_
 
-- [ ] 7. Records and Definition of Done
-  - [~] 7.1 Update the Planning_Docs
+- [x] 7. Records and Definition of Done
+  - [x] 7.1 Update the Planning_Docs
     - Append decision D52 to `.initial-planning/decisions.md`: the context-based account ID scan and the no-rewrite choice, the explicit boundary policy name and compare-by-name, the accepted account-scoped invoke permission, and GAP-P3-27 staying deferred with the account-level reason. Add the Alternatives line for each
     - In the deferral table of `.initial-planning/architecture.md` mark GAP-P3-31 to GAP-P3-34 `closed` with this spec as evidence (or `open` with the reason when task 6.x steps were skipped), and set GAP-P3-05 to its already-closed state in the 3.1-0 triage. Correct the file count in GAP-P3-31 to the list from task 1.3. Keep GAP-P3-27 `open`, with the account-level reason added. Update GAP-P3-28 with the task 6.1 outcome
     - In `.phase3-planning/phase3-plan.md` correct the "Phase 3.1 triage" rows for issue 6 (accepted limit), GAP-P3-05 (already closed) and GAP-P3-27 (stays deferred), and update the 3.1-0 marker row
     - In `.initial-planning/architecture.md` Detection limitations, state that the drift rule compares the boundary policy name and does not read the policy document
     - In the README status table add a 3.1-0 line only if the table lists sub-phases. Otherwise leave it, since the Phase 3.1 row stays "Not started" until the operator surface lands
     - _Requirements: 3.2, 5.3_
-  - [~] 7.2 Final check
+  - [x] 7.2 Final check
     - Run `pnpm test:synth` (the Hygiene_Check) and the package suites, and confirm that each Definition-of-done item is met: decisions appended, Planning_Docs updated, each deferral recorded with a reason and trigger, each known gap found recorded
     - _Requirements: 5.4_
 
