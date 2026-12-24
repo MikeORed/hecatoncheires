@@ -301,7 +301,7 @@ Assignments use three outcomes: **fix in 3.1-0** (small, cheap, and better done 
 
 #### Order
 
-3.1-0, then 3.1-2a, then 3.1-2b (as 2b-1, then 2b-2, D68) and 3.1-1 (2b first, since the dashboards are links the UI hosts), with 3.1-3 independent and able to start after 3.1-0. 3.1-4 comes last, since load testing needs the spend decision. As of 2026-12-24, 3.1-0, 3.1-1, 3.1-2a, 3.1-2b-1 and 3.1-2b-2 are delivered. 3.1-3 is split by D91, so 3.1-3a, then 3.1-3b, then 3.1-4 remain.
+3.1-0, then 3.1-2a, then 3.1-2b (as 2b-1, then 2b-2, D68) and 3.1-1 (2b first, since the dashboards are links the UI hosts), with 3.1-3 independent and able to start after 3.1-0. 3.1-4 comes last, since load testing needs the spend decision. As of 2026-12-24, 3.1-0, 3.1-1, 3.1-2a, 3.1-2b-1 and 3.1-2b-2 are delivered. 3.1-3 is split by D91, so 3.1-3a, then 3.1-3b, then 3.1-4 remain. The three run on `feat/phase-3-1-runtime-keystone-and-hardening` and land as one PR (D102, recorded by 3.1-3a).
 
 ## 6. Dependency and ordering graph
 
