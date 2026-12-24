@@ -25,3 +25,22 @@ No failures, so no fixes were needed. No AWS calls, no commit, no deploy.
 - Definition of done: decisions appended (D59 to D66); Planning_Docs and README updated; each deferral recorded with a reason and a trigger (DEF-P3-31 to DEF-P3-34); each known gap recorded (GAP-P3-39 to GAP-P3-43).
 - Not done by design: tasks 10.1 (dev deploy) and 10.2 (itest live run) need approval and are unticked. Optional property tests (1.2, 1.5, 2.2, 2.4, 3.4, 5.2, 6.3) were not written.
 - Parent tasks 4 to 7 have unticked boxes in `tasks.md` although their sub-tasks are done. Task 4 (checkpoint) is covered by the task 8 run. They were left as they are, since only 8, 9 and 11 were to be ticked.
+## Task 10.1 dev deploy (2026-12-24)
+
+- Deployed `Hecaton-Dev-SharedInfra` to dev with `-c stage=dev -c manageConfigRecorder=true -c adminEmail=<from .env.local>`. The stack reached `UPDATE_COMPLETE`.
+- The first `cdk diff` was run without `manageConfigRecorder=true` and showed the Config recorder, delivery channel, delivery bucket and recorder role being deleted. Dev had been deployed with that flag, so every dev deploy must pass it. The corrected diff showed no recorder change.
+- Change set as expected: API key, usage plan, usage plan key and the `ApiKeyValue` output removed; user pool, resource server, domain `hecaton-dev-ops`, SPA client, machine client, managed login branding, machine client secret, admin user and authorizer added; seven methods, the stage and the Lambdas updated. IAM: one `cognito-idp:DescribeUserPoolClient` statement scoped to the new pool, one `cloudwatch:PutMetricData` statement for the rearm Lambda scoped to the `Hecatoncheires` namespace. The removed export was not imported by any stack.
+- The newer managed login with branding deployed, so the classic fallback (D66) was not needed.
+- Admin user: enabled, status `FORCE_CHANGE_PASSWORD`. The owner confirmed the invitation email arrived. The address is not recorded here.
+- Smoke check against dev (`temp-creds-1`, us-east-1): passed. 11 of 11 Lambdas on `nodejs26.x`; machine client token request 200; `GET /fleet` with a `hecaton/read` token 200, `success: true`, 1 agent.
+- DEF-P3-33: the owner approved the deploy knowing that `x-api-key` callers now get 401.
+- Not done here: the manual sign-in (DEF-P3-34) and task 10.2. DEF-P3-10 and DEF-P3-18 stay open until 10.2.
+
+- Manual dev sign-in (DEF-P3-34): not completed. The owner signed in once through the hosted login and set the admin password, which confirmed the invitation and the hosted login work. The user-token check (a grant made with a user token, ledger `grantedBy` equal to `user:{sub}`) was deferred by the owner to the first sign-in through the operator UI (3.1-2b) or 3.1-4. The one authorization code available was spent on the password set, and a token exchange with it failed with `invalid_request`. DEF-P3-34 stays open with that trigger. DEF-P3-33 is recorded as accepted on dev.
+
+## Task 10.2 itest live run (2026-12-24)
+
+- Run 1: `auth.live.test.ts` alone, `HECATON_LIVE=1`, `AWS_PROFILE=default`, `AWS_REGION=us-east-1`. 1 file, 6 tests passed, 472 s (deploy 457 s, tests 10 s). No model spend. A read token on `POST /grants` got **HTTP 401**. The grant and revoke recorded `machine:{MachineClientId}` in the ledger and in both `GrantChanged` events, and a body with `grantedBy` got 400.
+- Run 2 (the four migrated files, owner consented to Bedrock spend): `governed-fleet`, `invocation-store`, `breaker-and-expiry`, `detection-and-speed`. 4 files, 13 tests passed, 1699 s. Budget line: 27 of 60 records, 4 of 4 alarm waits, 1 of 6 harness invocations. Speed burst send to deny 104 s, trip tool send to deny 113 s (not asserted).
+- Teardown after both runs: no itest stack left. The cleanup report shows the user pool and the machine client secret as `absent` (the destroy removed them), and a check afterwards found no itest pool and no itest secret.
+- DEF-P3-10 and DEF-P3-18 closed in `architecture.md`. The 3.1-2a row of `phase3-plan.md` and the README are updated. DEF-P3-34 (user token path) stays open.

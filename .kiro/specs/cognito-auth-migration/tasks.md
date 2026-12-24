@@ -144,12 +144,12 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Update the 3.1-2a row of `.phase3-planning/phase3-plan.md` and the Phase 3.1 status in the README
     - _Requirements: 8.10, 10.3, 10.5, 10.6, 10.7_
 
-- [ ] 10. Operations that need approval
-  - [ ] 10.1 Deploy to dev with an admin email
+- [x] 10. Operations that need approval
+  - [x] 10.1 Deploy to dev with an admin email
     - Ask the user for approval and for the admin address, given in the chat and never written to a tracked file. Deploy with `-c adminEmail=<address>` and read the CloudFormation change set first. Confirm that the API key and usage plan are removed, the pool and clients exist, and the invitation email arrives
     - Run the updated smoke check against dev and record the status. Record the outcome in `notes.md` without the address
     - _Requirements: 2.1, 2.4, 9.1_
-  - [ ] 10.2 Run the live tier on itest
+  - [x] 10.2 Run the live tier on itest
     - Ask the user for approval first. Run `HECATON_LIVE=1` with `AWS_PROFILE=default` and `AWS_REGION=us-east-1` for `auth.live.test.ts` and the four migrated live files, or the full live tier if the user prefers
     - Record in `notes.md` the result of each scenario, the status a read token got on `POST /grants` (401 or 403), and whether teardown and the new cleanup steps left no pool or secret. When the auth scenario passed, mark DEF-P3-18 and DEF-P3-10 closed in `.initial-planning/architecture.md` and update the 3.1-2a row; otherwise leave them open with the reason
     - _Requirements: 5.4, 5.5, 8.4, 8.5, 8.6, 8.7, 8.8, 9.3, 10.4_
