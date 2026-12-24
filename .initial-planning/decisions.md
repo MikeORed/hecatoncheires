@@ -727,3 +727,34 @@ Alternatives: move the pattern into core (a test-support constant would become p
 Decided: 2026-12-24
 Code: `packages/web/src/lib/local-config.ts`, `test/contract/ui-api.contract.test.ts`.
 Supersedes: None.
+
+### D80: The operator UI shows and revokes grants by Grant_Identity, not by ledger row
+Question: How does the Config_View show the legacy duplicate rows on dev (D4, DEF-P2-03: 12 `core-invocation` rows for `test-managed`), and what does a revoke say about them?
+Decision: The grants table has one row per Grant_Identity (config, shape, parameters), with a ledger row count, the latest row's actor and time, and "never" when any row never expires. Revoke sends one `grantId` of the group, and the API deletes every row of the identity, as it already does. The revoke dialog says how many rows go, warns when the revoke removes the agent's last model-invocation shape, and warns when no active grant remains (deny by default). The Fleet view counts identities. The Grant_Form tags a parameterless shape that is already held, and says "nothing changed" when the API answers a grant with the stored row.
+Alternatives: one row per ledger row (the review found 12 identical rows, each a revoke that silently takes all 12 and the agent's model access); a cleanup of the legacy rows (rejected by D4).
+Decided: 2026-12-24
+Code: `packages/web/src/lib/grant-groups.ts`, `packages/web/src/ui/grants-table.tsx`, `packages/web/src/ui/grant-form.tsx`, `packages/web/src/ui/fleet-view.tsx`.
+Supersedes: None.
+
+### D81: The SPA loads Cloudscape's English messages through I18nProvider
+Question: Where do the Cloudscape component strings come from?
+Decision: `bootstrap.tsx` wraps the app, and the config error screen, in `I18nProvider` with `@cloudscape-design/components/i18n/messages/all.en`. The test helper uses the same wrapper, so component tests see the real strings. Without it the `DateRangePicker` showed an empty trigger and blank options, headings and buttons, and several aria labels were empty. The jsdom tests did not catch it because they find elements through test utilities (GAP-P3-46).
+Alternatives: `i18nStrings` on each component (more code, and easy to miss on a new component).
+Decided: 2026-12-24
+Code: `packages/web/src/ui/with-messages.tsx`, `packages/web/src/bootstrap.tsx`, `packages/web/src/test-support/helpers.tsx`.
+Supersedes: None.
+
+### D82: The Invocation_View checks a window with the API's rules before it sends it
+Question: What does the UI do with a window the API would refuse?
+Decision: `invocationWindowProblem` applies the rules of core `validateWindowQuery`: the end is after the start, and the span is at most `TELEMETRY_LIMITS.invocationQueryMaxWindowDays`. The `DateRangePicker` uses it as `isValidRange`, offers only fixed-length units (minute, hour, day, week), and `rangeToWindow` refuses a month or a year instead of reading it as hours. `buildInvocationWindowQuery` throws for the same windows.
+Alternatives: let the API return 400 (the operator sees a generic error after the request); approximate a month as 30 days (still longer than the API maximum).
+Decided: 2026-12-24
+Code: `packages/web/src/lib/request-builders.ts`, `packages/web/src/ui/invocation-view.tsx`.
+Supersedes: None.
+### D83: One-time repair of the dev legacy grant rows, at the owner's request (amends D4 for dev)
+Question: Do the 12 legacy `core-invocation` rows for `test-managed` on dev stay after the operator UI review (D80)?
+Decision: No. The owner asked for a one-time repair on 2026-12-24. One DynamoDB transaction put the row the current code would write, `grantId` `1de1c6ae-0e12-770d-b6f4-58aeb94db013` (from `deriveGrantId(grantIdentityKey(...))`), with the earliest row's `grantedAt` (2026-09-21T22:22:25.694Z) and `grantedBy` (`onboard-agent-grant.mjs`), and deleted the 12 legacy rows. Each delete was conditioned on the row's shape, parameters and `grantedAt`, and the put on the key being absent, so the transaction was all-or-nothing. The Grant_Identity did not change, so IAM was not written: the operating policy hash was the same before and after, and no `GrantChanged` event was emitted. A grant of the same identity now finds the stored row by key. The ledger was backed up first to a file outside the repo, and point-in-time recovery is on. D4 stands for every other stage and for code: there is no cleanup script, and the UI and API still handle legacy rows (D80).
+Alternatives: keep the rows (D4); delete 11 and keep one random-ID row (a repeat grant would then write a second row under the derived ID); a reusable migration script (no other stage has legacy rows, so it would be unrequested code).
+Decided: 2026-12-24
+Code: None. A one-time AWS CLI transaction on `hecaton-dev-grant-ledger`.
+Supersedes: D4, for the dev ledger only.

@@ -6,6 +6,7 @@ import { loadRuntimeConfig } from './state/runtime-config-loader.js';
 import { SessionProvider } from './state/auth.js';
 import { AuthGate } from './ui/auth-gate.js';
 import { ConfigErrorScreen } from './ui/config-error-screen.js';
+import { WithMessages } from './ui/with-messages.js';
 
 export interface BootstrapOptions {
   load?: typeof loadRuntimeConfig;
@@ -24,14 +25,23 @@ export async function bootstrap(
   const root = createRoot(container);
   const result = await load();
   if (!result.ok) {
-    root.render(<ConfigErrorScreen field={result.field} message={result.message} />);
+    root.render(
+      <WithMessages>
+        <ConfigErrorScreen field={result.field} message={result.message} />
+      </WithMessages>,
+    );
     return;
   }
   root.render(
-    <SessionProvider config={result.config} {...(userManager !== undefined ? { userManager } : {})}>
-      <BrowserRouter>
-        <AuthGate config={result.config} />
-      </BrowserRouter>
-    </SessionProvider>,
+    <WithMessages>
+      <SessionProvider
+        config={result.config}
+        {...(userManager !== undefined ? { userManager } : {})}
+      >
+        <BrowserRouter>
+          <AuthGate config={result.config} />
+        </BrowserRouter>
+      </SessionProvider>
+    </WithMessages>,
   );
 }

@@ -308,7 +308,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
     - Update `.kiro/steering/structure.md` (the `packages/web` layout: `lib/`, `state/`, `ui/`, `scripts/`, `local/`) and `.kiro/steering/tech.md` (the new dependencies and the `.tsx` lint and format globs)
     - _Requirements: 1.7, 14.2, 14.3, 14.4_
 
-- [ ] 11. Manual dev sign-in (needs approval)
+- [x] 11. Manual dev sign-in (needs approval)
   - Ask the user for approval. Run `pnpm --filter @hecaton/web config:local -- --stage dev --profile temp-creds-1 --region us-east-1`, then `pnpm --filter @hecaton/web dev`, and give the user `http://localhost:5173/`
   - If the user lost the Admin_User password, they reset it through the managed login's forgot-password flow. Do not set it from the CLI without the user's approval
   - The user signs in, opens the Config_View of the dev agent and grants `cloudwatch-logs-read` with a dev log group ARN the user picks. Read the ledger row with the AWS CLI and check `grantedBy` starts with `user:` and is not a `machine:` actor. Do not print or record the `sub`

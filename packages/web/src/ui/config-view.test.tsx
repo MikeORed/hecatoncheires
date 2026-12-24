@@ -162,6 +162,88 @@ describe('ConfigView', () => {
     expect(await screen.findByText('gone')).toBeTruthy();
   });
 
+  it('shows legacy duplicate rows as one grant with a row count', async () => {
+    const core = (grantId: string, grantedAt: string) => ({
+      grantId,
+      configName: 'alpha',
+      shapeName: 'core-invocation',
+      parameters: {},
+      grantedAt,
+      grantedBy: 'onboard-agent-grant.mjs',
+    });
+    view(
+      world({
+        agent: {
+          grants: [
+            core('0190a0b0-1111-7222-8333-000000000001', '2026-09-21T22:22:25.694Z'),
+            core('0190a0b0-1111-7222-8333-000000000002', '2026-09-21T22:32:35.695Z'),
+            core('0190a0b0-1111-7222-8333-000000000003', '2026-12-19T19:45:00.427Z'),
+          ],
+        },
+      }).impl,
+    );
+    expect(await screen.findByText('3 rows')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1);
+    expect(screen.getByText('2026-12-19 19:45:00 UTC')).toBeTruthy();
+  });
+
+  it('warns that revoking the only model grant removes model access and every row', async () => {
+    const core = (grantId: string) => ({
+      grantId,
+      configName: 'alpha',
+      shapeName: 'core-invocation',
+      parameters: {},
+      grantedAt: '2026-12-24T09:00:00.000Z',
+      grantedBy: 'user:abc',
+    });
+    view(
+      world({
+        agent: {
+          grants: [
+            core('0190a0b0-1111-7222-8333-000000000001'),
+            core('0190a0b0-1111-7222-8333-000000000002'),
+          ],
+        },
+      }).impl,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+    expect(document.body.textContent).toContain('The ledger holds 2 rows');
+    expect(document.body.textContent).toContain('Bedrock model access');
+    expect(document.body.textContent).toContain('returns to deny by default');
+  });
+
+  it('gives no model-access warning for a non-model shape', async () => {
+    view(world().impl);
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+    expect(document.body.textContent).not.toContain('Bedrock model access');
+    expect(document.body.textContent).toContain('returns to deny by default');
+  });
+
+  it('keeps the page mounted while it refreshes', async () => {
+    let release: () => void = () => {};
+    let hold = false;
+    const f = world();
+    const gated: typeof fetch = async (input, init) => {
+      if (hold && String(input) === '/api/fleet') {
+        await new Promise<void>((r) => (release = r));
+      }
+      return f.impl(input, init);
+    };
+    view(gated);
+    expect(await screen.findByText('Grant a shape')).toBeTruthy();
+    hold = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(screen.getByText('Grant a shape')).toBeTruthy();
+    expect(screen.getByText('s3-prefix-read')).toBeTruthy();
+    release();
+  });
+
+  it('links back to the fleet from the breadcrumbs', async () => {
+    view(world().impl);
+    const crumb = await screen.findByRole('link', { name: 'Fleet' });
+    expect(crumb.getAttribute('href')).toBe('/');
+  });
+
   it('says so for an unknown config', async () => {
     view(world().impl, '/configs/zzz');
     expect(await screen.findByText('Unknown config')).toBeTruthy();

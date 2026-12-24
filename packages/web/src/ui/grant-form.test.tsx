@@ -4,7 +4,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AGENT_ID, errorBody, successBody } from '../test-support/fixtures.js';
 import { fakeFetch, renderWithApp, type FakeResponse } from '../test-support/helpers.js';
-import { GrantForm, TRIPPED_REASON } from './grant-form.js';
+import { groupGrants, type GrantGroup } from '../lib/grant-groups.js';
+import { ALREADY_GRANTED, GrantForm, TRIPPED_REASON } from './grant-form.js';
+
+const heldCore = groupGrants(
+  [
+    {
+      grantId: 'g',
+      configName: 'alpha',
+      shapeName: 'core-invocation',
+      parameters: {},
+      grantedAt: '2026-12-24T09:00:00.000Z',
+      grantedBy: 'user:abc',
+    },
+  ],
+  new Date('2026-12-24T10:00:00.000Z'),
+);
 
 const grantOk = successBody({
   agentId: AGENT_ID,
@@ -16,7 +31,7 @@ const grantOk = successBody({
   grantedBy: 'user:abc',
 });
 
-function setup(response: FakeResponse, breakerState = 'armed') {
+function setup(response: FakeResponse, breakerState = 'armed', groups: GrantGroup[] = []) {
   const f = fakeFetch(() => response);
   const onGranted = vi.fn();
   renderWithApp(
@@ -24,6 +39,7 @@ function setup(response: FakeResponse, breakerState = 'armed') {
       agentId={AGENT_ID}
       configName="alpha"
       breakerState={breakerState}
+      groups={groups}
       onGranted={onGranted}
     />,
     { fetch: f.impl },
@@ -72,8 +88,11 @@ describe('GrantForm', () => {
       .findDropdown()
       .findOptions()
       .map((o) => o.getElement().textContent);
-    expect(labels).toContain('core-invocation (medium risk)');
-    expect(labels).toContain('s3-prefix-read (low risk)');
+    expect(labels.some((l) => l?.includes('core-invocation') && l.includes('medium risk'))).toBe(
+      true,
+    );
+    expect(labels.some((l) => l?.includes('s3-prefix-read') && l.includes('low risk'))).toBe(true);
+    expect(labels.some((l) => l?.includes('already granted'))).toBe(false);
   });
 
   it('confirms, then sends one POST with no grantedBy and the expiry from the submit time', async () => {
@@ -123,5 +142,42 @@ describe('GrantForm', () => {
     expect(screen.getByRole('button', { name: 'Review grant' }).getAttribute('aria-disabled')).toBe(
       'true',
     );
+  });
+
+  it('gives the reason the review button is disabled', () => {
+    setup({ status: 201, body: grantOk });
+    expect(document.body.textContent).toContain('Choose a shape first');
+    chooseShape('s3-prefix-read');
+    expect(document.body.textContent).toContain('Fill in bucketArn, prefix');
+  });
+
+  it('tags a shape without parameters that is already granted', () => {
+    setup({ status: 201, body: grantOk }, 'armed', heldCore);
+    const [shape] = selects();
+    shape.openDropdown();
+    const core = shape
+      .findDropdown()
+      .findOptions()
+      .map((o) => o.getElement().textContent ?? '')
+      .find((l) => l.includes('core-invocation'));
+    expect(core).toContain('already granted');
+  });
+
+  it('says nothing changed when the grant was already held', async () => {
+    const { onGranted } = setup({ status: 201, body: grantOk }, 'armed', heldCore);
+    chooseShape('core-invocation');
+    fireEvent.click(screen.getByRole('button', { name: 'Review grant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm grant' }));
+    expect(await screen.findByText(ALREADY_GRANTED)).toBeTruthy();
+    expect(onGranted).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no notice for a new grant', async () => {
+    const { onGranted } = setup({ status: 201, body: grantOk });
+    chooseShape('core-invocation');
+    fireEvent.click(screen.getByRole('button', { name: 'Review grant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm grant' }));
+    await waitFor(() => expect(onGranted).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(ALREADY_GRANTED)).toBeNull();
   });
 });

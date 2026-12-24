@@ -16,30 +16,47 @@ import {
   buildGrantShapeBody,
   type GrantExpiryPresetId,
 } from '../lib/request-builders.js';
+import { findGroupOf, type GrantGroup } from '../lib/grant-groups.js';
 import { useApiClient } from '../state/api-context.js';
 import { ApiErrorNotice, type ApiFailure } from './api-error-notice.js';
 
 export const TRIPPED_REASON =
   'Grants are blocked while the breaker is tripped (D19). Re-arm the breaker by runbook first.';
 
-const SHAPE_OPTIONS: SelectProps.Option[] = SHAPE_CATALOG.map((s) => ({
-  value: s.shapeName,
-  label: `${s.shapeName} (${s.riskTier} risk)`,
-}));
+export const ALREADY_GRANTED =
+  'This shape was already granted with these parameters. Nothing changed: the API kept the stored grant and its expiry.';
+
 const EXPIRY_OPTIONS: SelectProps.Option[] = GRANT_EXPIRY_PRESETS.map((p) => ({
   value: p.id,
   label: p.label,
 }));
 
+function shapeOptions(configName: string, groups: readonly GrantGroup[]): SelectProps.Option[] {
+  return SHAPE_CATALOG.map((s) => {
+    // A shape without parameters has one identity per config, so it is granted or it is not.
+    const held =
+      s.requiredParameters.length === 0 &&
+      findGroupOf(groups, { configName, shapeName: s.shapeName, parameters: {} }) !== undefined;
+    return {
+      value: s.shapeName,
+      label: s.shapeName,
+      description: `${s.riskTier} risk`,
+      ...(held ? { tags: ['already granted'] } : {}),
+    };
+  });
+}
+
 export function GrantForm({
   agentId,
   configName,
   breakerState,
+  groups,
   onGranted,
 }: {
   agentId: string;
   configName: string;
   breakerState: string;
+  groups: readonly GrantGroup[];
   onGranted(): void;
 }) {
   const client = useApiClient();
@@ -49,16 +66,26 @@ export function GrantForm({
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const tripped = breakerState === 'tripped';
   const template = SHAPE_CATALOG.find((s) => s.shapeName === shape?.value);
   const required = template?.requiredParameters ?? [];
-  const complete = template !== undefined && required.every((k) => (parameters[k] ?? '') !== '');
+  const missing = required.filter((k) => (parameters[k] ?? '') === '');
+  const complete = template !== undefined && missing.length === 0;
+  const disabledReason = tripped
+    ? TRIPPED_REASON
+    : template === undefined
+      ? 'Choose a shape first'
+      : missing.length > 0
+        ? `Fill in ${missing.join(', ')}`
+        : undefined;
 
   async function submit(): Promise<void> {
     if (template === undefined || pending) return;
     setPending(true);
     setFailure(null);
+    setNotice(null);
     const body = buildGrantShapeBody({
       agentId,
       shapeName: template.shapeName,
@@ -66,6 +93,14 @@ export function GrantForm({
       expiry: (expiry.value ?? 'none') as GrantExpiryPresetId,
       now: new Date(),
     });
+    // The API answers a grant of an identity it already holds with the stored row (201), so the
+    // UI says so instead of reporting a new grant (D80).
+    const heldBefore =
+      findGroupOf(groups, {
+        configName,
+        shapeName: body.shapeName,
+        parameters: body.parameters,
+      }) !== undefined;
     const outcome = await client.grantShape(body);
     setPending(false);
     setConfirming(false);
@@ -73,6 +108,7 @@ export function GrantForm({
       setFailure(outcome);
       return;
     }
+    if (heldBefore) setNotice(ALREADY_GRANTED);
     setShape(null);
     setParameters({});
     setExpiry(EXPIRY_OPTIONS[0]);
@@ -86,7 +122,7 @@ export function GrantForm({
         <Button
           variant="primary"
           disabled={tripped || !complete}
-          disabledReason={tripped ? TRIPPED_REASON : undefined}
+          disabledReason={disabledReason}
           onClick={() => setConfirming(true)}
         >
           Review grant
@@ -96,15 +132,21 @@ export function GrantForm({
       <SpaceBetween size="m">
         {tripped && <Alert type="warning">{TRIPPED_REASON}</Alert>}
         {failure !== null && <ApiErrorNotice outcome={failure} />}
+        {notice !== null && (
+          <Alert type="info" dismissible onDismiss={() => setNotice(null)}>
+            {notice}
+          </Alert>
+        )}
         <FormField label="Shape">
           <Select
             selectedOption={shape}
-            options={SHAPE_OPTIONS}
+            options={shapeOptions(configName, groups)}
             placeholder="Choose a shape"
             disabled={tripped}
             onChange={({ detail }) => {
               setShape(detail.selectedOption);
               setParameters({});
+              setNotice(null);
             }}
           />
         </FormField>

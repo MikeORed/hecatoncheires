@@ -15,6 +15,7 @@ function View({ loads, n }: { loads: Array<() => Promise<ApiOutcome<string>>>; n
   return (
     <div>
       <span data-testid="out">{q.state === 'ok' ? q.data : q.state}</span>
+      <span data-testid="refreshing">{String(q.refreshing)}</span>
       <button onClick={q.reload}>reload</button>
     </div>
   );
@@ -44,6 +45,40 @@ describe('useApiQuery', () => {
       d.resolve({ kind: 'ok', data: 'late' });
     });
     expect(document.body.textContent).toBe('');
+  });
+
+  it('keeps the data and sets refreshing during a reload', async () => {
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const pending = [first, second];
+    let calls = 0;
+    const load = () => pending[calls++].promise;
+    render(<View loads={[load]} n={0} />);
+    await act(async () => {
+      first.resolve({ kind: 'ok', data: 'one' });
+    });
+    await act(async () => {
+      screen.getByText('reload').click();
+    });
+    expect(screen.getByTestId('out').textContent).toBe('one');
+    expect(screen.getByTestId('refreshing').textContent).toBe('true');
+    await act(async () => {
+      second.resolve({ kind: 'ok', data: 'two' });
+    });
+    expect(screen.getByTestId('out').textContent).toBe('two');
+    expect(screen.getByTestId('refreshing').textContent).toBe('false');
+  });
+
+  it('drops the data when the deps change', async () => {
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const loads = [() => first.promise, () => second.promise];
+    const { rerender } = render(<View loads={loads} n={0} />);
+    await act(async () => {
+      first.resolve({ kind: 'ok', data: 'one' });
+    });
+    rerender(<View loads={loads} n={1} />);
+    expect(screen.getByTestId('out').textContent).toBe('loading');
   });
 
   it('shows an error outcome and reloads', async () => {

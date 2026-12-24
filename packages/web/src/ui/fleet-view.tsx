@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 
+import { groupGrants } from '../lib/grant-groups.js';
 import type { FleetAgent } from '../lib/response-parsers.js';
 import { useApiClient } from '../state/api-context.js';
 import { useApiQuery } from '../state/use-api-query.js';
@@ -33,7 +34,23 @@ export function FleetView() {
         </>
       )}
       <Table<FleetAgent>
-        header={<Header variant="h1">Fleet</Header>}
+        header={
+          <Header
+            variant="h1"
+            actions={
+              <Button
+                iconName="refresh"
+                ariaLabel="Refresh"
+                loading={query.refreshing}
+                onClick={query.reload}
+              />
+            }
+          >
+            Fleet
+          </Header>
+        }
+        resizableColumns
+        wrapLines
         loading={query.state === 'loading'}
         loadingText="Loading the fleet"
         items={query.state === 'ok' ? query.data : []}
@@ -61,7 +78,12 @@ export function FleetView() {
             cell: (a) => <BreakerIndicator state={a.breakerState} />,
           },
           { id: 'models', header: 'Models', cell: (a) => a.modelIds.join(', ') },
-          { id: 'grants', header: 'Grants', cell: (a) => a.grants.length },
+          {
+            id: 'grants',
+            header: 'Grants',
+            // Counted per shape and parameters, as the policy holds them (D80).
+            cell: (a) => groupGrants(a.grants, new Date()).length,
+          },
         ]}
       />
     </SpaceBetween>

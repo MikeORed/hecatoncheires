@@ -7,6 +7,7 @@ import { vi, type Mock } from 'vitest';
 import { StaticApiClientProvider } from '../state/api-context.js';
 import { createApiClient } from '../state/api-client.js';
 import { SessionContextProvider, type Session } from '../state/auth.js';
+import { WithMessages } from '../ui/with-messages.js';
 import { validConfig } from './fixtures.js';
 
 export const TOKEN = 'tok-secret-123';
@@ -58,11 +59,13 @@ export function renderWithApp(
   const session = options.session ?? fakeSession();
   const client = createApiClient(validConfig, session, options.fetch);
   const result = render(
-    <SessionContextProvider value={session}>
-      <StaticApiClientProvider client={client} config={validConfig}>
-        <MemoryRouter initialEntries={[options.route ?? '/']}>{ui}</MemoryRouter>
-      </StaticApiClientProvider>
-    </SessionContextProvider>,
+    <WithMessages>
+      <SessionContextProvider value={session}>
+        <StaticApiClientProvider client={client} config={validConfig}>
+          <MemoryRouter initialEntries={[options.route ?? '/']}>{ui}</MemoryRouter>
+        </StaticApiClientProvider>
+      </SessionContextProvider>
+    </WithMessages>,
   );
   return { ...result, session };
 }

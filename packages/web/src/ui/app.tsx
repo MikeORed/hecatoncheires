@@ -19,6 +19,12 @@ function NotFound() {
   );
 }
 
+/** The side navigation entry a path belongs to: a Config_View sits under the Fleet. */
+export function activeNavHref(pathname: string): string {
+  if (pathname.startsWith('/configs/')) return '/';
+  return pathname;
+}
+
 /** The signed-in shell: top bar, side navigation and the routes. */
 export function App({ stage }: { stage: string }) {
   const session = useSession();
@@ -28,7 +34,14 @@ export function App({ stage }: { stage: string }) {
     <>
       <div id="top-nav">
         <TopNavigation
-          identity={{ href: '/', title: `Hecatoncheires (${stage})` }}
+          identity={{
+            href: '/',
+            title: `Hecatoncheires (${stage})`,
+            onFollow: (event) => {
+              event.preventDefault();
+              void navigate('/');
+            },
+          }}
           utilities={[
             {
               type: 'button',
@@ -42,7 +55,7 @@ export function App({ stage }: { stage: string }) {
         toolsHide
         navigation={
           <SideNavigation
-            activeHref={location.pathname}
+            activeHref={activeNavHref(location.pathname)}
             items={[
               { type: 'link', text: 'Fleet', href: '/' },
               { type: 'link', text: 'Invocations', href: '/invocations' },

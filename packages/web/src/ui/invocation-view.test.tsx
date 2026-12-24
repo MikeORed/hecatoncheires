@@ -9,7 +9,7 @@ import {
   successBody,
 } from '../test-support/fixtures.js';
 import { fakeFetch, renderWithApp } from '../test-support/helpers.js';
-import { InvocationView } from './invocation-view.js';
+import { InvocationView, rangeToWindow, validateRange } from './invocation-view.js';
 
 const NOW = new Date('2026-12-24T10:00:00.000Z');
 
@@ -37,6 +37,34 @@ const second = { ...invocationFixture, invocationId: 'inv-2', requestId: 'req-2'
 const search = () => screen.getByRole('button', { name: 'Search' });
 const searchCalls = (calls: { url: string }[]) =>
   calls.filter((c) => c.url.startsWith('/api/invocations?'));
+
+describe('rangeToWindow and validateRange', () => {
+  it('refuses a unit without a fixed length instead of reading it as hours', () => {
+    expect(() =>
+      rangeToWindow({ type: 'relative', amount: 2, unit: 'month', key: 'x' }, NOW),
+    ).toThrow(/months is not supported/);
+    expect(validateRange({ type: 'relative', amount: 2, unit: 'month', key: 'x' }, NOW)).toEqual({
+      valid: false,
+      errorMessage: 'A window in months is not supported. Use days or weeks.',
+    });
+  });
+
+  it('accepts one week and refuses two', () => {
+    expect(validateRange({ type: 'relative', amount: 1, unit: 'week', key: 'w' }, NOW)).toEqual({
+      valid: true,
+    });
+    const two = validateRange({ type: 'relative', amount: 2, unit: 'week', key: 'w' }, NOW);
+    expect(two.valid).toBe(false);
+  });
+
+  it('refuses no value and an absolute range with an empty end', () => {
+    expect(validateRange(null, NOW).valid).toBe(false);
+    expect(
+      validateRange({ type: 'absolute', startDate: '2026-12-24T00:00:00Z', endDate: '' }, NOW)
+        .valid,
+    ).toBe(false);
+  });
+});
 
 describe('InvocationView', () => {
   afterEach(() => {
@@ -93,8 +121,75 @@ describe('InvocationView', () => {
     await screen.findByText('Choose a config');
     chooseConfig();
     fireEvent.click(search());
-    expect(await screen.findByText('The window start is after its end')).toBeTruthy();
+    expect(await screen.findByText('The window end must be after its start')).toBeTruthy();
     expect(searchCalls(f.calls)).toHaveLength(0);
+  });
+
+  it('sends no request for a window longer than the API maximum', async () => {
+    const f = world([{ records: [], nextCursor: null }]);
+    renderWithApp(
+      <InvocationView
+        initialRange={{
+          type: 'absolute',
+          startDate: '2026-12-01T00:00:00.000Z',
+          endDate: '2026-12-24T00:00:00.000Z',
+        }}
+      />,
+      { fetch: f.impl },
+    );
+    await screen.findByText('Choose a config');
+    chooseConfig();
+    fireEvent.click(search());
+    expect(await screen.findByText(/longer than 7 days/)).toBeTruthy();
+    expect(searchCalls(f.calls)).toHaveLength(0);
+  });
+
+  it('shows the default window as text in the picker (Cloudscape messages loaded)', async () => {
+    const f = world();
+    renderWithApp(<InvocationView />, { fetch: f.impl });
+    const picker = createWrapper(document.body).findDateRangePicker();
+    if (picker === null) throw new Error('no picker');
+    expect(picker.findTrigger().getElement().textContent).toMatch(/last 1 hour/i);
+  });
+
+  it('keeps the results across a tab switch', async () => {
+    const f = world([{ records: [invocationFixture], nextCursor: null }]);
+    renderWithApp(<InvocationView />, { fetch: f.impl });
+    await screen.findByText('Choose a config');
+    chooseConfig();
+    fireEvent.click(search());
+    expect(await screen.findByText('req-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Lookup' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Window' }));
+    expect(screen.getByText('req-1')).toBeTruthy();
+    expect(searchCalls(f.calls)).toHaveLength(1);
+  });
+
+  it('opens a request ID from the results in the lookup tab', async () => {
+    const f = world([{ records: [invocationFixture], nextCursor: null }]);
+    renderWithApp(<InvocationView />, { fetch: f.impl });
+    await screen.findByText('Choose a config');
+    chooseConfig();
+    fireEvent.click(search());
+    fireEvent.click(await screen.findByRole('link', { name: 'req-1' }));
+    await waitFor(() => expect(f.calls.some((c) => c.url === '/api/invocations/req-1')).toBe(true));
+    // The lookup tab is active, with the ID filled in, and shows the record (Model is in both
+    // the hidden results table and the record).
+    expect(screen.getByRole('tab', { name: 'Lookup' }).getAttribute('aria-selected')).toBe('true');
+    const lookupInput = createWrapper(document.body)
+      .findAllInputs()
+      .find((i) => i.getInputValue() === 'req-1');
+    expect(lookupInput).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('model-x').length).toBe(2));
+  });
+
+  it('shows times in UTC to the second', async () => {
+    const f = world([{ records: [invocationFixture], nextCursor: null }]);
+    renderWithApp(<InvocationView />, { fetch: f.impl });
+    await screen.findByText('Choose a config');
+    chooseConfig();
+    fireEvent.click(search());
+    expect(await screen.findByText('2026-12-24 09:30:00 UTC')).toBeTruthy();
   });
 
   it('looks up one invocation by request ID', async () => {

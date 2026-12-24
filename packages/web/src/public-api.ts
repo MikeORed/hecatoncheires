@@ -9,3 +9,5 @@ export * from './lib/api-outcome.js';
 export * from './lib/oidc-settings.js';
 export * from './lib/request-builders.js';
 export * from './lib/breaker-notices.js';
+export * from './lib/grant-groups.js';
+export * from './lib/format.js';

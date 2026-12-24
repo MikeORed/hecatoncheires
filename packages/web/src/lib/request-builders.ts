@@ -1,4 +1,4 @@
-import { SHAPE_CATALOG, ValidationError } from '@hecaton/core';
+import { SHAPE_CATALOG, TELEMETRY_LIMITS, ValidationError } from '@hecaton/core';
 
 export const GRANT_EXPIRY_PRESETS = [
   { id: '1h', label: '1 hour', ms: 3_600_000 },
@@ -77,19 +77,34 @@ export function buildRevokeShapeBody(agentId: string, grantId: string): RevokeSh
   return { agentId, grantId };
 }
 
-/** Throws ValidationError when from is after to. Times are ISO 8601 with a Z offset. */
+/** The longest window the API accepts, in milliseconds (`validateWindowQuery` in core). */
+export const MAX_INVOCATION_WINDOW_MS = TELEMETRY_LIMITS.invocationQueryMaxWindowDays * 86_400_000;
+
+export const WINDOW_NOT_ORDERED = 'The window end must be after its start';
+export const WINDOW_TOO_LONG = `The window is longer than ${TELEMETRY_LIMITS.invocationQueryMaxWindowDays} days, the most the API accepts`;
+
+/**
+ * The same rules as the API's `validateWindowQuery`, so a bad window is refused before a request:
+ * the end is after the start and the span is at most the API maximum. Returns the reason, or null.
+ */
+export function invocationWindowProblem(from: Date, to: Date): string | null {
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+    return 'The window needs a valid start and end';
+  }
+  if (to.getTime() <= from.getTime()) return WINDOW_NOT_ORDERED;
+  if (to.getTime() - from.getTime() > MAX_INVOCATION_WINDOW_MS) return WINDOW_TOO_LONG;
+  return null;
+}
+
+/** Throws ValidationError for a window the API would refuse. Times are ISO 8601 with a Z offset. */
 export function buildInvocationWindowQuery(input: {
   configName: string;
   from: Date;
   to: Date;
   cursor?: string;
 }): InvocationWindowQuery {
-  if (Number.isNaN(input.from.getTime()) || Number.isNaN(input.to.getTime())) {
-    throw new ValidationError('The window needs a valid start and end');
-  }
-  if (input.from.getTime() > input.to.getTime()) {
-    throw new ValidationError('The window start is after its end');
-  }
+  const problem = invocationWindowProblem(input.from, input.to);
+  if (problem !== null) throw new ValidationError(problem);
   return {
     configName: input.configName,
     from: input.from.toISOString(),

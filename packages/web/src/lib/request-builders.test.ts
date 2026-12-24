@@ -89,14 +89,32 @@ describe('buildInvocationWindowQuery', () => {
       to: '2026-12-24T10:00:00.000Z',
     });
   });
-  it('refuses from after to', () => {
+  it('refuses from after to, and an empty window, as the API does', () => {
     expect(() =>
       buildInvocationWindowQuery({ configName: 'c', from: now, to: new Date(now.getTime() - 1) }),
     ).toThrow(ValidationError);
+    expect(() => buildInvocationWindowQuery({ configName: 'c', from: now, to: now })).toThrow(
+      'The window end must be after its start',
+    );
+  });
+  it('accepts exactly 7 days and refuses one millisecond more', () => {
+    const week = 7 * 86_400_000;
+    const from = new Date(now.getTime() - week);
+    expect(buildInvocationWindowQuery({ configName: 'c', from, to: now }).from).toBe(
+      from.toISOString(),
+    );
+    expect(() =>
+      buildInvocationWindowQuery({ configName: 'c', from: new Date(from.getTime() - 1), to: now }),
+    ).toThrow(/longer than 7 days/);
   });
   it('passes a cursor', () => {
     expect(
-      buildInvocationWindowQuery({ configName: 'c', from: now, to: now, cursor: 'k' }).cursor,
+      buildInvocationWindowQuery({
+        configName: 'c',
+        from: new Date(now.getTime() - 1),
+        to: now,
+        cursor: 'k',
+      }).cursor,
     ).toBe('k');
   });
 });

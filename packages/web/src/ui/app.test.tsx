@@ -6,7 +6,7 @@ import { validConfig } from '../test-support/fixtures.js';
 import { fakeFetch, fakeSession, renderWithApp } from '../test-support/helpers.js';
 import { SessionContextProvider } from '../state/auth.js';
 import { ApiErrorNotice } from './api-error-notice.js';
-import { App } from './app.js';
+import { App, activeNavHref } from './app.js';
 import { AuthGate } from './auth-gate.js';
 
 describe('AuthGate', () => {
@@ -47,6 +47,14 @@ describe('ApiErrorNotice', () => {
   it('renders the contract error with the status', () => {
     render(<ApiErrorNotice outcome={{ kind: 'contract-error', status: 502, reason: 'x' }} />);
     expect(screen.getByText(/does not understand \(status 502\)/)).toBeTruthy();
+  });
+});
+
+describe('activeNavHref', () => {
+  it('puts a Config_View under the Fleet entry and keeps other paths', () => {
+    expect(activeNavHref('/configs/alpha')).toBe('/');
+    expect(activeNavHref('/invocations')).toBe('/invocations');
+    expect(activeNavHref('/')).toBe('/');
   });
 });
 

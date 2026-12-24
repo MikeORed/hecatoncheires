@@ -10,6 +10,7 @@ import {
 import { SHAPE_CATALOG, arbEnrichedInvocation, arbGrantRecord } from '@hecaton/core';
 import {
   GRANT_EXPIRY_PRESETS,
+  MAX_INVOCATION_WINDOW_MS,
   buildGrantShapeBody,
   buildInvocationWindowQuery,
   buildRevokeShapeBody,
@@ -54,8 +55,13 @@ describe('Property 12: UI and API agree', () => {
             expiry,
             now: a,
           });
-          const [from, to] = a.getTime() <= b.getTime() ? [a, b] : [b, a];
-          const query = buildInvocationWindowQuery({ configName, from, to });
+          // A window the builder accepts: 1 ms up to the API maximum after `a`.
+          const span = 1 + (Math.abs(b.getTime()) % MAX_INVOCATION_WINDOW_MS);
+          const query = buildInvocationWindowQuery({
+            configName,
+            from: a,
+            to: new Date(a.getTime() + span),
+          });
           return (
             GrantShapeRequestSchema.safeParse(grantBody).success &&
             RevokeShapeRequestSchema.safeParse(buildRevokeShapeBody(agentId, grantId)).success &&

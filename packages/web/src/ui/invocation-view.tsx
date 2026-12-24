@@ -9,14 +9,16 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { buildInvocationWindowQuery } from '../lib/request-builders.js';
+import { formatInstant } from '../lib/format.js';
+import { buildInvocationWindowQuery, invocationWindowProblem } from '../lib/request-builders.js';
 import type { Invocation } from '../lib/response-parsers.js';
 import { useApiClient } from '../state/api-context.js';
 import { useApiQuery } from '../state/use-api-query.js';
@@ -29,6 +31,10 @@ const UNIT_MS = {
   day: 86_400_000,
   week: 604_800_000,
 } as const;
+type WindowUnit = keyof typeof UNIT_MS;
+
+/** The units the picker offers. A month or a year is longer than the API maximum of 7 days. */
+const WINDOW_UNITS: WindowUnit[] = ['minute', 'hour', 'day', 'week'];
 
 const DEFAULT_RANGE: DateRangePickerProps.Value = {
   type: 'relative',
@@ -44,7 +50,14 @@ const RELATIVE_OPTIONS: DateRangePickerProps.RelativeOption[] = [
   { key: 'last-7-days', amount: 7, unit: 'day', type: 'relative' },
 ];
 
-/** The window a picker value stands for, at `now`. */
+function isWindowUnit(unit: string): unit is WindowUnit {
+  return Object.prototype.hasOwnProperty.call(UNIT_MS, unit);
+}
+
+/**
+ * The window a picker value stands for, at `now`. Throws ValidationError for a unit with no fixed
+ * length (month, year): the old fallback read "2 months" as 2 hours.
+ */
 export function rangeToWindow(
   value: DateRangePickerProps.Value,
   now: Date,
@@ -52,11 +65,38 @@ export function rangeToWindow(
   if (value.type === 'absolute') {
     return { from: new Date(value.startDate), to: new Date(value.endDate) };
   }
-  const unit = value.unit in UNIT_MS ? UNIT_MS[value.unit as keyof typeof UNIT_MS] : UNIT_MS.hour;
-  return { from: new Date(now.getTime() - value.amount * unit), to: now };
+  if (!isWindowUnit(value.unit)) {
+    throw new ValidationError(`A window in ${value.unit}s is not supported. Use days or weeks.`);
+  }
+  return { from: new Date(now.getTime() - value.amount * UNIT_MS[value.unit]), to: now };
 }
 
-function WindowTab({ initialRange }: { initialRange: DateRangePickerProps.Value }) {
+/** The picker's own check, with the API's rules, so a bad range is refused in the picker. */
+export function validateRange(
+  value: DateRangePickerProps.Value | null,
+  now: Date,
+): DateRangePickerProps.ValidationResult {
+  if (value === null) return { valid: false, errorMessage: 'Choose a window' };
+  if (value.type === 'absolute' && (value.startDate === '' || value.endDate === '')) {
+    return { valid: false, errorMessage: 'Choose a start and an end' };
+  }
+  try {
+    const { from, to } = rangeToWindow(value, now);
+    const problem = invocationWindowProblem(from, to);
+    return problem === null ? { valid: true } : { valid: false, errorMessage: problem };
+  } catch (e) {
+    if (e instanceof ValidationError) return { valid: false, errorMessage: e.message };
+    throw e;
+  }
+}
+
+function WindowTab({
+  initialRange,
+  onOpen,
+}: {
+  initialRange: DateRangePickerProps.Value;
+  onOpen(requestId: string): void;
+}) {
   const client = useApiClient();
   const [params] = useSearchParams();
   const fleet = useApiQuery(() => client.listFleet(), [client]);
@@ -130,7 +170,8 @@ function WindowTab({ initialRange }: { initialRange: DateRangePickerProps.Value 
           <DateRangePicker
             value={range}
             relativeOptions={RELATIVE_OPTIONS}
-            isValidRange={() => ({ valid: true })}
+            customRelativeRangeUnits={WINDOW_UNITS}
+            isValidRange={(v) => validateRange(v, new Date())}
             onChange={({ detail }) => setRange(detail.value)}
             placeholder="Choose a window"
           />
@@ -149,25 +190,53 @@ function WindowTab({ initialRange }: { initialRange: DateRangePickerProps.Value 
       {invalid !== null && <Alert type="error">{invalid}</Alert>}
       {failure !== null && <ApiErrorNotice outcome={failure} />}
       <Table<Invocation>
+        header={
+          <Header
+            counter={searched ? `(${rows.length}${cursor !== null ? '+' : ''})` : undefined}
+            description="Oldest first, as the API returns them. Times are UTC. Open a request ID for its record."
+          >
+            Results
+          </Header>
+        }
         items={rows}
         trackBy="invocationId"
+        variant="container"
+        resizableColumns
+        wrapLines
+        stickyHeader
         loading={loading && rows.length === 0}
+        loadingText="Loading invocations"
         empty={
           <Box textAlign="center">
             {searched ? 'No invocations in this window' : 'Search to list invocations'}
           </Box>
         }
         columnDefinitions={[
-          { id: 'time', header: 'Time', cell: (r) => r.occurredAt },
-          { id: 'requestId', header: 'Request ID', cell: (r) => r.requestId },
-          { id: 'model', header: 'Model', cell: (r) => r.foundationModelId },
-          { id: 'operation', header: 'Operation', cell: (r) => r.operation ?? '' },
-          { id: 'in', header: 'Input tokens', cell: (r) => r.inputTokens },
-          { id: 'out', header: 'Output tokens', cell: (r) => r.outputTokens },
-          { id: 'latency', header: 'Latency (ms)', cell: (r) => r.latencyMs ?? '' },
-          { id: 'stop', header: 'Stop reason', cell: (r) => r.stopReason ?? '' },
-          { id: 'guardrail', header: 'Guardrail', cell: (r) => r.guardrail.outcome },
-          { id: 'tools', header: 'Tools', cell: (r) => r.toolNames.join(', ') },
+          { id: 'time', header: 'Time', cell: (r) => formatInstant(r.occurredAt), width: 190 },
+          {
+            id: 'requestId',
+            header: 'Request ID',
+            cell: (r) => (
+              <Link
+                onFollow={(e) => {
+                  e.preventDefault();
+                  onOpen(r.requestId);
+                }}
+                href="#"
+              >
+                {r.requestId}
+              </Link>
+            ),
+            width: 320,
+          },
+          { id: 'model', header: 'Model', cell: (r) => r.foundationModelId, minWidth: 160 },
+          { id: 'operation', header: 'Operation', cell: (r) => r.operation ?? '', width: 140 },
+          { id: 'in', header: 'Input tokens', cell: (r) => r.inputTokens, width: 120 },
+          { id: 'out', header: 'Output tokens', cell: (r) => r.outputTokens, width: 130 },
+          { id: 'latency', header: 'Latency (ms)', cell: (r) => r.latencyMs ?? '', width: 120 },
+          { id: 'stop', header: 'Stop reason', cell: (r) => r.stopReason ?? '', width: 120 },
+          { id: 'guardrail', header: 'Guardrail', cell: (r) => r.guardrail.outcome, width: 110 },
+          { id: 'tools', header: 'Tools', cell: (r) => r.toolNames.join(', '), minWidth: 120 },
         ]}
       />
       {cursor !== null && (
@@ -179,47 +248,74 @@ function WindowTab({ initialRange }: { initialRange: DateRangePickerProps.Value 
   );
 }
 
-function LookupTab() {
+interface Lookup {
+  requestId: string;
+  setRequestId(value: string): void;
+  loading: boolean;
+  record: Invocation | null;
+  notFound: boolean;
+  failure: ApiFailure | null;
+  run(id: string): Promise<void>;
+}
+
+/** The lookup state. It lives in InvocationView so the window tab can open a request ID. */
+function useLookup(): Lookup {
   const client = useApiClient();
   const [requestId, setRequestId] = useState('');
   const [loading, setLoading] = useState(false);
   const [record, setRecord] = useState<Invocation | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
-  async function lookup(): Promise<void> {
-    setLoading(true);
-    setRecord(null);
-    setNotFound(false);
-    setFailure(null);
-    const outcome = await client.getInvocation(requestId.trim());
-    setLoading(false);
-    if (outcome.kind === 'ok') setRecord(outcome.data);
-    else if (outcome.kind === 'api-error' && outcome.code === 'INVOCATION_NOT_FOUND')
-      setNotFound(true);
-    else setFailure(outcome);
-  }
+  const run = useCallback(
+    async (id: string): Promise<void> => {
+      setLoading(true);
+      setRecord(null);
+      setNotFound(false);
+      setFailure(null);
+      const outcome = await client.getInvocation(id.trim());
+      if (!alive.current) return;
+      setLoading(false);
+      if (outcome.kind === 'ok') setRecord(outcome.data);
+      else if (outcome.kind === 'api-error' && outcome.code === 'INVOCATION_NOT_FOUND')
+        setNotFound(true);
+      else setFailure(outcome);
+    },
+    [client],
+  );
 
+  return { requestId, setRequestId, loading, record, notFound, failure, run };
+}
+
+function LookupTab({ lookup }: { lookup: Lookup }) {
+  const { requestId, record } = lookup;
   return (
     <SpaceBetween size="m">
       <FormField label="Request ID">
-        <Input value={requestId} onChange={({ detail }) => setRequestId(detail.value)} />
+        <Input value={requestId} onChange={({ detail }) => lookup.setRequestId(detail.value)} />
       </FormField>
       <Button
         variant="primary"
         disabled={requestId.trim() === ''}
-        loading={loading}
-        onClick={() => void lookup()}
+        loading={lookup.loading}
+        onClick={() => void lookup.run(requestId)}
       >
         Look up
       </Button>
-      {notFound && <Alert type="info">No invocation with this request ID</Alert>}
-      {failure !== null && <ApiErrorNotice outcome={failure} />}
+      {lookup.notFound && <Alert type="info">No invocation with this request ID</Alert>}
+      {lookup.failure !== null && <ApiErrorNotice outcome={lookup.failure} />}
       {record !== null && (
         <KeyValuePairs
           columns={3}
           items={[
-            { label: 'Time', value: record.occurredAt },
+            { label: 'Time', value: formatInstant(record.occurredAt) },
             { label: 'Request ID', value: record.requestId },
             { label: 'Model', value: record.foundationModelId },
             { label: 'Operation', value: record.operation ?? '' },
@@ -242,13 +338,37 @@ export function InvocationView({
   /** Test seam. The default is the last hour. */
   initialRange?: DateRangePickerProps.Value;
 }) {
+  const [activeTab, setActiveTab] = useState('window');
+  const lookup = useLookup();
   return (
     <SpaceBetween size="m">
       <Header variant="h1">Invocations</Header>
       <Tabs
+        activeTabId={activeTab}
+        onChange={({ detail }) => setActiveTab(detail.activeTabId)}
         tabs={[
-          { id: 'window', label: 'Window', content: <WindowTab initialRange={initialRange} /> },
-          { id: 'lookup', label: 'Lookup', content: <LookupTab /> },
+          {
+            id: 'window',
+            label: 'Window',
+            // Lazy keeps a tab mounted once shown, so the results survive a tab switch.
+            contentRenderStrategy: 'lazy',
+            content: (
+              <WindowTab
+                initialRange={initialRange}
+                onOpen={(requestId) => {
+                  lookup.setRequestId(requestId);
+                  setActiveTab('lookup');
+                  void lookup.run(requestId);
+                }}
+              />
+            ),
+          },
+          {
+            id: 'lookup',
+            label: 'Lookup',
+            contentRenderStrategy: 'lazy',
+            content: <LookupTab lookup={lookup} />,
+          },
         ]}
       />
     </SpaceBetween>
