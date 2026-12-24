@@ -623,3 +623,59 @@ Alternatives: classic hosted UI from the start (older pages, no gain); custom br
 Decided: 2026-12-24
 Code: `packages/cdk/lib/constructs/operator-auth.construct.ts`
 Supersedes: None. Not yet checked on a real deploy (task 10.1).
+
+### D67: The Web stack owns the hosted SPA app client
+Question: How does the SPA client get the CloudFront URL as its callback URL, without a custom domain?
+Decision: The `Hecaton-{Stage}-Web` stack creates its own public app client in the SharedInfra user pool, with the distribution's domain as its callback and sign-out URL, plus its own `CfnManagedLoginBranding`. The Web stack already depends on SharedInfra, so no reference points back and one deploy is enough. The SharedInfra SPA client keeps `http://localhost:5173/` for local development on non-prod stages. The Cognito authorizer validates the pool and the scope, not the issuing client, and the actor stays `user:{sub}`. The project does not use a custom domain, so the CloudFront domain is only known inside the Web stack. Risk: a re:Post community answer says extra clients cannot get a managed login style, and the 3.1-2a deploy contradicts it (`SpaBranding` on a non-default client rendered). Check it on the first 2b-2 deploy and record the result here.
+Alternatives: two deploys with a `-c webOrigin=` context value fed back to SharedInfra (a forgotten flag removes the callback URL, the same failure mode as the `manageConfigRecorder` near-miss of 3.1-2a task 10.1); a custom resource that calls `UpdateUserPoolClient` (the call resets every field it is not given, and the next SharedInfra deploy undoes the change); a custom domain (the project abstains from one).
+Decided: 2026-12-24
+Code: None (planning decision). Delivered by spec 3.1-2b-2.
+Supersedes: None. Closes the approach question of DEF-P3-32.
+
+### D68: Spec 3.1-2b is split into a local UI (2b-1) and its hosting (2b-2)
+Question: Is the operator web UI one spec, and in what order are the UI and its hosting built?
+Decision: Two specs. 3.1-2b-1 (`operator-ui-local`) builds the SPA in `packages/web`: toolchain, sign-in, the read views, grant and revoke, and tests. It runs with the Vite dev server against the dev API through the existing localhost callback, with a dev proxy that maps `/api/*` the way CloudFront will. It closes DEF-P3-34 with a real browser sign-in. 3.1-2b-2 (`operator-ui-hosting`) adds the `Hecaton-{Stage}-Web` stack: private S3 bucket, CloudFront with origin access control, `/api/*` routing, `config.json` at deploy time, the headers policy, and the hosted client (D67). It closes DEF-P3-32. D51 is confirmed as read: grant and revoke are in the first release, re-arm is not. The split keeps each spec readable as one step of the example and gives a working UI before any hosting exists.
+Alternatives: one spec (a new framework, auth library, four screens, a form and a stack in one review); hosting first (nothing to host and no way to check sign-in).
+Decided: 2026-12-24
+Code: None (planning decision).
+Supersedes: The single 3.1-2b row of `.phase3-planning/phase3-plan.md`.
+
+### D69: The UI request shapes are checked against the API schemas by a contract test
+Question: How do the web package's requests stay in step with the API request schemas, when web cannot import api?
+Decision: A cross-package test in the root `test/` folder runs the output of the web request builders through the api request schemas (`GrantShapeRequestSchema`, `RevokeShapeRequestSchema`, `QueryInvocationsRequestSchema`) and runs api response mapper output through the web response parsers. The schemas stay in the api HTTP adapters, which own their DTOs (`structure.md`).
+Alternatives: move the HTTP request schemas into core (breaks the rule that adapters own their DTOs); hand-kept duplicate types with no check (drift goes unnoticed).
+Decided: 2026-12-24
+Code: None (planning decision). Delivered by spec 3.1-2b-1.
+Supersedes: None.
+
+### D70: The REST API moves to a Regional endpoint behind the UI's CloudFront
+Question: Which API Gateway endpoint type sits behind the Web stack's CloudFront distribution?
+Decision: `REGIONAL`, set in 3.1-2b-2. Today the `RestApi` sets no endpoint type, so it is edge-optimized, which puts a second, AWS-managed CloudFront distribution behind ours. A Regional API behind your own distribution is the documented AWS pattern.
+Alternatives: keep edge-optimized (two CloudFront hops, and a setup the example should not teach).
+Decided: 2026-12-24
+Code: None (planning decision). Delivered by spec 3.1-2b-2.
+Supersedes: None.
+
+### D71: The SPA signs in with react-oidc-context and oidc-client-ts
+Question: Which library runs the authorization code flow with PKCE in the SPA?
+Decision: `react-oidc-context` on `oidc-client-ts`, a standards-based OIDC client, so the pattern carries over to any OIDC provider. The SPA requests only the scopes its screens use (`openid`, `hecaton/read`, `hecaton/grant`), not `hecaton/rearm`.
+Alternatives: Amplify JS (rejected by D48 as heavier than one sign-in flow needs); a hand-written PKCE flow (more code to get wrong).
+Decided: 2026-12-24
+Code: None (planning decision). Delivered by spec 3.1-2b-1.
+Supersedes: None.
+
+### D72: A CloudFront Function maps `/api/*` onto the API stage path
+Question: How does the browser path `/api/{route}` reach the API Gateway path `/{stage}/{route}`?
+Decision: A CloudFront Function on the `/api/*` behavior rewrites the URI. CloudFront can add an origin path but cannot remove a path prefix. The function is not Lambda@Edge, so D48 holds. The behavior uses the managed `CachingDisabled` cache policy and the `AllViewerExceptHostHeader` origin request policy, which forwards the `Authorization` header and not the viewer's Host header. The Vite dev proxy of 3.1-2b-1 applies the same mapping.
+Alternatives: one cache behavior per API route with an origin path (UI routes collide with API paths, and the routing spreads over many behaviors); an `/api` resource prefix in API Gateway (a breaking path change for machine callers).
+Decided: 2026-12-24
+Code: None (planning decision). Delivered by spec 3.1-2b-2.
+Supersedes: The plain `/api/*` routing sentence of D48.
+
+### D73: The config dashboard URL is built by one pure function in core
+Question: How does the UI link to the per-config dashboards (DEF-P3-30)?
+Decision: A pure function in core builds the console URL from the region and `NamingGenerator.configDashboardName()`. The `ConfigDashboard` construct and the UI both call it, so the UI reads no stack outputs. The `ConfigDashboardUrl` output stays.
+Alternatives: read the `ConfigDashboardUrl` outputs at deploy time into `config.json` (one entry per config, and a redeploy of the UI for each new config); keep the URL builder in the CDK construct and copy it into web (two copies).
+Decided: 2026-12-24
+Code: None (planning decision). Delivered by spec 3.1-2b-1.
+Supersedes: None. Closes the approach question of DEF-P3-30.
