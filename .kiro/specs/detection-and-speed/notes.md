@@ -58,7 +58,7 @@ Synth tests extended in 11.6: names (sensitive-tool rule name), tags (rule), not
 
 ## Task 13.3: live run (Requirements 14.1 to 14.6, 14.9, 14.10)
 
-Date: 2026-12-22. Account 723944466306, us-east-1, stage `itest`. Command: `HECATON_LIVE=1 AWS_PROFILE=core pnpm test:live detection-and-speed` (one file; the other live files did not run).
+Date: 2026-12-22. Account <account-id>, us-east-1, stage `itest`. Command: `HECATON_LIVE=1 AWS_PROFILE=core pnpm test:live detection-and-speed` (one file; the other live files did not run).
 
 Result: passed. `Test Files 1 passed (1)`, `Tests 1 passed (1)`, 1,490 s in total (973 s in the test body, the rest deploy and destroy). Budget: 27 of 60 synthetic records and 4 of 4 alarm waits, by the test's own count.
 
@@ -93,6 +93,6 @@ Measured times:
 
 Detection_Floor with the measured parts: 12.8 s (log delivery, DEF-P2-06) + 60 s (alarm period) + 36 s (CloudWatch evaluation, the larger sample) + 1 s (Breaker) = about 110 s, down from the assumed 138 s. The design's Detection_Floor table, worked example, bound N and notification volume now use these values. The planning documents (`.initial-planning/`, `.phase3-planning/`) held no assumed evaluation or Breaker time to replace: `phase3-plan.md` states only the 12.8 s log delivery figure. Task 14.2 should take the floor from this section when it writes the limitations section.
 
-Teardown: global teardown ran `cdk destroy --all` and the cleanup helper. Both stacks reached `DELETE_COMPLETE` (AgentConfig-TestManaged 14:43:37, SharedInfra 14:47:31). The cleanup report showed `deleted` for the three tables (`hecaton-itest-grant-ledger`, `hecaton-itest-agent-registry`, `hecaton-itest-invocation-store`), the log group `/aws/bedrock/invocations/itest` and the bucket `hecaton-itest-bedrock-logs-overflow-723944466306-us-east-1`. These were retained resources that the destroy left behind, and the helper removed them. A check after the run found no `Hecaton-Itest` stack in any state other than `DELETE_COMPLETE`, and no DynamoDB table, log group or S3 bucket whose name contains `itest`.
+Teardown: global teardown ran `cdk destroy --all` and the cleanup helper. Both stacks reached `DELETE_COMPLETE` (AgentConfig-TestManaged 14:43:37, SharedInfra 14:47:31). The cleanup report showed `deleted` for the three tables (`hecaton-itest-grant-ledger`, `hecaton-itest-agent-registry`, `hecaton-itest-invocation-store`), the log group `/aws/bedrock/invocations/itest` and the bucket `hecaton-itest-bedrock-logs-overflow-<account-id>-us-east-1`. These were retained resources that the destroy left behind, and the helper removed them. A check after the run found no `Hecaton-Itest` stack in any state other than `DELETE_COMPLETE`, and no DynamoDB table, log group or S3 bucket whose name contains `itest`.
 
 Two earlier attempts the same day failed before anything was deployed. The first had no AWS region in the shell. In the second, the CDK child process could not find `pnpm` on the PATH. Its teardown ran, and the cleanup report showed every resource `absent`. The run above put a temporary `pnpm.cmd` shim (`corepack pnpm %*`) on the PATH of the shell only.

@@ -4,7 +4,7 @@
 
 Status: **done. Count = 0, so no backfill is needed (Requirement 14.4).** The user ran the scan; the agent shell did not run any AWS command. No AWS data was modified.
 
-Read-only scan, run by the user against the dev account (723944466306):
+Read-only scan, run by the user against the dev account (<account-id>):
 
 ```powershell
 aws dynamodb scan --table-name hecaton-dev-grant-ledger --filter-expression "attribute_exists(expiresAt)" --select COUNT --profile core --region us-east-1
@@ -47,5 +47,5 @@ Timings: whole command about 19m54s (deploy about 528s per the CDK total, then t
 DEF-P3-02: **stays open**. The per-profile scenario did not run. It closes only if a second model binding is added to the itest seed and the live test is rerun. The fallback (invoking the breaker Lambda directly) was not needed; `SetAlarmState` worked on the composite and the alarm action fired.
 Cleanup (read-only AWS CLI checks after the run):
 - No `Hecaton-Itest-*` stack remains in CloudFormation (only `Hecaton-Dev-*` and unrelated stacks).
-- The harness cleanup report shows `hecaton-itest-grant-ledger` and `hecaton-itest-agent-registry` deleted, log group `/aws/bedrock/invocations/itest` deleted, and bucket `hecaton-itest-bedrock-logs-overflow-723944466306-us-east-1` deleted. The CLI confirms no itest tables or buckets remain.
+- The harness cleanup report shows `hecaton-itest-grant-ledger` and `hecaton-itest-agent-registry` deleted, log group `/aws/bedrock/invocations/itest` deleted, and bucket `hecaton-itest-bedrock-logs-overflow-<account-id>-us-east-1` deleted. The CLI confirms no itest tables or buckets remain.
 - **Leftover**: Lambda log groups `/aws/lambda/hecaton-itest-*` (breaker-trip, enrich-invocation-log, expire-grants, grant-shape, query-breaker-state, rearm-breaker, revoke-shape) and about ten `/aws/lambda/Hecaton-Itest-AgentConfig-PolicyModulatorRegistryS-*` groups still exist. The Lambda service creates these, so CloudFormation does not own them. They are cheap, but they are not removed by the cleanup. Decide whether to add them to the cleanup step.

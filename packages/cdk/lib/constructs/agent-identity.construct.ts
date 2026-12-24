@@ -92,6 +92,7 @@ export class AgentIdentity extends Construct {
     const bedrockInvokeActions = ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'];
 
     const permissionBoundary = new iam.ManagedPolicy(this, 'PermissionBoundary', {
+      managedPolicyName: naming.agentBoundaryPolicyName(configName),
       statements: [
         // Invoking THROUGH an (application/system) inference profile authorizes
         // against BOTH the profile resource AND each backing foundation-model

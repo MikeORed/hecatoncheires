@@ -148,7 +148,7 @@ module.exports = {
     },
     // @hecaton/web: cannot import from api or cdk
     {
-      files: ['packages/web/**/*.ts'],
+      files: ['packages/web/**/*.ts', 'packages/web/**/*.tsx'],
       rules: {
         'no-restricted-imports': [
           'error',
@@ -174,6 +174,11 @@ module.exports = {
           },
         ],
       },
+    },
+    // React hooks rules for the web screens
+    {
+      files: ['packages/web/**/*.tsx'],
+      extends: ['plugin:react-hooks/recommended'],
     },
   ],
   ignorePatterns: ['dist/', 'node_modules/', '*.js', '!.eslintrc.js'],

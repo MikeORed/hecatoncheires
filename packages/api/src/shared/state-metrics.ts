@@ -1,5 +1,10 @@
-﻿import { METRIC_DIMENSIONS, STATE_METRICS, grantIdentityKey } from '@hecaton/core';
-import type { GrantIdentityInput } from '@hecaton/core';
+﻿import {
+  BREAKER_STATE_GAUGE,
+  METRIC_DIMENSIONS,
+  STATE_METRICS,
+  grantIdentityKey,
+} from '@hecaton/core';
+import type { BreakerGaugeState, GrantIdentityInput } from '@hecaton/core';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
 
 /**
@@ -43,6 +48,22 @@ export function emitBreakerTripCount(
   stage: string,
 ): Promise<void> {
   return emitStateMetric(emitter, STATE_METRICS.breakerTripCount, 1, configName, stage);
+}
+
+/** Emits one `BreakerState` datum: 1 for tripped, 0 for armed. Best-effort, never throws. */
+export function emitBreakerState(
+  emitter: MetricEmitterPort,
+  state: BreakerGaugeState,
+  configName: string,
+  stage: string,
+): Promise<void> {
+  return emitStateMetric(
+    emitter,
+    STATE_METRICS.breakerState,
+    BREAKER_STATE_GAUGE[state],
+    configName,
+    stage,
+  );
 }
 
 /** Emits `ActiveGrantCount`: the number of distinct Grant_Identities in the rows. */

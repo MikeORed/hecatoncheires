@@ -289,7 +289,7 @@ describe('DriftStateDetectedDetailSchema', () => {
     expect(
       DriftStateDetectedDetailSchema.safeParse({
         ...detail,
-        findings: [{ code: 'missing-boundary' }],
+        findings: [{ code: 'missing-boundary' }, { code: 'wrong-boundary' }],
       }).success,
     ).toBe(true);
   });
@@ -304,6 +304,7 @@ describe('Ops_Event detail schemas', () => {
       'shapeName',
       'action',
       'timestamp',
+      'actor',
     ]);
     expect(Object.keys(CapabilityChangedDetailSchema.shape)).toEqual([
       ...envelope,

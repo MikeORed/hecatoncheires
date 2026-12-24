@@ -6,7 +6,8 @@ export type RoleComplianceResult = 'COMPLIANT' | 'NON_COMPLIANT' | 'NOT_APPLICAB
 export type RoleComplianceFinding =
   | { code: 'missing-tag'; tagKey: string }
   | { code: 'wrong-tag-value'; tagKey: string }
-  | { code: 'missing-boundary' };
+  | { code: 'missing-boundary' }
+  | { code: 'wrong-boundary' };
 
 export interface RoleComplianceInput {
   readonly stage: string;
@@ -28,6 +29,13 @@ const AGENT_TYPE_RECORD: Record<AgentType, true> = {
   'agentcore-runtime': true,
 };
 const AGENT_TYPES = Object.keys(AGENT_TYPE_RECORD);
+
+/** Text after the first :policy/, or undefined when absent (which never matches). */
+function boundaryPolicyName(arn: string): string | undefined {
+  const marker = ':policy/';
+  const i = arn.indexOf(marker);
+  return i === -1 ? undefined : arn.slice(i + marker.length);
+}
 
 /**
  * Evaluates whether an agent role carries the tags and permissions boundary the platform
@@ -59,6 +67,10 @@ export function evaluateRoleCompliance(input: RoleComplianceInput): RoleComplian
   }
   if (input.permissionsBoundaryArn === undefined || input.permissionsBoundaryArn === '') {
     findings.push({ code: 'missing-boundary' });
+  } else if (
+    boundaryPolicyName(input.permissionsBoundaryArn) !== naming.agentBoundaryPolicyName(configName)
+  ) {
+    findings.push({ code: 'wrong-boundary' });
   }
 
   return {

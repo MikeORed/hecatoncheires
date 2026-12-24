@@ -15,7 +15,7 @@
  * Usage (PowerShell), from repo root:
  *   $env:AWS_PROFILE = "temp-creds-1"; $env:AWS_REGION = "us-east-1"
  *   node packages/api/scripts/invoke-harness.mjs `
- *     --harness-arn arn:aws:bedrock-agentcore:us-east-1:723944466306:harness/hecaton_dev_test_managed_harness-9NbMPyawnb `
+ *     --harness-arn arn:aws:bedrock-agentcore:us-east-1:<account-id>:harness/hecaton_dev_test_managed_harness-9NbMPyawnb `
  *     --prompt "Say hello in one short sentence." `
  *     [--session my-session-id-at-least-33-characters-long]
  *

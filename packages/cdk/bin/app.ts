@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { App } from 'aws-cdk-lib';
 import { NamingGenerator } from '@hecaton/core';
+import { ADMIN_EMAIL_CONTEXT_KEY, resolveAdminEmail } from '../lib/config/admin-email.js';
 import {
   SUBSCRIBER_CONFIG_CONTEXT_KEY,
   parseSubscriberConfig,
@@ -20,7 +21,14 @@ import {
   validateDetectionThresholds,
 } from '../lib/config/detection-thresholds.js';
 import type { DetectionThresholdsOverride } from '../lib/config/detection-thresholds.js';
+import {
+  WEB_FLAG_CONTEXT_KEY,
+  assertSiteBuild,
+  assertWebStage,
+  resolveWebFlag,
+} from '../lib/config/web.js';
 import { SharedInfraStack } from '../lib/stacks/shared-infra.stack.js';
+import { WebStack } from '../lib/stacks/web.stack.js';
 import {
   AgentCoreManagedStack,
   AgentCoreManagedStackProps,
@@ -41,7 +49,7 @@ function capitalize(str: string): string {
 
 /**
  * Convert a hyphenated configName to a PascalCase stack suffix.
- * E.g., 'test-managed' → 'TestManaged'
+ * E.g., 'test-managed' â†’ 'TestManaged'
  */
 function toStackSuffix(configName: string): string {
   return configName
@@ -77,6 +85,10 @@ const manageConfigRecorder =
 const notificationSubscribers = parseSubscriberConfig(
   app.node.tryGetContext(SUBSCRIBER_CONFIG_CONTEXT_KEY),
 );
+
+// --- Admin_User address: required on every stage except itest*. `-c adminEmail=<address>`.
+// Never put a real address in a tracked file. ---
+const adminEmail = resolveAdminEmail(stage, app.node.tryGetContext(ADMIN_EMAIL_CONTEXT_KEY));
 
 // --- Environment resolution from CDK defaults ---
 const env = {
@@ -136,16 +148,30 @@ assertDetectionConfig(
   stage,
 );
 
-// --- Shared infrastructure — deployed once per stage ---
+// --- Shared infrastructure â€” deployed once per stage ---
 const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
   stage,
   manageBedrockLogging,
   manageConfigRecorder,
   notificationSubscribers,
   telemetryConfig,
+  adminEmail,
   env,
 });
 
+// --- Web stack: opt-in with `-c deployWeb=true`, never on prod (D85) ---
+if (resolveWebFlag(app.node.tryGetContext(WEB_FLAG_CONTEXT_KEY))) {
+  assertWebStage(stage);
+  const web = new WebStack(app, `Hecaton-${capitalize(stage)}-Web`, {
+    stage,
+    siteAssetDir: assertSiteBuild(join(__dirname, '..', '..', 'web', 'dist', 'app')),
+    userPool: sharedInfra.userPool,
+    authDomainUrl: sharedInfra.authDomainUrl,
+    restApi: sharedInfra.apiGateway,
+    env,
+  });
+  web.addStackDependency(sharedInfra);
+}
 // --- Per-agent stacks from seed configurations ---
 for (const seedConfig of managedSeeds) {
   const configName = seedConfig.configName as string;

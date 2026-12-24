@@ -4,6 +4,7 @@
  * Mirrors `scripts/cleanup-retained-resources.ps1` without needing PowerShell.
  * Deletes the resources that survive `cdk destroy` because of RETAIN policies:
  * the three DynamoDB tables (grant ledger, agent registry, invocation store), the Bedrock log group, the stage's Lambda log groups (found by prefix), and the overflow bucket.
+ * It also removes a leftover operator user pool and force-deletes the machine client secret, which keeps its name while it is scheduled for deletion.
  * Missing resources count as success. Never touches the account-level Bedrock
  * invocation-logging configuration.
  */
@@ -28,10 +29,33 @@ import {
 import { NamingGenerator } from '@hecaton/core';
 import { LIVE_STAGE_VARIABLE, resolveLiveStage } from './live-guard.js';
 
+/**
+ * Cognito operations the cleanup needs. A port, not an SDK client: the root package has no Cognito SDK dependency.
+ * global-setup.ts backs it with the AWS CLI.
+ */
+export interface UserPoolPort {
+  /** Ids of the user pools with exactly this name. */
+  findIdsByName(name: string): Promise<string[]>;
+  /** Turns off deletion protection when set. */
+  disableDeletionProtection(id: string): Promise<void>;
+  /** Reports a pool that is already gone as success. */
+  delete(id: string): Promise<void>;
+}
+
+/** Secrets Manager operations the cleanup needs. See UserPoolPort for why this is a port. */
+export interface SecretsPort {
+  /** True when the secret exists, including one scheduled for deletion. */
+  exists(name: string): Promise<boolean>;
+  /** Deletes without a recovery window. */
+  forceDelete(name: string): Promise<void>;
+}
+
 export interface CleanupClients {
   readonly dynamo: Pick<DynamoDBClient, 'send'>;
   readonly logs: Pick<CloudWatchLogsClient, 'send'>;
   readonly s3: Pick<S3Client, 'send'>;
+  readonly userPools: UserPoolPort;
+  readonly secrets: SecretsPort;
 }
 
 export interface CleanupTarget {
@@ -48,6 +72,8 @@ export interface CleanupReport {
   /** Names of the Lambda log groups of the stage that this run deleted. */
   readonly lambdaLogGroups: readonly string[];
   readonly bucket: { readonly name: string; readonly outcome: CleanupOutcome };
+  readonly userPool: { readonly name: string; readonly outcome: CleanupOutcome };
+  readonly machineClientSecret: { readonly name: string; readonly outcome: CleanupOutcome };
 }
 
 /** Lambda log group prefixes of one stage: named Lambdas and the registry custom resource Lambda. */
@@ -161,10 +187,25 @@ export async function cleanupRetainedResources(
     (e) => e instanceof NoSuchBucket || hasName(e, 'NoSuchBucket'),
   );
 
+  const userPoolName = naming.userPoolName();
+  const poolIds = await clients.userPools.findIdsByName(userPoolName);
+  for (const id of poolIds) {
+    // Deletion protection would make the delete fail, so turn it off first.
+    await clients.userPools.disableDeletionProtection(id);
+    await clients.userPools.delete(id);
+  }
+
+  // A secret in its recovery window keeps its name and would fail the next deploy.
+  const secretName = naming.machineClientSecretName();
+  const secretPresent = await clients.secrets.exists(secretName);
+  if (secretPresent) await clients.secrets.forceDelete(secretName);
+
   return {
     tables,
     logGroup: { name: logGroupName, outcome: logOutcome },
     lambdaLogGroups,
     bucket: { name: bucketName, outcome: bucketOutcome },
+    userPool: { name: userPoolName, outcome: poolIds.length > 0 ? 'deleted' : 'absent' },
+    machineClientSecret: { name: secretName, outcome: secretPresent ? 'deleted' : 'absent' },
   };
 }

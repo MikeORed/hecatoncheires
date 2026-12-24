@@ -357,6 +357,7 @@ describe('grantShape idempotency (Requirement 2)', () => {
           shapeName: 's3-prefix-read',
           action: 'granted',
           timestamp: retry.grantedAt,
+          actor: retry.grantedBy,
         },
       });
     });

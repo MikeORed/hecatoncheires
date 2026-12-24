@@ -14,6 +14,9 @@ import { getDependencies } from '../shared/dependencies.js';
 
 const TEST_AGENT_ID = '01912345-6789-7abc-8def-0123456789ab';
 
+/** Claims of the client-credentials flow, as API Gateway passes them. */
+const MACHINE_CLAIMS = { sub: 'client-1', client_id: 'client-1', scope: 'hecaton/grant' };
+
 function makeEvent(body: unknown): APIGatewayProxyEvent {
   return {
     body: JSON.stringify(body),
@@ -26,7 +29,9 @@ function makeEvent(body: unknown): APIGatewayProxyEvent {
     queryStringParameters: null,
     multiValueQueryStringParameters: null,
     stageVariables: null,
-    requestContext: {} as APIGatewayProxyEvent['requestContext'],
+    requestContext: {
+      authorizer: { claims: MACHINE_CLAIMS },
+    } as unknown as APIGatewayProxyEvent['requestContext'],
     resource: '',
   };
 }
@@ -101,7 +106,6 @@ describe('grant-shape.http handler', () => {
               agentId: fc.constant(TEST_AGENT_ID),
               shapeName: fc.constant('shape'),
               parameters: fc.constant('not-an-object'), // wrong type
-              grantedBy: fc.constant('admin'),
             }),
           ),
           async (body) => {
@@ -130,7 +134,6 @@ describe('grant-shape.http handler', () => {
           agentId: 'not-a-valid-uuid',
           shapeName: 'shape',
           parameters: {},
-          grantedBy: 'admin',
         }),
       );
       expect(result.statusCode).toBe(400);
@@ -150,7 +153,6 @@ describe('grant-shape.http handler', () => {
           agentId: TEST_AGENT_ID,
           shapeName: 'core-invocation',
           parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
-          grantedBy: 'admin@company.com',
         }),
       );
 
@@ -169,11 +171,40 @@ describe('grant-shape.http handler', () => {
           agentId: TEST_AGENT_ID,
           shapeName: 'core-invocation',
           parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
-          grantedBy: 'admin@company.com',
         }),
       );
 
       expect(mockDeps.agentRegistry.getByAgentId).toHaveBeenCalledWith(TEST_AGENT_ID);
+    });
+  });
+
+  describe('caller identity', () => {
+    const body = {
+      agentId: TEST_AGENT_ID,
+      shapeName: 'core-invocation',
+      parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
+    };
+
+    it('returns 401 UNAUTHENTICATED without claims and reads no registry', async () => {
+      const mockDeps = createMockDeps();
+      vi.mocked(getDependencies).mockReturnValue(mockDeps);
+      const event = {
+        ...makeEvent(body),
+        requestContext: {} as APIGatewayProxyEvent['requestContext'],
+      };
+
+      const result = await handler(event);
+
+      expect(result.statusCode).toBe(401);
+      expect(JSON.parse(result.body).error.code).toBe('UNAUTHENTICATED');
+      expect(mockDeps.agentRegistry.getByAgentId).not.toHaveBeenCalled();
+    });
+
+    it('rejects a grantedBy in the body with 400 naming the key', async () => {
+      const result = await handler(makeEvent({ ...body, grantedBy: 'someone' }));
+
+      expect(result.statusCode).toBe(400);
+      expect(result.body).toContain('grantedBy');
     });
   });
 
@@ -188,7 +219,6 @@ describe('grant-shape.http handler', () => {
           agentId: TEST_AGENT_ID,
           shapeName: 'core-invocation',
           parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
-          grantedBy: 'admin@company.com',
         }),
       );
 
@@ -198,6 +228,12 @@ describe('grant-shape.http handler', () => {
       expect(parsed.data.agentId).toBe(TEST_AGENT_ID);
       expect(parsed.data.configName).toBe('test-agent');
       expect(parsed.data.grantId).toBeDefined();
+      expect(parsed.data.grantedBy).toBe('machine:client-1');
+      const [event] = mockDeps.busEmitter.emit.mock.calls[0];
+      expect(event.detail.actor).toBe('machine:client-1');
+      expect(mockDeps.grantLedger.putGrantIfAbsent.mock.calls[0][0].grantedBy).toBe(
+        'machine:client-1',
+      );
     });
 
     it('uses resolved roleName for policy write', async () => {
@@ -210,7 +246,6 @@ describe('grant-shape.http handler', () => {
           agentId: TEST_AGENT_ID,
           shapeName: 'core-invocation',
           parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
-          grantedBy: 'admin@company.com',
         }),
       );
 
@@ -234,7 +269,6 @@ describe('grant-shape.http handler', () => {
           agentId: TEST_AGENT_ID,
           shapeName: 'nonexistent-shape',
           parameters: {},
-          grantedBy: 'admin@company.com',
         }),
       );
 
@@ -254,7 +288,6 @@ describe('grant-shape.http handler', () => {
           agentId: TEST_AGENT_ID,
           shapeName: 'core-invocation',
           parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
-          grantedBy: 'admin@company.com',
         }),
       );
 

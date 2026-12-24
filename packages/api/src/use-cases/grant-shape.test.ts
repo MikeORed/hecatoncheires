@@ -208,7 +208,14 @@ describe('Feature: phase-1-api-package-setup', () => {
       expect(event.detailType).toBe('GrantChanged');
       // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
       // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
-      const preMigrationFields = ['configName', 'grantId', 'shapeName', 'action', 'timestamp'];
+      const preMigrationFields = [
+        'configName',
+        'grantId',
+        'shapeName',
+        'action',
+        'timestamp',
+        'actor',
+      ];
       expect(Object.keys(event.detail).sort()).toEqual(
         [...preMigrationFields, 'envelopeVersion'].sort(),
       );
@@ -219,6 +226,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         action: 'granted',
         timestamp: '2026-07-20T12:00:00.000Z',
+        actor: 'admin@company.com',
       });
       expect(correlationId).toBeUndefined();
     });

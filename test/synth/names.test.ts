@@ -1,4 +1,4 @@
-import { ALARM_METRICS, NamingGenerator } from '@hecaton/core';
+import { ALARM_METRICS, NamingGenerator, RESOURCE_SERVER_ID } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
 import {
   FAKE_ACCOUNT,
@@ -47,6 +47,8 @@ const requireConfig = (ctx: Context): string => {
  */
 const CHECKS: Record<string, Check> = {
   'AWS::IAM::Role.RoleName': (v, c) => v === c.naming.roleName(requireConfig(c)),
+  'AWS::IAM::ManagedPolicy.ManagedPolicyName': (v, c) =>
+    v === c.naming.agentBoundaryPolicyName(requireConfig(c)),
   'AWS::Bedrock::Guardrail.Name': (v, c) => v === c.naming.guardrailName(requireConfig(c)),
   'AWS::Bedrock::ApplicationInferenceProfile.InferenceProfileName': (v, c) => {
     const config = requireConfig(c);
@@ -113,8 +115,22 @@ const CHECKS: Record<string, Check> = {
   },
   'AWS::ApiGateway::RestApi.Name': (v, c) => v === c.naming.apiGatewayName(),
   'AWS::ApiGateway::UsagePlan.UsagePlanName': (v, c) => v === `${c.naming.apiGatewayName()}-plan`,
+  'AWS::Cognito::UserPool.UserPoolName': (v, c) => v === c.naming.userPoolName(),
+  'AWS::Cognito::UserPoolResourceServer.Name': (v) => v === RESOURCE_SERVER_ID,
+  'AWS::Cognito::UserPoolClient.ClientName': (v, c) =>
+    v === c.naming.spaClientName() ||
+    v === c.naming.machineClientName() ||
+    v === c.naming.webClientName(),
+  'AWS::CloudFront::Function.Name': (v, c) =>
+    v === c.naming.spaFallbackFunctionName() || v === c.naming.apiRewriteFunctionName(),
+  'AWS::SecretsManager::Secret.Name': (v, c) => v === c.naming.machineClientSecretName(),
+  // CDK derives the authorizer name from its construct path, with an 8 character hash.
+  'AWS::ApiGateway::Authorizer.Name': (v) =>
+    typeof v === 'string' && /^Hecaton\w+OperatorAuthorizer[0-9A-F]{8}$/.test(v),
   'AWS::AppConfig::Application.Name': (v, c) => v === c.naming.appConfigApplicationName(),
-  'AWS::CloudWatch::Dashboard.DashboardName': (v, c) => v === c.naming.fleetDashboardName(),
+  'AWS::CloudWatch::Dashboard.DashboardName': (v, c) =>
+    v === c.naming.fleetDashboardName() ||
+    (c.configName !== undefined && v === c.naming.configDashboardName(c.configName)),
   'AWS::Config::ConfigRule.ConfigRuleName': (v, c) => v === c.naming.roleDriftRuleName(),
   'AWS::Config::ConfigurationRecorder.Name': (v, c) => v === c.naming.configRecorderName(),
   'AWS::Config::DeliveryChannel.Name': (v, c) => v === c.naming.configDeliveryChannelName(),

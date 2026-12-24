@@ -758,3 +758,15 @@ describe('AgentCoreManagedStack — Input validation errors', () => {
     });
   });
 });
+
+describe('AgentCoreManagedStack - per-config dashboard', () => {
+  it('creates one dashboard named for the config, with both outputs', () => {
+    defaultTemplate.resourceCountIs('AWS::CloudWatch::Dashboard', 1);
+    defaultTemplate.hasResourceProperties('AWS::CloudWatch::Dashboard', {
+      DashboardName: 'hecaton-test-test-managed-dashboard',
+    });
+    const outputs = defaultTemplate.findOutputs('*');
+    expect(outputs.ConfigDashboardName).toBeDefined();
+    expect(outputs.ConfigDashboardUrl).toBeDefined();
+  });
+});

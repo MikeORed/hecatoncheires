@@ -41,6 +41,8 @@ export const GrantChangedDetailSchema = z
     shapeName: z.string(),
     action: z.enum(['granted', 'revoked', 'expired']),
     timestamp: z.string().datetime(),
+    /** Verified caller, `{kind}:{sub}`. Absent on `expired`. */
+    actor: z.string().min(1).optional(),
   })
   .strict();
 
@@ -127,7 +129,7 @@ export const DriftStateDetectedDetailSchema = z
     findings: z.array(
       z
         .object({
-          code: z.enum(['missing-tag', 'wrong-tag-value', 'missing-boundary']),
+          code: z.enum(['missing-tag', 'wrong-tag-value', 'missing-boundary', 'wrong-boundary']),
           tagKey: z.string().optional(),
         })
         .strict(),

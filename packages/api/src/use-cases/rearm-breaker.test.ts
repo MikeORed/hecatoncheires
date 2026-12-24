@@ -198,3 +198,46 @@ describe('rearm-breaker use-case', () => {
     expect(deps.agentRegistry.updateBreakerState).not.toHaveBeenCalled();
   });
 });
+
+describe('BreakerState gauge metric on re-arm', () => {
+  it('emits BreakerState 0 with ConfigName and Stage after the registry write', async () => {
+    const deps = createDeps();
+    await rearmBreaker(INPUT, deps);
+    expect(deps.metricEmitter.emit).toHaveBeenCalledOnce();
+    expect(deps.metricEmitter.emit).toHaveBeenCalledWith([
+      expect.objectContaining({
+        metricName: 'BreakerState',
+        value: 0,
+        unit: 'Count',
+        dimensions: { ConfigName: 'test-agent', Stage: 'test' },
+      }),
+    ]);
+    const write = vi.mocked(deps.agentRegistry.updateBreakerState).mock.invocationCallOrder[0];
+    expect(write).toBeLessThan(vi.mocked(deps.metricEmitter.emit).mock.invocationCallOrder[0]);
+  });
+  it('emits nothing when the registry write throws', async () => {
+    const deps = createDeps();
+    vi.mocked(deps.agentRegistry.updateBreakerState).mockRejectedValue(new InternalError('x'));
+    await expect(rearmBreaker(INPUT, deps)).rejects.toThrow(InternalError);
+    expect(deps.metricEmitter.emit).not.toHaveBeenCalled();
+  });
+  it('emits nothing when the alarm is in ALARM', async () => {
+    const deps = createDeps({
+      alarmState: {
+        getCompositeAlarmStates: vi.fn().mockResolvedValue({
+          [ALARM_NAME]: { state: 'ALARM', reason: 'r', updatedAt: '2026-07-20T11:59:00.000Z' },
+        }),
+      },
+    });
+    await expect(rearmBreaker(INPUT, deps)).rejects.toThrow(BreakerAlarmActiveError);
+    expect(deps.metricEmitter.emit).not.toHaveBeenCalled();
+  });
+  it('leaves the result unchanged when the emitter rejects', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const ok = await rearmBreaker(INPUT, createDeps());
+    const deps = createDeps({
+      metricEmitter: { emit: vi.fn().mockRejectedValue(new Error('cw down')) },
+    });
+    expect(await rearmBreaker(INPUT, deps)).toEqual(ok);
+  });
+});

@@ -1,6 +1,7 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { ConfigNotFoundError, DomainError } from '@hecaton/core';
 
+import { requireActor } from '../adapters/http/auth/require-actor.js';
 import { RearmBreakerRequestSchema } from '../adapters/http/dto/requests/rearm-breaker.request.js';
 import { toDomain, toResponse } from '../adapters/http/dto/mappers/rearm-breaker.mapper.js';
 import { successResponse, errorResponse } from '../adapters/http/dto/responses/envelope.js';
@@ -9,6 +10,10 @@ import { getRearmDependencies } from '../shared/dependencies.js';
 import { rearmBreaker } from '../use-cases/rearm-breaker.js';
 
 export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> {
+  // 0. The verified caller. Never read from the body.
+  const auth = requireActor(event);
+  if ('response' in auth) return auth.response;
+
   // 1. Parse request body, before any read or write
   let raw: unknown;
   try {
@@ -30,7 +35,10 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
     }
 
     // 3. Execute use-case
-    const result = await rearmBreaker(toDomain(parseResult.data, agent, new Date()), deps);
+    const result = await rearmBreaker(
+      toDomain(parseResult.data, agent, new Date(), auth.actor),
+      deps,
+    );
     return successResponse(200, toResponse(result, agent.agentId));
   } catch (err) {
     if (err instanceof ConfigNotFoundError) {

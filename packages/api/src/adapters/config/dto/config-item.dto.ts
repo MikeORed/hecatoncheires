@@ -87,8 +87,15 @@ export function toConfigItemInput(event: unknown): ConfigItemInput {
   }
 
   const configuration = isObj(item['configuration']) ? item['configuration'] : undefined;
-  const roleName = configuration?.['roleName'] ?? item['resourceName'];
-  if (!isNonEmptyString(roleName)) fail('invokingEvent.configurationItem.resourceName');
+  const cfgName = configuration?.['roleName'];
+  const roleName = cfgName ?? item['resourceName'];
+  if (!isNonEmptyString(roleName)) {
+    fail(
+      cfgName !== undefined && cfgName !== null
+        ? 'invokingEvent.configurationItem.configuration.roleName'
+        : 'invokingEvent.configurationItem.resourceName',
+    );
+  }
 
   const tagsPath = 'invokingEvent.configurationItem.tags';
   const tagSource = item['tags'] ?? configuration?.['tags'];

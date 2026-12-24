@@ -15,6 +15,9 @@ export interface RevokeShapeInput {
   configName: string;
   roleName: string;
   grantId: string;
+  /** Formatted actor ({kind}:{sub}) recorded on the 
+evoked event. */
+  actor?: string;
   /** The instant that decides which rows are expired. Defaults to `new Date()`. */
   now?: Date;
 }
@@ -106,6 +109,7 @@ export async function revokeShape(
       shapeName: chosen.shapeName,
       action: 'revoked',
       timestamp: new Date().toISOString(),
+      ...(input.actor !== undefined && { actor: input.actor }),
     });
     await deps.busEmitter.emit(event);
   } catch {

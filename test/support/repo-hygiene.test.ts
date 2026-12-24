@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { formatAccountIdFindings, scanForAccountIds } from './account-id-scan.js';
 import {
   findHygieneViolations,
   formatHygieneViolations,
   listTrackedPaths,
+  readTrackedFile,
   type HygieneViolation,
 } from './repo-hygiene.js';
 import { REPO_ROOT } from './synth.js';
@@ -25,6 +29,8 @@ describe('findHygieneViolations', () => {
     { path: 'packages/api/console.log(Object.keys(m)))', rule: 'shell-redirect-name' },
     { path: 'notes(draft.md', rule: 'shell-redirect-name' },
     { path: 'docs/notes)draft.md', rule: 'shell-redirect-name' },
+    { path: '.live-run-10-3.log', rule: 'live-run-log' },
+    { path: 'packages/x/.live-run-a.log', rule: 'live-run-log' },
   ];
 
   it.each(reported)('reports $path as $rule', (expected) => {
@@ -36,6 +42,8 @@ describe('findHygieneViolations', () => {
     'package.json',
     'packages/core/package.json',
     'packages/docs/src/pages/blog/[...slug].astro',
+    'live-run.log',
+    '.live-run-a.txt',
   ];
 
   it.each(allowed)('allows %s', (path) => {
@@ -88,6 +96,15 @@ describe('formatHygieneViolations', () => {
   });
 });
 
+describe('.gitignore', () => {
+  it('ignores live-run logs', () => {
+    const lines = readFileSync(join(REPO_ROOT, '.gitignore'), 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim());
+    expect(lines).toContain('.live-run-*.log');
+  });
+});
+
 describe('tracked tree', () => {
   it('lists tracked paths relative to the repository root', () => {
     const paths = listTrackedPaths(REPO_ROOT);
@@ -100,5 +117,14 @@ describe('tracked tree', () => {
   it('has no hygiene violations', () => {
     const violations = findHygieneViolations(listTrackedPaths(REPO_ROOT));
     expect(violations, formatHygieneViolations(violations)).toEqual([]);
+  });
+
+  // The message names path and line only, so a failure never prints an account ID.
+  it('tracked files hold no account ID', () => {
+    const findings = listTrackedPaths(REPO_ROOT).flatMap((path) => {
+      const text = readTrackedFile(REPO_ROOT, path);
+      return text === undefined ? [] : scanForAccountIds(text).map(({ line }) => ({ path, line }));
+    });
+    expect(findings, formatAccountIdFindings(findings)).toEqual([]);
   });
 });

@@ -39,6 +39,11 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-${configName}-agent-role`;
   }
 
+  /** Permission boundary managed policy. Pattern: hecaton-{stage}-{configName}-agent-boundary */
+  agentBoundaryPolicyName(configName: string): string {
+    return `${this.projectPrefix}-${this.stage}-${configName}-agent-boundary`;
+  }
+
   /**
    * Inverse of `roleName` for this stage: returns the configName embedded in an agent role
    * name, or undefined when the name is not `hecaton-{stage}-{configName}-agent-role`
@@ -290,9 +295,59 @@ export class NamingGenerator {
     };
   }
 
+  /** Pattern: hecaton-{stage}-operators */
+  userPoolName(): string {
+    return `${this.projectPrefix}-${this.stage}-operators`;
+  }
+
+  /** Cognito domain prefix. Pattern: hecaton-{stage}-ops */
+  authDomainPrefix(): string {
+    return `${this.projectPrefix}-${this.stage}-ops`;
+  }
+
+  /** Secrets Manager name of the Machine_Client secret. Pattern: hecaton/{stage}/machine-client */
+  machineClientSecretName(): string {
+    return `${this.projectPrefix}/${this.stage}/machine-client`;
+  }
+
+  /** Pattern: hecaton-{stage}-spa */
+  spaClientName(): string {
+    return `${this.projectPrefix}-${this.stage}-spa`;
+  }
+
+  /** Pattern: hecaton-{stage}-machine */
+  machineClientName(): string {
+    return `${this.projectPrefix}-${this.stage}-machine`;
+  }
+
+  /** Hosted_Client of the Web stack. Pattern: hecaton-{stage}-web-client */
+  webClientName(): string {
+    return `${this.projectPrefix}-${this.stage}-web-client`;
+  }
+
+  /** CloudFront Function that rewrites /api/*. Pattern: hecaton-{stage}-api-rewrite */
+  apiRewriteFunctionName(): string {
+    return `${this.projectPrefix}-${this.stage}-api-rewrite`;
+  }
+
+  /** CloudFront Function for SPA paths. Pattern: hecaton-{stage}-spa-fallback */
+  spaFallbackFunctionName(): string {
+    return `${this.projectPrefix}-${this.stage}-spa-fallback`;
+  }
+
+  /** CloudFront response headers policy. Pattern: hecaton-{stage}-web-headers */
+  webHeadersPolicyName(): string {
+    return `${this.projectPrefix}-${this.stage}-web-headers`;
+  }
+
   /** Pattern: hecaton-{stage}-fleet */
   fleetDashboardName(): string {
     return `${this.projectPrefix}-${this.stage}-fleet`;
+  }
+
+  /** Pattern: hecaton-{stage}-{configName}-dashboard */
+  configDashboardName(configName: string): string {
+    return `${this.projectPrefix}-${this.stage}-${configName}-dashboard`;
   }
 
   /** Full tag set for per-agent resources. */

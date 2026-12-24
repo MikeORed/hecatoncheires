@@ -12,9 +12,8 @@ const agentTypeArb = fc.constantFrom<AgentType>(
   'openclaw',
   'agentcore-runtime',
 );
-const boundaryArb = fc
-  .stringMatching(/^[a-z0-9-]{1,20}$/)
-  .map((n) => `arn:aws:iam::123456789012:policy/${n}`);
+const accountArb = fc.stringMatching(/^[0-9]{12}$/);
+const partitionArb = fc.constantFrom('aws', 'aws-cn', 'aws-us-gov');
 
 type TagFault = 'none' | 'missing' | 'wrong';
 const tagFaultArb = fc.constantFrom<TagFault>('none', 'missing', 'wrong');
@@ -47,7 +46,7 @@ describe('evaluateRoleCompliance properties', () => {
           configNameArb.map((c) => `hecaton-STAGE-${c}-evaluate-role-drift`),
         ),
         anyTagsArb,
-        fc.option(boundaryArb, { nil: undefined }),
+        fc.option(fc.constant('arn:aws:iam::123456789012:policy/b'), { nil: undefined }),
         (stage, rawName, tags, boundary) => {
           const roleName = rawName.replace('STAGE', stage);
           const shape = new RegExp(`^hecaton-${stage}-.+-agent-role$`);
@@ -76,10 +75,11 @@ describe('evaluateRoleCompliance properties', () => {
         stageArb,
         configNameArb,
         agentTypeArb,
-        boundaryArb,
+        partitionArb,
+        accountArb,
         fc.array(tagFaultArb, { minLength: 4, maxLength: 4 }),
-        fc.boolean(),
-        (stage, configName, agentType, boundary, tagFaults, dropBoundary) => {
+        fc.constantFrom<'none' | 'missing' | 'wrong'>('none', 'missing', 'wrong'),
+        (stage, configName, agentType, partition, account, tagFaults, boundaryFault) => {
           const naming = new NamingGenerator(stage);
           const compliantTags = naming.agentTags(configName, { agentType });
           const tagKeys = Object.keys(compliantTags);
@@ -97,13 +97,21 @@ describe('evaluateRoleCompliance properties', () => {
               expectedFindings.push({ code: 'wrong-tag-value', tagKey });
             }
           });
-          if (dropBoundary) expectedFindings.push({ code: 'missing-boundary' });
+          const goodArn = `arn:${partition}:iam::${account}:policy/${naming.agentBoundaryPolicyName(configName)}`;
+          const arn =
+            boundaryFault === 'none'
+              ? goodArn
+              : boundaryFault === 'missing'
+                ? undefined
+                : `arn:${partition}:iam::${account}:policy/${naming.agentBoundaryPolicyName(configName)}-x`;
+          if (boundaryFault === 'missing') expectedFindings.push({ code: 'missing-boundary' });
+          if (boundaryFault === 'wrong') expectedFindings.push({ code: 'wrong-boundary' });
 
           const verdict = evaluateRoleCompliance({
             stage,
             roleName: naming.roleName(configName),
             tags,
-            permissionsBoundaryArn: dropBoundary ? undefined : boundary,
+            permissionsBoundaryArn: arn,
           });
 
           expect(verdict.configName).toBe(configName);
@@ -111,6 +119,57 @@ describe('evaluateRoleCompliance properties', () => {
           expect(verdict.result).toBe(
             expectedFindings.length === 0 ? 'COMPLIANT' : 'NON_COMPLIANT',
           );
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  // Feature: phase-3-1-preflight-hardening, Property 6: The boundary verdict is a three-way split on the policy name
+  // **Validates: Requirements 2.3, 2.4, 2.5**
+  it('Property 6: the boundary verdict is a three-way split on the policy name', () => {
+    const policyNameArb = fc.stringMatching(/^[A-Za-z0-9+=,.@_/-]{1,60}$/);
+    fc.assert(
+      fc.property(
+        stageArb,
+        configNameArb,
+        agentTypeArb,
+        partitionArb,
+        accountArb,
+        policyNameArb,
+        fc.constantFrom<'absent' | 'empty' | 'expected' | 'other'>(
+          'absent',
+          'empty',
+          'expected',
+          'other',
+        ),
+        (stage, configName, agentType, partition, account, otherName, kind) => {
+          const naming = new NamingGenerator(stage);
+          const expectedName = naming.agentBoundaryPolicyName(configName);
+          fc.pre(kind !== 'other' || otherName !== expectedName);
+
+          const arn =
+            kind === 'absent'
+              ? undefined
+              : kind === 'empty'
+                ? ''
+                : `arn:${partition}:iam::${account}:policy/${kind === 'expected' ? expectedName : otherName}`;
+
+          const verdict = evaluateRoleCompliance({
+            stage,
+            roleName: naming.roleName(configName),
+            tags: naming.agentTags(configName, { agentType }),
+            permissionsBoundaryArn: arn,
+          });
+
+          const expected: RoleComplianceFinding[] =
+            kind === 'absent' || kind === 'empty'
+              ? [{ code: 'missing-boundary' }]
+              : kind === 'expected'
+                ? []
+                : [{ code: 'wrong-boundary' }];
+          expect(verdict.findings).toEqual(expected);
+          expect(verdict.result).toBe(expected.length === 0 ? 'COMPLIANT' : 'NON_COMPLIANT');
         },
       ),
       { numRuns: 100 },

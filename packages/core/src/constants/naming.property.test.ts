@@ -657,3 +657,60 @@ describe('Multi-Profile Identity: Per-profile alarm naming', () => {
     });
   });
 });
+
+describe('Phase 3.1-0: boundary policy naming', () => {
+  // Feature: phase-3-1-preflight-hardening, Property 5: The boundary policy name has a fixed shape
+  // **Validates: Requirements 2.1**
+  it('agentBoundaryPolicyName matches hecaton-{stage}-{configName}-agent-boundary', () => {
+    fc.assert(
+      fc.property(validStage, validConfigName, (stage, configName) => {
+        const naming = new NamingGenerator(stage);
+        const result = naming.agentBoundaryPolicyName(configName);
+        expect(result).toBe(`hecaton-${stage}-${configName}-agent-boundary`);
+        expect(result.startsWith(`${naming.projectPrefix}-${stage}-`)).toBe(true);
+        expect(result.endsWith(`-${configName}-agent-boundary`)).toBe(true);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe('Phase 3.1: config dashboard names', () => {
+  // Feature: per-config-dashboards, Property 1: Config dashboard names are well formed and distinct
+  // **Validates: Requirements 1.1, 1.5**
+  const dashStage = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/);
+
+  it('configDashboardName is well formed and distinct per config name', () => {
+    fc.assert(
+      fc.property(dashStage, validConfigName, validConfigName, (stage, a, b) => {
+        const naming = new NamingGenerator(stage);
+        const name = naming.configDashboardName(a);
+        expect(name).toBe(`hecaton-${stage}-${a}-dashboard`);
+        expect(name).toMatch(/^[A-Za-z0-9_-]{1,255}$/);
+        fc.pre(a !== b);
+        expect(naming.configDashboardName(b)).not.toBe(name);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe('Cognito auth migration: auth names', () => {
+  // Feature: cognito-auth-migration, Property 1: Auth names are valid for every stage
+  // **Validates: Requirements 1.1, 1.4, 7.1**
+  const authStage = fc.stringMatching(/^[a-z][a-z0-9]{0,11}(-[a-z0-9]{1,8})?$/);
+
+  it('domain prefix, pool name and secret name are valid', () => {
+    fc.assert(
+      fc.property(authStage, (stage) => {
+        const naming = new NamingGenerator(stage);
+        const prefix = naming.authDomainPrefix();
+        expect(prefix).toMatch(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
+        for (const word of ['aws', 'amazon', 'cognito']) expect(prefix).not.toContain(word);
+        expect(naming.userPoolName().length).toBeLessThanOrEqual(128);
+        expect(naming.machineClientSecretName()).toMatch(/^[A-Za-z0-9/_+=.@-]{1,512}$/);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

@@ -10,7 +10,7 @@ hecatoncheires/
 │   ├── core/          Pure domain logic (Layers 0–2). No AWS deps.
 │   ├── api/           Use-cases + adapters (Layer 3, Lambda runtime)
 │   ├── cdk/           Infrastructure constructs & stacks (Layer 3, CDK)
-│   └── web/           Operator dashboard SPA (Layer 4, placeholder)
+│   └── web/           Operator SPA (Layer 4; hosted by the opt-in Web stack, D85)
 ├── test/              Cross-package integration tests
 ├── .github/workflows/ CI per package (core, api, cdk, web)
 └── .initial-planning/ Architecture docs and project planning
@@ -74,14 +74,34 @@ Trigger suffixes: `.http`, `.alarm`, `.schedule`, `.event`, `.logs`
 bin/
 └── app.ts               CDK app entry point
 lib/
-├── stacks/              Stack definitions (SharedInfra, AgentConfig, AgentcoreManaged)
-├── constructs/          L3 constructs (AgentIdentity, AgentPolicyModulator, AgentBusChannel)
+├── stacks/              Stack definitions (SharedInfra, AgentConfig, AgentcoreManaged, Web)
+├── constructs/          L3 constructs (AgentIdentity, AgentPolicyModulator, AgentBusChannel, HostedSite, HostedClient)
 ├── config/              Seed configuration and constants
+├── edge/                CloudFront Function sources (ES5 .js) and their loaders (D88)
 └── lambda/              Bundled handler code for deployment
 test/
 ├── constructs/          Construct-level assertion tests
 └── stacks/              Stack-level assertion tests
 ```
+
+## packages/web - Operator SPA
+
+```
+index.html, vite.config.ts, vitest.config.ts
+scripts/
+└── write-local-config.ts  Config_Writer: SharedInfra outputs to local/ (AWS CLI, no SDK)
+local/                     Gitignored: config.json, dev-target.json
+src/
+├── public-api.ts          Barrel: exports src/lib only (no React, no fetch)
+├── bootstrap.tsx          Loads config.json, then builds the providers
+├── lib/                   Pure logic: config, request builders, parsers, path mapping
+├── state/                 Auth provider, API client (the only fetch caller), config loader
+└── ui/                    Cloudscape screens. They read through state/ and never call fetch
+```
+
+Resolution is `Bundler`, not `Node16` (D78). Relative imports keep the `.js` extension. A contract test in `test/contract/` checks the lib against the api schemas (D69).
+
+Hosting is no longer local only. `packages/cdk` builds the `Hecaton-{Stage}-Web` stack (`lib/stacks/web.stack.ts`) from `HostedSite` (private S3 bucket, CloudFront distribution with origin access control, the two CloudFront Functions of `lib/edge/`, the Headers_Policy, the two-step site upload) and `HostedClient` (the SPA app client with the distribution URL as callback). The stack uploads `packages/web/dist/app` and a deploy-time `config.json`, and exists only with `-c deployWeb=true` (D85). The rewrite source is checked against `API_PATH_CASES` in `test/contract/`.
 
 ## Naming Conventions
 

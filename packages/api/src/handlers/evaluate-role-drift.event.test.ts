@@ -15,7 +15,7 @@ const STAGE = 'dev';
 const naming = new NamingGenerator(STAGE);
 const ROLE_NAME = naming.roleName('example');
 const COMPLIANT_TAGS = naming.agentTags('example', { agentType: 'agentcore-managed' });
-const BOUNDARY = 'arn:aws:iam::123456789012:policy/boundary';
+const BOUNDARY = `arn:aws:iam::123456789012:policy/${naming.agentBoundaryPolicyName('example')}`;
 
 function configEvent(overrides: {
   status?: string;

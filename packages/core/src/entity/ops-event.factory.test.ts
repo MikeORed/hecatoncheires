@@ -466,3 +466,18 @@ describe('createInvocationEnrichedEvent', () => {
     );
   });
 });
+
+describe('createGrantChangedEvent actor', () => {
+  it('carries an actor when given one', () => {
+    const event = createGrantChangedEvent({ ...GRANT_INPUT, actor: 'machine:client1' });
+    expect(event.detail.actor).toBe('machine:client1');
+  });
+
+  it('has no actor key when none is given', () => {
+    expect('actor' in createGrantChangedEvent(GRANT_INPUT).detail).toBe(false);
+  });
+
+  it('rejects an empty actor', () => {
+    expect(() => createGrantChangedEvent({ ...GRANT_INPUT, actor: '' })).toThrow(ValidationError);
+  });
+});

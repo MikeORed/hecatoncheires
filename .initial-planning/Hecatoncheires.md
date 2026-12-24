@@ -22,7 +22,7 @@ status: Active
 > [!question] Why are we doing this?  
 > Autonomous agents need a governance and observability plane that matches their execution speed, or they become unaccountable cost and security liabilities.
 
-**Outcome:** A CDK-deployed AWS governance platform that observes and controls autonomous agent fleets via IAM enforcement, real-time telemetry, cost circuit breakers, and capability control through a modulated IAM operating policy. Three harness types: AgentCore Managed Harness (config-driven, AWS-hosted loop), OpenClaw (external agent, role assumption only), and AgentCore Runtime (container-based, custom code). Separately, an event augmentation module extends agents to participate as signal processors on a shared EventBridge fabric.
+**Outcome:** A CDK-deployed AWS governance platform that observes and controls autonomous agent fleets via IAM enforcement, real-time telemetry, cost circuit breakers, and capability control through a modulated IAM operating policy. Three harness types: AgentCore Managed Harness (config-driven, AWS-hosted loop), OpenClaw (external agent, role assumption only), and AgentCore Runtime (custom agent code, deployed as a zip, D93). Separately, an event augmentation module extends agents to participate as signal processors on a shared EventBridge fabric.
 
 **Success criteria:**
 
@@ -47,7 +47,7 @@ status: Active
 
 ## Project Status
 
-**Current Status:** 🟡 In Progress -- Phase 1 delivered on dev, Phase 2 delivered on dev except its keystone (a live OpenClaw agent under governance, still deferred with no phase), Phase 3 core delivered and live-verified (60%), Phase 3.1 not started
+**Current Status:** 🟡 In Progress -- Phase 1 delivered on dev, Phase 2 delivered on dev except its keystone (a live OpenClaw agent under governance, still deferred with no phase), Phase 3 core delivered and live-verified (60%), Phase 3.1 in progress (3.1-0, 3.1-1, 3.1-2a, 3.1-2b-1 and 3.1-2b-2 delivered; remaining: the AgentCore Runtime keystone 3.1-3, split into the package split 3.1-3a and the Runtime harness 3.1-3b (D91), and the hardening documents 3.1-4)
 
 > Options: 🟢 On track, 🟡 In Progress, 🟠 At risk, 🔴 Blocked
 
@@ -72,7 +72,7 @@ Two workstreams under one project:
 | 2026-07-13 | Phase 1: Identity + Boundaries + Basic Safety deployed. Delivered and verified on dev (2026-12-20). The drift tag check moved to P3-8 and is delivered (2026-12-22).                                                                                                                                                                                                                       | Michael | 🟢     |
 | 2026-08-03 | Phase 2: Telemetry Pipeline + Ops Bus + Dashboard live. Delivered and verified on dev (2026-12-20), except the keystone: a live OpenClaw agent under governance is still deferred with no phase.                                                                                                                                                                                           | Michael | 🟡     |
 | 2026-12-22 | Phase 3 core (Specs A to F): breaker re-arm, time-boxed grants, record store, sensitive-tool detection, pipeline-speed breaker, Config Rule drift supplement. Delivered and live-verified on itest; the Definition-of-done sweep passed on 2026-12-22 (`.phase3-planning/phase3-plan.md` section 2). The original 2026-08-24 target was stale (Phase 2 was verified on dev on 2026-12-20). | Michael | 🟢     |
-| TBD        | Phase 3.1: Per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents. No date yet (set on 2026-12-22): it needs a UI framework decision and a container for the keystone (D11) and spends money (P3-11). It lands before Phase 4.                                                                                                                            | Michael | ⏸️     |
+| TBD        | Phase 3.1: Per-config dashboards, operator web UI, AgentCore Runtime keystone, hardening documents. In progress (2026-12-24): preflight (3.1-0), per-config dashboards (3.1-1), Cognito auth (3.1-2a), local operator UI (3.1-2b-1) and its hosting (3.1-2b-2) are delivered. Remaining: the AgentCore Runtime keystone (3.1-3a package split, then 3.1-3b Runtime harness with a zip-deployed agent, D91 to D98) and the hardening documents (3.1-4, P3-11 spends money). No date yet. It lands before Phase 4.                                                                                                                            | Michael | ⏸️     |
 | TBD        | Phase 4: Fleet Onboarding + Self-Service Provisioning                                                                                                                                                                                                                                                                                                                                      | Michael | ⏸️     |
 | TBD        | Event Augmentation: OpenClaw channel plugin merged upstream                                                                                                                                                                                                                                                                                                                                | Michael | 🟡     |
 | TBD        | Event Augmentation: Signals bus + multi-agent infra deployed                                                                                                                                                                                                                                                                                                                               | Michael | ⏸️     |
@@ -193,7 +193,7 @@ Phase 3 items:
 | P3-3  | Time-boxed capability grants with auto-revocation              | Spec C    | delivered (live-verified on itest, 2026-12-21)                                                                                 |
 | P3-4  | Sensitive-tool detection in the enrichment Lambda              | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                 |
 | P3-5  | Pipeline-speed circuit breaker                                 | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                 |
-| P3-6  | Per-config drill-down dashboards                               | Phase 3.1 | deferred                                                                                                                       |
+| P3-6  | Per-config drill-down dashboards                               | Phase 3.1 | delivered (3.1-1, live-verified on itest, 2026-12-23)                                                                          |
 | P3-7  | Persistence and queryability of the Phase 2 output             | Spec D    | delivered (live-verified on itest, 2026-12-21)                                                                                 |
 | P3-8  | Config Rule supplement for drift detection (and the tag check) | Spec F    | delivered (live-verified on itest, 2026-12-22)                                                                                 |
 | P3-9  | Service limit documentation                                    | Phase 3.1 | deferred                                                                                                                       |
@@ -260,20 +260,20 @@ None of these is recorded as a decision in [decisions.md](./decisions.md). Each 
 
 **Phase 3.1: Operator Surface + Hardening Documents (lands before Phase 4)**
 
-Every Phase 3.1 item has the status `deferred` and the target "before Phase 4".
+Status as of 2026-12-24: P3-6, the operator web UI and Cognito auth are delivered. P3-9, P3-10, P3-11 and P3-12 are still `deferred` with the target "before Phase 4".
 
-- [ ] P3-6: Per-config drill-down dashboards, with the breaker armed or tripped state widget (DEF-P2-07, DEF-P2-13)
-  - Status: `deferred`. Reason: the dashboards belong with the operator web UI and read the breaker state API from Spec B. Target: before Phase 4.
-- [ ] Operator web UI and API authentication beyond the shared key (`packages/web`, Cognito authorizer)
-  - Status: `deferred`. Reason: the UI needs the APIs of Specs B to E and a framework decision that is not made. Target: before Phase 4.
+- [x] P3-6: Per-config drill-down dashboards, with the breaker armed or tripped state widget (DEF-P2-07, DEF-P2-13)
+  - Status: `delivered` (3.1-1, live-verified on itest, 2026-12-23).
+- [x] Operator web UI and API authentication beyond the shared key (`packages/web`, Cognito authorizer)
+  - Status: `delivered`. Cognito auth is 3.1-2a, the local UI is 3.1-2b-1, and the hosted UI is 3.1-2b-2 (verified on dev and itest, 2026-12-24). GAP-P3-57 (auth live test) is fixed in code and not yet re-run on AWS.
 - [ ] P3-9: Service limit documentation
-  - Status: `deferred`. Reason: the limits are clearest once the core controls exist. Target: before Phase 4.
+  - Status: `deferred` (3.1-4, no spec yet). Reason: the limits are clearest once the core controls exist. Target: before Phase 4.
 - [ ] P3-10: Operational runbooks
-  - Status: `deferred`. Reason: the runbooks describe the re-arm, expiry and detection flows built in the core specs. Target: before Phase 4.
+  - Status: `deferred` (3.1-4, no spec yet). Reason: the runbooks describe the re-arm, expiry and detection flows built in the core specs. Target: before Phase 4.
 - [ ] P3-11: Load testing / quota validation
-  - Status: `deferred`. Reason: it costs money and no hard spend cap exists yet. Target: before Phase 4.
-- [ ] P3-12: Keystone: bring AgentCore Runtime into the fleet — deploy and verify container-based custom agent code under governance, proving agent-agnostic governance across a two-type fleet
-  - Status: `deferred`. Reason: live validation needs a container and an agent framework outside the core specs (D11). Target: before Phase 4.
+  - Status: `deferred` (3.1-4, no spec yet). Reason: it costs money and no hard spend cap exists yet; the S18 spend decision (D45) is needed first. Target: before Phase 4.
+- [ ] P3-12: Keystone: bring AgentCore Runtime into the fleet — deploy and verify custom agent code under governance, proving agent-agnostic governance across a two-type fleet
+  - Status: `deferred` (3.1-3, no spec yet). Reason: live validation needs custom agent code and an agent framework outside the core specs (D11). Target: before Phase 4.
   - The OpenClaw keystone is not part of Phase 3 or Phase 3.1. It is deferred with no phase assigned (DEF-P3-01).
 
 **Phase 4: Fleet Onboarding + Self-Service Provisioning (future, post-v1)**
@@ -365,6 +365,9 @@ specifications, and nothing in this repo should be read as depending on them.
 | 2026-12-21 | 🟡     | 50%      | Spec D delivered (P3-7, telemetry store, live-verified on itest). Specs A to D done. Next: Spec E (detection and speed), which consumes the store.                                                                                                                                                                                                                                                                                                                                                                         |
 | 2026-12-22 | 🟡     | 50%      | Spec E delivered (P3-4 and P3-5, sensitive-tool detection and the speed breaker, live-verified on itest). Specs A to E done. Next: Spec F (P3-8 Config Rule supplement, close-out).                                                                                                                                                                                                                                                                                                                                        |
 | 2026-12-22 | 🟡     | 60%      | Spec F delivered (P3-8, Config Rule drift supplement, live-verified on itest: 82 s and 92 s to `NON_COMPLIANT`). Phase 3 core (Specs A to F) is delivered: the exit criteria check (`.phase3-planning/phase3-plan.md`, section 2) has all nine criteria met, the last being the Definition-of-done sweep (task 11.5, passed 2026-12-22). Progress moves to 60%. The Phase 1 drift tag check is resolved. Phase 2 keystone (live OpenClaw agent) still deferred with no phase. Next: Phase 3.1, which lands before Phase 4. |
+| 2026-12-23 | ??     | 60%      | Phase 3.1 started. 3.1-0 (preflight hardening) and 3.1-1 (per-config dashboards, P3-6, live-verified on itest) delivered. 3.1-2a (Cognito auth, replaces the API key) delivered. Progress stays at 60% (unsure how to weight Phase 3.1, so no change). Next: the local operator UI (3.1-2b-1). |
+| 2026-12-24 | ??     | 60%      | 3.1-2b-1 (local operator UI) and 3.1-2b-2 (hosted UI Web stack) delivered; hosting verified on dev and on itest. GAP-P3-57 (auth live test) fixed in code, not yet re-run on AWS. Progress stays at 60% (unsure how to weight Phase 3.1). Remaining: 3.1-3 (AgentCore Runtime keystone, P3-12) and 3.1-4 (P3-9, P3-10, P3-11, after the S18 spend decision D45). |
+| 2026-12-24 | ??     | 60%      | Phase 3 review and 3.1-3 planning. 3.1-3 splits into 3.1-3a (seeds and the CDK app entry move to a new `@hecaton/examples` package) and 3.1-3b (Runtime harness, a Strands TypeScript agent deployed as a zip), D91 to D98. Register wrap-up (D99): DEF-P2-14 and GAP-P3-58 closed, two triggers corrected, DEF-P3-41 to 43 and GAP-P3-59 and 60 added. GAP-P3-57 still waits for an itest run. Next: that run, the merge of the 3.1 branch, then the 3.1-3a spec. |
 
 > [!note] Update during weekly review  
 > Track progress changes and status updates here to maintain project history.

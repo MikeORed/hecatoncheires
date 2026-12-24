@@ -1,15 +1,19 @@
-/**
- * Live scenario: the Config rule `agent-role-drift` flags an agent role that lost its
- * `hecatoncheires:managed` tag, raises one `drift.state-detected` event, and returns to COMPLIANT
- * when the tag is restored.
+﻿/**
+ * Live scenarios for the Config rule `agent-role-drift`. Each raises one `drift.state-detected`
+ * event and returns to COMPLIANT when the role is restored:
+ *  1. The agent role loses its `hecatoncheires:managed` tag (finding `missing-tag`).
+ *  2. The agent role gets a wrong permissions boundary (finding `wrong-boundary`). The boundary
+ *     is swapped to `arn:aws:iam::aws:policy/ReadOnlyAccess`, so the role is narrowed for a few
+ *     minutes. The original boundary is put back in the body and again in the cleanup if needed.
  *
  * Opt-in only (`HECATON_LIVE=1 pnpm test:live`). The guard in global-setup runs before any AWS
  * call. The account needs an AWS Config recorder that records `AWS::IAM::Role` (the dev stage
  * owns it with `-c manageConfigRecorder=true`). The `itest` stage never manages one. There is no
- * Bedrock call, so no model spend.
+ * Bedrock call, so no model spend. Besides the IAM actions of scenario 1, scenario 2 needs
+ * `iam:PutRolePermissionsBoundary` for the live profile.
  *
- * The queue and the Ops_Bus rule are temporary and removed also on failure. The tag is restored
- * in `finally`. The drift delay is printed and never asserted.
+ * The queue and the Ops_Bus rule are temporary and removed also on failure. The tag and the
+ * boundary are restored in the cleanup. The drift delay is printed and never asserted.
  */
 import {
   ConfigServiceClient,
@@ -27,6 +31,7 @@ import {
   GetRoleCommand,
   IAMClient,
   ListRoleTagsCommand,
+  PutRolePermissionsBoundaryCommand,
   TagRoleCommand,
   UntagRoleCommand,
 } from '@aws-sdk/client-iam';
@@ -43,6 +48,7 @@ import { BUS_RULE_CONTRACT, NamingGenerator } from '@hecaton/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
+import { runCleanupSteps, type CleanupStep } from '../support/cleanup-steps.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
 const POLL_INTERVAL_MS = 10_000;
@@ -152,19 +158,136 @@ async function collectEvents(queueUrl: string): Promise<DriftEventBody[]> {
   return found;
 }
 
+const WRONG_BOUNDARY_ARN = 'arn:aws:iam::aws:policy/ReadOnlyAccess';
+
+async function assertRecorderPresent(): Promise<void> {
+  const recorders = await config.send(new DescribeConfigurationRecordersCommand({}));
+  if ((recorders.ConfigurationRecorders ?? []).length === 0) {
+    throw new Error(
+      'Prerequisite missing: no AWS Config configuration recorder in this account and Region. ' +
+        'Deploy the dev stage once with `-c manageConfigRecorder=true` (the recorder records ' +
+        'AWS::IAM::Role), then rerun. The itest stage never manages the recorder.',
+    );
+  }
+}
+
+/** Temporary queue and Ops_Bus rule that capture drift events. */
+interface DriftCapture {
+  readonly queueUrl: string;
+  readonly busRuleName: string;
+  ruleCreated: boolean;
+  targetAdded: boolean;
+}
+
+function driftCaptureCleanupSteps(capture: DriftCapture): CleanupStep[] {
+  const steps: CleanupStep[] = [];
+  if (capture.targetAdded) {
+    steps.push({
+      name: 'remove queue target',
+      run: () =>
+        events.send(
+          new RemoveTargetsCommand({
+            Rule: capture.busRuleName,
+            EventBusName: naming.busName(),
+            Ids: ['drift-queue'],
+          }),
+        ),
+    });
+  }
+  if (capture.ruleCreated) {
+    steps.push({
+      name: 'delete bus rule',
+      run: () =>
+        events.send(
+          new DeleteRuleCommand({ Name: capture.busRuleName, EventBusName: naming.busName() }),
+        ),
+    });
+  }
+  steps.push({
+    name: 'delete queue',
+    run: () => sqs.send(new DeleteQueueCommand({ QueueUrl: capture.queueUrl })),
+  });
+  return steps;
+}
+
+/** Creates the queue and the rule. On a partial failure it removes what exists, then rethrows. */
+async function createDriftCapture(): Promise<DriftCapture> {
+  const suffix = randomUUID().slice(0, 8);
+  const created = await sqs.send(
+    new CreateQueueCommand({ QueueName: `hecaton-${stage}-drift-live-${suffix}` }),
+  );
+  if (!created.QueueUrl) throw new Error('SQS did not return a queue URL.');
+  const capture: DriftCapture = {
+    queueUrl: created.QueueUrl,
+    busRuleName: `hecaton-${stage}-drift-live-${suffix}`,
+    ruleCreated: false,
+    targetAdded: false,
+  };
+  try {
+    const attrs = await sqs.send(
+      new GetQueueAttributesCommand({
+        QueueUrl: capture.queueUrl,
+        AttributeNames: ['QueueArn'],
+      }),
+    );
+    const queueArn = attrs.Attributes?.QueueArn;
+    if (!queueArn) throw new Error('SQS did not return the queue ARN.');
+
+    const rule = await events.send(
+      new PutRuleCommand({
+        Name: capture.busRuleName,
+        EventBusName: naming.busName(),
+        EventPattern: JSON.stringify(BUS_RULE_CONTRACT.driftStateDetected),
+        State: 'ENABLED',
+      }),
+    );
+    capture.ruleCreated = true;
+    if (!rule.RuleArn) throw new Error('EventBridge did not return the rule ARN.');
+
+    await sqs.send(
+      new SetQueueAttributesCommand({
+        QueueUrl: capture.queueUrl,
+        Attributes: {
+          Policy: JSON.stringify({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Effect: 'Allow',
+                Principal: { Service: 'events.amazonaws.com' },
+                Action: 'sqs:SendMessage',
+                Resource: queueArn,
+                Condition: { ArnEquals: { 'aws:SourceArn': rule.RuleArn } },
+              },
+            ],
+          }),
+        },
+      }),
+    );
+    await events.send(
+      new PutTargetsCommand({
+        Rule: capture.busRuleName,
+        EventBusName: naming.busName(),
+        Targets: [{ Id: 'drift-queue', Arn: queueArn }],
+      }),
+    );
+    capture.targetAdded = true;
+    return capture;
+  } catch (err) {
+    try {
+      await runCleanupSteps(driftCaptureCleanupSteps(capture));
+    } catch {
+      // runCleanupSteps already logged each failed step. The setup error is the one to report.
+    }
+    throw err;
+  }
+}
+
 describe('live: role drift detected by the Config rule', () => {
   it(
     'flags a role without the managed tag, emits one finding, and recovers when the tag returns',
     async () => {
       // 1. Prerequisite: an account recorder.
-      const recorders = await config.send(new DescribeConfigurationRecordersCommand({}));
-      if ((recorders.ConfigurationRecorders ?? []).length === 0) {
-        throw new Error(
-          'Prerequisite missing: no AWS Config configuration recorder in this account and Region. ' +
-            'Deploy the dev stage once with `-c manageConfigRecorder=true` (the recorder records ' +
-            'AWS::IAM::Role), then rerun. The itest stage never manages the recorder.',
-        );
-      }
+      await assertRecorderPresent();
 
       const role = await iam.send(new GetRoleCommand({ RoleName: roleName }));
       const roleId = role.Role?.RoleId;
@@ -175,63 +298,14 @@ describe('live: role drift detected by the Config rule', () => {
         throw new Error(`Role ${roleName} has no ${managedTagKey} tag before the test starts.`);
       }
 
-      const suffix = randomUUID().slice(0, 8);
-      const queueName = `hecaton-${stage}-drift-live-${suffix}`;
-      const busRuleName = `hecaton-${stage}-drift-live-${suffix}`;
-      let queueUrl: string | undefined;
-      let ruleCreated = false;
-      let targetAdded = false;
+      let capture: DriftCapture | undefined;
       let tagRemoved = false;
+      let bodyFailed = false;
+      let bodyError: unknown;
 
       try {
         // 2. Temporary queue and Ops_Bus rule.
-        const created = await sqs.send(new CreateQueueCommand({ QueueName: queueName }));
-        queueUrl = created.QueueUrl;
-        if (!queueUrl) throw new Error('SQS did not return a queue URL.');
-        const attrs = await sqs.send(
-          new GetQueueAttributesCommand({ QueueUrl: queueUrl, AttributeNames: ['QueueArn'] }),
-        );
-        const queueArn = attrs.Attributes?.QueueArn;
-        if (!queueArn) throw new Error('SQS did not return the queue ARN.');
-
-        const rule = await events.send(
-          new PutRuleCommand({
-            Name: busRuleName,
-            EventBusName: naming.busName(),
-            EventPattern: JSON.stringify(BUS_RULE_CONTRACT.driftStateDetected),
-            State: 'ENABLED',
-          }),
-        );
-        ruleCreated = true;
-        if (!rule.RuleArn) throw new Error('EventBridge did not return the rule ARN.');
-
-        await sqs.send(
-          new SetQueueAttributesCommand({
-            QueueUrl: queueUrl,
-            Attributes: {
-              Policy: JSON.stringify({
-                Version: '2012-10-17',
-                Statement: [
-                  {
-                    Effect: 'Allow',
-                    Principal: { Service: 'events.amazonaws.com' },
-                    Action: 'sqs:SendMessage',
-                    Resource: queueArn,
-                    Condition: { ArnEquals: { 'aws:SourceArn': rule.RuleArn } },
-                  },
-                ],
-              }),
-            },
-          }),
-        );
-        await events.send(
-          new PutTargetsCommand({
-            Rule: busRuleName,
-            EventBusName: naming.busName(),
-            Targets: [{ Id: 'drift-queue', Arn: queueArn }],
-          }),
-        );
-        targetAdded = true;
+        capture = await createDriftCapture();
 
         // 3. Remove the tag and wait for NON_COMPLIANT.
         const startedAt = Date.now();
@@ -241,7 +315,7 @@ describe('live: role drift detected by the Config rule', () => {
         console.log(`[live] drift detected after ${String(seconds)} s`);
 
         // 4. One event with a missing-tag finding for the managed tag.
-        const received = await collectEvents(queueUrl);
+        const received = await collectEvents(capture.queueUrl);
         expect(received).toHaveLength(1);
         expect(received[0]?.detail?.findings).toContainEqual({
           code: 'missing-tag',
@@ -258,51 +332,108 @@ describe('live: role drift detected by the Config rule', () => {
         tagRemoved = false;
         const recovered = await pollCompliance(roleId, 'COMPLIANT', Date.now());
         console.log(`[live] role compliant again after ${String(recovered)} s`);
-      } finally {
-        const failures: string[] = [];
-        const attempt = async (fn: () => Promise<unknown>): Promise<void> => {
-          try {
-            await fn();
-          } catch (err) {
-            failures.push(err instanceof Error ? err.message : String(err));
-          }
-        };
-        if (tagRemoved) {
-          await attempt(() =>
+      } catch (err) {
+        bodyFailed = true;
+        bodyError = err;
+        console.error('[live] drift scenario failed, running cleanup:', err);
+      }
+
+      const steps: CleanupStep[] = [];
+      if (tagRemoved) {
+        steps.push({
+          name: 'restore managed tag',
+          run: () =>
             iam.send(
               new TagRoleCommand({
                 RoleName: roleName,
                 Tags: [{ Key: managedTagKey, Value: originalValue }],
               }),
             ),
-          );
-        }
-        if (targetAdded) {
-          await attempt(() =>
-            events.send(
-              new RemoveTargetsCommand({
-                Rule: busRuleName,
-                EventBusName: naming.busName(),
-                Ids: ['drift-queue'],
-              }),
-            ),
-          );
-        }
-        if (ruleCreated) {
-          await attempt(() =>
-            events.send(
-              new DeleteRuleCommand({ Name: busRuleName, EventBusName: naming.busName() }),
-            ),
-          );
-        }
-        if (queueUrl) {
-          const url = queueUrl;
-          await attempt(() => sqs.send(new DeleteQueueCommand({ QueueUrl: url })));
-        }
-        if (failures.length > 0) {
-          console.error(`[live] drift scenario cleanup failures: ${failures.join('; ')}`);
-        }
+        });
       }
+      if (capture) steps.push(...driftCaptureCleanupSteps(capture));
+      try {
+        await runCleanupSteps(steps);
+      } catch (cleanupError) {
+        if (!bodyFailed) throw cleanupError;
+      }
+      if (bodyFailed) throw bodyError;
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'flags a role with a wrong permissions boundary, emits one finding, and recovers when it returns',
+    async () => {
+      // 1. Prerequisite: an account recorder.
+      await assertRecorderPresent();
+
+      // 2. Role id and the boundary to put back.
+      const role = await iam.send(new GetRoleCommand({ RoleName: roleName }));
+      const roleId = role.Role?.RoleId;
+      if (!roleId) throw new Error(`IAM did not return a role id for ${roleName}.`);
+      const originalBoundaryArn = role.Role?.PermissionsBoundary?.PermissionsBoundaryArn;
+      if (!originalBoundaryArn) {
+        throw new Error(
+          `Role ${roleName} has no permissions boundary before the test starts. ` +
+            'Deploy the stage so the role gets its boundary, then rerun.',
+        );
+      }
+      const putBoundary = (arn: string) =>
+        iam.send(
+          new PutRolePermissionsBoundaryCommand({ RoleName: roleName, PermissionsBoundary: arn }),
+        );
+
+      let capture: DriftCapture | undefined;
+      let boundarySwapped = false;
+      let bodyFailed = false;
+      let bodyError: unknown;
+
+      try {
+        // 3. Temporary queue and Ops_Bus rule.
+        capture = await createDriftCapture();
+
+        // 4. Swap the boundary and wait for NON_COMPLIANT.
+        boundarySwapped = true;
+        await putBoundary(WRONG_BOUNDARY_ARN);
+        const startedAt = Date.now();
+        const seconds = await pollCompliance(roleId, 'NON_COMPLIANT', startedAt);
+        console.log(`[live] wrong boundary detected after ${String(seconds)} s`);
+
+        // 5. One event with a wrong-boundary finding, and no policy names in it.
+        const received = await collectEvents(capture.queueUrl);
+        expect(received).toHaveLength(1);
+        const findings = received[0]?.detail?.findings ?? [];
+        expect(findings.some((f) => f.code === 'wrong-boundary')).toBe(true);
+        const serialized = JSON.stringify(received[0]);
+        expect(serialized).not.toContain('ReadOnlyAccess');
+        expect(serialized).not.toContain(naming.agentBoundaryPolicyName(seed.configName));
+
+        // 6. Restore the boundary and wait for COMPLIANT.
+        await putBoundary(originalBoundaryArn);
+        boundarySwapped = false;
+        const recovered = await pollCompliance(roleId, 'COMPLIANT', Date.now());
+        console.log(`[live] role compliant again after ${String(recovered)} s`);
+      } catch (err) {
+        bodyFailed = true;
+        bodyError = err;
+        console.error('[live] wrong-boundary scenario failed, running cleanup:', err);
+      }
+
+      const steps: CleanupStep[] = [];
+      if (boundarySwapped) {
+        steps.push({
+          name: 'restore permissions boundary',
+          run: () => putBoundary(originalBoundaryArn),
+        });
+      }
+      if (capture) steps.push(...driftCaptureCleanupSteps(capture));
+      try {
+        await runCleanupSteps(steps);
+      } catch (cleanupError) {
+        if (!bodyFailed) throw cleanupError;
+      }
+      if (bodyFailed) throw bodyError;
     },
     TEST_TIMEOUT_MS,
   );

@@ -12,7 +12,7 @@ const arbFinding = fc.oneof(
     code: fc.constantFrom('missing-tag' as const, 'wrong-tag-value' as const),
     tagKey: fc.string(),
   }),
-  fc.constant({ code: 'missing-boundary' as const }),
+  fc.constantFrom({ code: 'missing-boundary' as const }, { code: 'wrong-boundary' as const }),
 );
 
 const arbInput: fc.Arbitrary<DriftStateDetectedInput> = fc.record({

@@ -14,7 +14,7 @@
 
 ## Task 10.1: dev deploy (not completed)
 
-- Date: 2026-12-22. Profile core, us-east-1, account 723944466306. Stacks present before: Hecaton-Dev-SharedInfra, Hecaton-Dev-AgentConfig-TestManaged.
+- Date: 2026-12-22. Profile core, us-east-1, account <account-id>. Stacks present before: Hecaton-Dev-SharedInfra, Hecaton-Dev-AgentConfig-TestManaged.
 - `pnpm build`: passed. `cdk synth --all -c stage=dev -c manageConfigRecorder=true`: passed. (`pnpm` is not on the agent shell PATH; a corepack shim dir was added to PATH for the session.)
 - `cdk diff Hecaton-Dev-SharedInfra`: Grant_Ledger is an in-place update, no replacement. It adds `expiryScope` and `expiryAt` attribute definitions and the `expiry-index` GSI, and removes the TTL specification on `expiresAt` in the same update. This is the combined update that may need splitting. Other changes: InvocationStoreTable (new), expire/rearm/query-breaker/query-invocations Lambdas (new), RoleDriftRule, ConfigRecorder and delivery bucket (new), notification rules, Lambda code updates.
 - `cdk deploy --all -c stage=dev -c manageConfigRecorder=true --require-approval never`: BLOCKED by the Kiro action guard before it ran. Nothing was deployed. No gap closed. Smoke check, expire-grants read, expiresAt count and tag-change timing: not run (they need the deploy first).

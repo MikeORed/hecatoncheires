@@ -18,6 +18,10 @@ function makeClients(
     logPages?: Record<string, string[][]>;
     /** Log group names whose delete reports not found (deleted concurrently). */
     vanished?: string[];
+    /** Ids of the user pools named like the stage's pool. */
+    pools?: string[];
+    /** True when the machine client secret exists (also when scheduled for deletion). */
+    secret?: boolean;
   } = {},
 ) {
   const sent: Sent[] = [];
@@ -64,7 +68,31 @@ function makeClients(
       return {};
     }),
   };
-  return { clients: { dynamo, logs, s3 } as unknown as CleanupClients, sent };
+  const userPools = {
+    findIdsByName: vi.fn(async (name: string) => {
+      sent.push({ name: 'findIdsByName', input: { name } });
+      return opts.pools ?? [];
+    }),
+    disableDeletionProtection: vi.fn(async (id: string) => {
+      sent.push({ name: 'disableDeletionProtection', input: { id } });
+    }),
+    delete: vi.fn(async (id: string) => {
+      sent.push({ name: 'deleteUserPool', input: { id } });
+    }),
+  };
+  const secrets = {
+    exists: vi.fn(async (name: string) => {
+      sent.push({ name: 'secretExists', input: { name } });
+      return opts.secret ?? false;
+    }),
+    forceDelete: vi.fn(async (name: string) => {
+      sent.push({ name: 'forceDeleteSecret', input: { name } });
+    }),
+  };
+  return {
+    clients: { dynamo, logs, s3, userPools, secrets } as unknown as CleanupClients,
+    sent,
+  };
 }
 
 const target = { stage: 'itest', account: '123456789012', region: 'us-east-1' };
@@ -190,7 +218,14 @@ describe('cleanupRetainedResources', () => {
     const naming = new NamingGenerator('itest');
     const { clients } = makeClients();
     const report = await cleanupRetainedResources(target, clients);
-    expect(Object.keys(report).sort()).toEqual(['bucket', 'lambdaLogGroups', 'logGroup', 'tables']);
+    expect(Object.keys(report).sort()).toEqual([
+      'bucket',
+      'lambdaLogGroups',
+      'logGroup',
+      'machineClientSecret',
+      'tables',
+      'userPool',
+    ]);
     expect(Object.keys(report.tables)).toEqual([
       naming.tableName(),
       naming.agentRegistryTableName(),
@@ -198,6 +233,54 @@ describe('cleanupRetainedResources', () => {
     ]);
     expect(Object.keys(report.logGroup).sort()).toEqual(['name', 'outcome']);
     expect(Object.keys(report.bucket).sort()).toEqual(['name', 'outcome']);
+  });
+
+  describe('operator auth resources', () => {
+    const naming = new NamingGenerator('itest');
+    const names = (sent: Sent[]) => sent.map((s) => s.name);
+
+    it('removes a leftover pool (protection off first) and force-deletes the secret', async () => {
+      const { clients, sent } = makeClients({ pools: ['pool-1'], secret: true });
+      const report = await cleanupRetainedResources(target, clients);
+      expect(report.userPool).toEqual({ name: naming.userPoolName(), outcome: 'deleted' });
+      expect(report.machineClientSecret).toEqual({
+        name: naming.machineClientSecretName(),
+        outcome: 'deleted',
+      });
+      const calls = sent.filter((s) => !/Command$/.test(s.name));
+      expect(names(calls)).toEqual([
+        'findIdsByName',
+        'disableDeletionProtection',
+        'deleteUserPool',
+        'secretExists',
+        'forceDeleteSecret',
+      ]);
+      expect(calls[0]?.input).toEqual({ name: naming.userPoolName() });
+      expect(calls[4]?.input).toEqual({ name: naming.machineClientSecretName() });
+    });
+
+    it('reports absent and deletes nothing when neither exists', async () => {
+      const { clients, sent } = makeClients();
+      const report = await cleanupRetainedResources(target, clients);
+      expect(report.userPool.outcome).toBe('absent');
+      expect(report.machineClientSecret.outcome).toBe('absent');
+      expect(names(sent)).not.toContain('deleteUserPool');
+      expect(names(sent)).not.toContain('forceDeleteSecret');
+    });
+
+    it('deletes a secret that is scheduled for deletion, which still reports as existing', async () => {
+      const { clients, sent } = makeClients({ secret: true });
+      await cleanupRetainedResources(target, clients);
+      expect(names(sent)).toContain('forceDeleteSecret');
+    });
+
+    it('refuses a dev stage before any pool or secret call', async () => {
+      const { clients, sent } = makeClients({ pools: ['pool-1'], secret: true });
+      await expect(cleanupRetainedResources({ ...target, stage: 'dev' }, clients)).rejects.toThrow(
+        /Refusing live stage/,
+      );
+      expect(sent).toEqual([]);
+    });
   });
 
   it('is idempotent across repeated runs', async () => {

@@ -188,3 +188,26 @@ describe('allowsAction (test helper)', () => {
     }
   });
 });
+
+describe('AgentIdentity permission boundary name', () => {
+  it('names the boundary policy and references it from the agent role', () => {
+    const app = new cdk.App();
+    const stack = new cdk.Stack(app, 'TestStack');
+    const identity = new AgentIdentity(stack, 'Identity', {
+      configName: 'test-agent',
+      agentType: 'agentcore-managed',
+      profileArns: ['arn:aws:bedrock:us-east-1:123456789012:inference-profile/test-profile'],
+      guardrailId: 'test-guardrail-id',
+      stage: STAGE,
+    });
+    const template = Template.fromStack(stack);
+    const boundaryId = logicalIdOf(stack, identity, 'PermissionBoundary');
+
+    expect(template.findResources('AWS::IAM::ManagedPolicy')[boundaryId].Properties).toMatchObject({
+      ManagedPolicyName: 'hecaton-test-test-agent-agent-boundary',
+    });
+    template.hasResourceProperties('AWS::IAM::Role', {
+      PermissionsBoundary: { Ref: boundaryId },
+    });
+  });
+});

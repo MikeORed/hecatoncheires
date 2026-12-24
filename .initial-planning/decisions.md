@@ -477,3 +477,410 @@ Decision: `cfnOutputKey` in `test/support/output-key.ts` is the one helper, and 
 Decided: 2026-12-22
 Code: `test/support/output-key.ts`, `packages/cdk/test/support/output-key.property.test.ts`, `test/vitest.live.config.ts`, `test/live/budget.ts`, `test/live/governed-fleet.live.test.ts`, `test/support/cleanup.ts`, `packages/cdk/lib/config/example-agentcore-managed.json`
 Supersedes: None.
+### D48: Phase 3.1 operator UI stack and hosting
+Question: Which framework, component library and hosting pattern does `packages/web` use?
+Decision: Vite, React and TypeScript, built to static files, with Cloudscape (the AWS open-source design system) as the component library. Hosting is a private S3 bucket behind CloudFront with origin access control, deployed by `BucketDeployment` from a new `Hecaton-{Stage}-Web` stack that depends on SharedInfra. CloudFront also routes `/api/*` to API Gateway, so the browser sees one origin: no CORS configuration and no circular reference between the API and the CloudFront domain. The SPA reads its runtime values (user pool ID, client ID, API URL) from a `config.json` written at deploy time, not from build-time variables. A CloudFront response headers policy sets HSTS and a Content-Security-Policy. No Lambda@Edge: the API Gateway authorizer is the enforcement point, and the SPA holds no secret. Alternatives: Amplify hosting or Amplify JS (heavier than one sign-in flow needs); a custom component set (design work with no benefit for an internal tool); Lambda@Edge auth in front of the bucket (adds a second enforcement point for static files that hold nothing sensitive); S3 website hosting (public bucket, no HTTPS).
+Decided: 2026-12-22
+Code: `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/edge/`, `packages/cdk/lib/config/web.ts`, `packages/cdk/bin/app.ts`. Delivered as code by spec 3.1-2b-2 (2026-12-24). Not yet deployed: the dev deploy and hosted sign-in (task 9) are pending.
+Supersedes: The "framework TBD, likely Vite + React" notes in `architecture.md`.
+
+### D49: Cognito replaces the API key for all API access
+Question: How is the API authenticated once the operator UI exists, and what happens to the API key?
+Decision: A Cognito user pool is the only authentication path, and the API key is no longer required on any method. The usage plan stays for throttling only. API Gateway REST methods enforce an authorizer and `apiKeyRequired` together, and a browser cannot hold a key, so the "dual auth on the same routes" wording in `architecture.md` cannot be built. Pieces: (1) the pool has self sign-up off and one admin user created by CDK with an emailed temporary password (the admin email comes from config, no password exists in code or seed JSON); (2) a resource server defines three scopes, `hecaton/read`, `hecaton/grant` and `hecaton/rearm`, and each method requires the narrowest scope that fits; (3) the SPA is a public app client using authorization code with PKCE through managed login, with no client secret; (4) a second app client uses the client-credentials grant for CI and scripts, limited to the scopes it needs; (5) handlers read the `sub` claim and username from `requestContext.authorizer` and record it as the actor, which closes the single-shared-key actor identity gap (DEF-P3-10, DEF-P3-18); (6) MFA is documented as a hardening step and not enabled in the baseline; (7) the pool is retained on dev and prod and destroyed on itest. Callback URLs for `http://localhost` appear on non-prod stages only. Alternatives: IAM SigV4 for machine access (a second mechanism); duplicate routes for key and Cognito (drift risk); keep the key for CI and add Cognito for the UI by splitting routes (two token formats, two actor models); Lambda authorizer (custom code to maintain, with no feature the built-in authorizer lacks here).
+Decided: 2026-12-22
+Code: None (planning decision). Delivered by the Phase 3.1 auth spec.
+Supersedes: The "API authentication" section of `architecture.md` (dual auth paths), and the shared-key model in the Phase 1 to 3 specs.
+
+### D50: Test approach for Cognito auth, and browser end-to-end tests are out of scope
+Question: How is the Cognito migration tested in CI and on the live tier?
+Decision: Four layers, none of which drive a browser. (1) Unit: a claims-to-actor mapper in the api adapters, tested with fixture events, and web component tests with the auth library mocked at the boundary. (2) Synth: every method carries the authorizer or is on an explicit open list, each method requires the expected scope, self sign-up is off, the SPA client has no secret, the machine client has only its allowed scopes, no password appears in the template, and the itest-only test client is absent on other stages. (3) Live, local and opt-in against itest: one `test/live/auth.ts` helper obtains client-credentials tokens from the stack outputs and Secrets Manager and replaces the `resolveApiKey` copy in each live file; tests cover a read-only token refused on grant routes (403), no token (401) and a bad token (401). Console redaction in `global-setup.ts` extends to the client secret. (4) A test-only app client on itest with `ADMIN_USER_PASSWORD_AUTH` lets a live test obtain real user tokens and check that the user's `sub` reaches the actor field. The human sign-in path gets a manual smoke test in the operational runbook (P3-10). Browser end-to-end tools (Playwright, Cypress) are excluded from this concept. CI keeps no AWS credentials and no live tier. Alternatives: Playwright against managed login (breaks on login page changes, needs a mailbox or a preset password); GitHub OIDC live tier in CI (cost guard and opt-in model argue against it).
+Decided: 2026-12-22
+Code: None (planning decision).
+Supersedes: None. It extends D47 for the auth change.
+
+### D51: First operator UI release is thin: reads plus grants, links to CloudWatch
+Question: What does the first release of the operator UI do?
+Decision: Minimal. Read views for fleet and per-config state (including breaker armed or tripped), grants, and invocations (by config and time window, or by request ID), plus the grant and revoke action. Breaker re-arm is not in the UI release: the `hecaton/rearm` scope and API route exist, and the screen is deferred (revisit trigger: operator demand, or Phase 4 approvals). Per-config dashboards (P3-6) are links to CloudWatch dashboards and AWS console pages, not charts rendered in the UI. The UI makes no call the existing API does not already serve. Assumption to confirm: "include that grant" was read as grant and revoke in the first release, with re-arm deferred. Alternatives: read-only first release (smaller, but leaves the Spec C grant flow with no operator surface); render charts in the UI (duplicates CloudWatch and needs a metrics read API).
+Decided: 2026-12-22
+Code: None (planning decision).
+Supersedes: None. It narrows the P3-6 and operator web UI items in `Hecatoncheires.md`.
+
+### D52: Phase 3.1-0 pre-flight hardening: account ID guard, boundary by name, accepted limits
+Question: How does the 3.1-0 spec close the Spec F review gaps (GAP-P3-31 to GAP-P3-34), and which triage items stay as they are?
+Decision: Four parts. (1) Account ID: the repo-hygiene check scans every tracked file (UTF-8 and UTF-16LE) for a 12-digit ID in an AWS context only, an ARN or after `account` or `-Account`, and skips Placeholder_IDs (`123456789012`, `000000000000`, one digit repeated). Its failure message names path and line and never the digits. Git history is not rewritten: an account ID is an identifier and not a credential, and a rewrite is destructive on a public repository, so the ID stays in past commits. Alternatives: a bare 12-digit scan (about 90 false hits from fixture IDs and UUID tails); a history rewrite with `git filter-repo` (destructive, forces every clone to reset, and the ID is already public). (2) Boundary: the permission boundary managed policy gets the explicit name `hecaton-{stage}-{configName}-agent-boundary`, and the role compliance check emits `wrong-boundary` when the name after `:policy/` differs. It compares the name and does not read the policy document. Alternatives: compare the full ARN (core would need the account and partition); read the policy document (an IAM call in the rule and a document comparison for little gain). (3) The Config rule's Lambda invoke permission stays scoped by source account. The rule depends on the permission, so a `sourceArn` on the rule's own ARN is a dependency cycle. Alternative: a fixed rule name built into the ARN by hand (couples the permission to a name string, and it gains little inside one account). (4) GAP-P3-27 stays deferred: `AWS::ApiGateway::Account` is one setting per account and Region that every stage shares, so deleting one stage's retained CloudWatch role can break API logging for another stage. GAP-P3-05 was already closed and needed no work. Alternative: delete the retained roles in the itest cleanup (risks the shared account setting).
+Decided: 2026-12-22
+Code: `test/support/account-id-scan.ts`, `test/support/repo-hygiene.ts`, `packages/core/src/constants/naming.ts`, `packages/core/src/domain/identity/role-compliance.ts`, `packages/cdk/lib/constructs/agent-identity.construct.ts`, `packages/cdk/lib/constructs/config-recorder.construct.ts`, `packages/cdk/lib/constructs/role-drift-rule.construct.ts`, `test/support/cleanup-steps.ts`, `packages/api/src/adapters/config/dto/config-item.dto.ts`
+Supersedes: The "compare against the expected boundary ARN" and "add `sourceArn`" fixes in the Phase 3.1 triage of `.phase3-planning/phase3-plan.md`, and the Spec F presence-only boundary check.
+
+### D53: Per-config dashboards live in the agent stack, with name and URL outputs and no export name
+Question: Where does the per-config dashboard live, and how does a consumer find it?
+Decision: `AgentConfigStack` creates one `ConfigDashboard` per config, named `hecaton-{stage}-{configName}-dashboard`. The alarms and profile entity IDs are already in that stack, so `SharedInfraStack` is untouched and the circular reference behind DEF-P2-13 does not arise. The stack outputs `ConfigDashboardName` and `ConfigDashboardUrl` carry no `exportName`, because nothing imports them and an export locks the output against change. The operator UI spec (3.1-2b) decides how the UI reads them. The alarm status widget lists the composite alarm, the speed and tool alarms, and three alarms per model binding (6 for one binding, 9 for two).
+Alternatives: One dashboard with a variable per config. CloudWatch dashboard variables cannot select alarms for an alarm status widget, and the Fleet_Dashboard would have to know every config.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/core/src/constants/naming.ts`
+Supersedes: None.
+
+### D54: The breaker state is a BreakerState gauge metric (reverses the Q3 "no metric" choice)
+Question: How does a dashboard show whether a breaker is armed or tripped?
+Decision: The trip and re-arm use cases publish `BreakerState` (0 armed, 1 tripped, dimensions `ConfigName` and `Stage`) after the registry write succeeds. A failed publish is logged and ignored, like `BreakerTripCount`. This reverses Q3 of the Phase 3 plan, which chose no metric because the registry could be read through the API. A CloudWatch dashboard cannot call the API, and the alarm status widget shows alarm state, which differs from breaker state once the alarm clears. The registry stays the source of truth (`GET /breakers`), and a text widget on the dashboard says so. The widget is titled "Breaker state (from trip and re-arm events)" and the alarm widget "Alarm state (not breaker state)".
+Alternatives: Alarm status only, which can disagree with the registry. A custom widget Lambda, which adds a Lambda, an IAM read on the registry and a cost per dashboard load.
+Decided: 2026-12-23
+Code: `packages/api/src/shared/state-metrics.ts`, `packages/api/src/use-cases/trip-breaker.ts`, `packages/api/src/use-cases/rearm-breaker.ts`, `packages/core/src/constants/telemetry.ts`
+Supersedes: Q3 in `.phase3-planning/phase3-plan.md` (the "no metric" part), and the S4 row note that Q3 removes the need for a metric.
+
+### D55: The gauge widget uses FILL(m, REPEAT), with a recorded limit
+Question: What does the gauge show when the breaker stays in one state longer than the dashboard time range?
+Decision: The gauge changes only on a transition, so a long-tripped breaker has no datum in the range. The widget uses `FILL(m, REPEAT)` with the y axis fixed to 0 to 1, so the last value in the range carries forward. A value from before the range start is not carried in. The text widget states this. The deployed check on itest (2026-12-23) showed the line held flat at 1 for 25 minutes with no datum, so `REPEAT` carries the last value forward. Periodic re-emission of the gauge is deferred (DEF-P3-29).
+Alternatives: The plain series, which shows gaps. Periodic re-emission now, which needs a scheduled job nothing else needs yet.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`
+Supersedes: None.
+
+### D56: The wrong-boundary live scenario swaps to an AWS managed policy
+Question: Which policy does the live scenario swap the boundary to, and how does it recover?
+Decision: The scenario sets `arn:aws:iam::aws:policy/ReadOnlyAccess` with `PutRolePermissionsBoundary`. That policy exists in every account and as a boundary can only narrow the role, so the test creates nothing and cannot widen access. It restores the original boundary ARN it read before the swap, not a recomputed one, and a cleanup step restores it when the body fails. It asserts a `wrong-boundary` finding and that the event leaks neither the swapped policy name nor the expected boundary policy name. The live run (task 8.2) passed on itest on 2026-12-23: wrong boundary detected after 122 s, role compliant again after 133 s.
+Alternatives: Create a throwaway policy for the swap, which adds a resource to clean up and the `iam:CreatePolicy` permission.
+Decided: 2026-12-23
+Code: `test/live/role-drift.live.test.ts`
+Supersedes: None.
+### D57: The re-arm Lambda gets cloudwatch:PutMetricData in the platform namespace
+Question: Which Lambda roles may publish platform metrics, and how is that kept true?
+Decision: The re-arm Lambda role holds `cloudwatch:PutMetricData` on `*`, conditioned on `cloudwatch:namespace` equal to the platform namespace, like the breaker, grant, revoke and expire-grants roles. The design had counted the expire-grants grant as the re-arm grant. The live check on itest (2026-12-23) found the defect: the re-arm logged `state-metric-emit-failed` for `BreakerState` and the dashboard stayed at 1 while the registry said armed. Unit tests mock the emitter, so none caught it. The synth test in `shared-infra.stack.test.ts` now asserts the statement and condition for every metric-publishing Lambda role and that the state role has none. The fix was verified live after redeploy (BreakerState 0 published, no emit failure).
+Alternatives: A shared managed policy for all metric-publishing roles, which is a refactor beyond this spec. Reading the datum failure as a logging issue and leaving it, which leaves the dashboard stale after every re-arm.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`
+Supersedes: The design statement that the re-arm Lambda already held the grant.
+
+### D58: The breaker state widget uses a 60 s period with Maximum
+Question: What period does the `BreakerState` series use?
+Decision: The series and the widget use a 60 s period with `Maximum`. At the 300 s default, a trip (1) and a re-arm (0) in the same 5-minute bucket gave a Maximum of 1 and `FILL(m1, REPEAT)` carried it forward, so the widget kept showing tripped after the re-arm (found live on itest, 2026-12-23). With `Maximum` a trip wins over a re-arm inside one bucket, so a trip and re-arm within the same minute still show as tripped. Ranges of about a week or more can merge points. The text widget states both limits. Other widgets stay at 300 s. The 60 s change was not re-verified live (owner accepted).
+Alternatives: `Minimum`, which would hide a trip that is followed by a re-arm in the same bucket and is worse for an operator. `Average`, which gives fractional values on a 0/1 gauge. Publishing the gauge on a schedule, which is DEF-P3-29.
+Decided: 2026-12-23
+Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/cdk/test/constructs/config-dashboard.construct.test.ts`
+Supersedes: The 300 s period in the design layout table.
+
+
+### D59: The Method_Scope_Map lives in core
+Question: Where is the scope of each API method defined?
+Decision: `API_METHOD_SCOPES` in `packages/core/src/constants/api.ts` lists every method and path with its scope (`hecaton/read`, `hecaton/grant`, `hecaton/rearm`). `SharedInfraStack` reads it through `scopeFor(method, path)`, which throws for an unmapped pair, so a new method that is not in the map fails synthesis. The live auth scenario and the web UI (3.1-2b) read the same map.
+Alternatives: scopes written inline in the stack (drift between the stack, the live tests and the UI); a default scope for unmapped methods (a new method would be protected by a guess).
+Decided: 2026-12-24
+Code: `packages/core/src/constants/api.ts`, `packages/cdk/lib/stacks/shared-infra.stack.ts`
+Supersedes: None. It implements D49 item 2.
+
+### D60: The actor comes from the token, and the request schemas are strict
+Question: Where does the actor of a write come from?
+Decision: The actor comes only from the authorizer claims (`actorFromClaims`, `requireActor`). The grant, revoke and re-arm handlers return 401 `UNAUTHENTICATED` when the claims are unusable. `grantedBy` and `requestedBy` are removed from the request bodies, and the request schemas are `.strict()`, so a body that carries either key gets 400 with an `unrecognized_keys` issue that names it. A silent extra field would teach a caller the wrong contract. Kind is `machine` when the claims have no `username` and `sub` equals `client_id`, `user` when a `username` is present, and anything else is refused.
+Alternatives: accept the body field and override it (a caller sees success and a different value); log and ignore the field (silent contract drift).
+Decided: 2026-12-24
+Code: `packages/api/src/adapters/http/auth`, the grant, revoke and re-arm handlers and request schemas
+Supersedes: The caller-supplied `grantedBy` and `requestedBy` fields. It closes the identity part of DEF-P3-10 and DEF-P3-18 in code, with the live run pending (task 10.2).
+
+### D61: The actor string is `{kind}:{sub}` and no username is stored
+Question: What identifies the actor in the ledger and events?
+Decision: `formatActor` returns `user:{sub}` or `machine:{sub}`. For a machine the `sub` is the client ID. The string goes into the existing `grantedBy` and `requestedBy` fields and into the optional `actor` of `GrantChanged`, so ledger and event shapes do not change. The username (an email for users) stays on the `Actor` value inside the handler and is never persisted or logged.
+Alternatives: store the username too (personal data in logs and events); a new `actorKind` field (a schema change on every row and event).
+Decided: 2026-12-24
+Code: `packages/core/src/entity`, `packages/api/src/adapters/http/auth`
+Supersedes: None. Existing ledger rows keep their old `grantedBy` values.
+
+### D62: The admin user exists on dev and prod only
+Question: On which stages does CDK create the Cognito admin user?
+Decision: The `OperatorAuth` construct creates one Admin_User on every stage except `itest*`. The address comes from `-c adminEmail` and is checked by `resolveAdminEmail`. On dev and prod a missing or invalid value fails synthesis with a message that names `adminEmail` and the stage and never echoes the value. On `itest*` the value is optional and ignored. The address is never written to a tracked file. A local gitignored `.env.local` holds it for the deploy.
+Alternatives: an admin user on every stage (an invitation email for every throwaway itest stack); a password in config (a secret in code).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/config/admin-email.ts`, `packages/cdk/lib/constructs/operator-auth.construct.ts`, `packages/cdk/bin/app.ts`
+Supersedes: None. It refines D49 item 1.
+
+### D63: Stage throttling replaces the usage plan (correction to D49)
+Question: What throttles the API once no method needs an API key?
+Decision: The API key, the usage plan and the `ApiKeyValue` output are removed, and the stage sets `throttlingRateLimit: 20` and `throttlingBurstLimit: 40` on all methods (values in `packages/cdk/lib/config/api.ts`). This corrects the part of D49 that says "the usage plan stays for throttling only": a REST API usage plan throttles by API key, so with no key required it applies to no request.
+Alternatives: keep the plan and the key unused (throttles nothing, and suggests a control that is not there); a WAF rate rule (extra cost and a new resource for a limit the stage already gives).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts`, `packages/cdk/lib/config/api.ts`
+Supersedes: The usage plan clause of D49.
+
+### D64: No test client; the user path is checked by fixtures and a manual sign-in (correction to D50 item 4)
+Question: How is the user sign-in path tested?
+Decision: There is no itest-only test client. Tokens from `ADMIN_USER_PASSWORD_AUTH` never carry custom scopes, so they could not call any method. The user path is covered by `actorFromClaims` tests with user claim fixtures, and by a manual sign-in on dev recorded as a runbook step for 3.1-4 (P3-10), with a grant made with the user token and a check that the ledger records `user:{sub}`. The live auth scenario uses the Machine_Client.
+Alternatives: a test client with a password flow (cannot get the scopes); Playwright against managed login (excluded by D50).
+Decided: 2026-12-24
+Code: `test/live/auth.ts`, `packages/api/src/adapters/http/auth`
+Supersedes: D50 item 4.
+
+### D65: The client secret goes from Cognito to Secrets Manager without a literal
+Question: How does the Machine_Client secret reach callers?
+Decision: `UserPoolClient.userPoolClientSecret` (a CDK custom resource that calls `DescribeUserPoolClient` at deploy time) feeds `secretsmanager.Secret` as `secretStringValue`, so the template holds a `Fn::GetAtt` and never the value. The secret name comes from the Naming_Generator and the output is the name only. The live helper and the smoke check read the secret at run time.
+Alternatives: a generated literal in the template (secret in CloudFormation); a manual copy after deploy (a step that gets skipped).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/operator-auth.construct.ts`, `test/live/auth.ts`, `packages/api/scripts/smoke-check.mjs`
+Supersedes: None.
+
+### D66: Managed login uses the newer version with default branding, and the classic UI is the fallback
+Question: Which hosted sign-in pages does the pool use?
+Decision: The domain uses `ManagedLoginVersion.NEWER_MANAGED_LOGIN` and a `CfnManagedLoginBranding` with `useCognitoProvidedValues: true` is attached to the SPA_Client, because the newer pages do not render without a branding resource. If the deploy or the manual dev sign-in fails, switch the domain to `CLASSIC_HOSTED_UI`, remove the branding resource and record the change here. The domain prefix is `hecaton-{stage}-ops`.
+Alternatives: classic hosted UI from the start (older pages, no gain); custom branding (design work for a first release that has no UI yet).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/operator-auth.construct.ts`
+Supersedes: None. Not yet checked on a real deploy (task 10.1).
+
+### D67: The Web stack owns the hosted SPA app client
+Question: How does the SPA client get the CloudFront URL as its callback URL, without a custom domain?
+Decision: The `Hecaton-{Stage}-Web` stack creates its own public app client in the SharedInfra user pool, with the distribution's domain as its callback and sign-out URL, plus its own `CfnManagedLoginBranding`. The Web stack already depends on SharedInfra, so no reference points back and one deploy is enough. The SharedInfra SPA client keeps `http://localhost:5173/` for local development on non-prod stages. The Cognito authorizer validates the pool and the scope, not the issuing client, and the actor stays `user:{sub}`. The project does not use a custom domain, so the CloudFront domain is only known inside the Web stack. Risk: a re:Post community answer says extra clients cannot get a managed login style, and the 3.1-2a deploy contradicts it (`SpaBranding` on a non-default client rendered). Check it on the first 2b-2 deploy and record the result here.
+Alternatives: two deploys with a `-c webOrigin=` context value fed back to SharedInfra (a forgotten flag removes the callback URL, the same failure mode as the `manageConfigRecorder` near-miss of 3.1-2a task 10.1); a custom resource that calls `UpdateUserPoolClient` (the call resets every field it is not given, and the next SharedInfra deploy undoes the change); a custom domain (the project abstains from one).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/config/auth.ts`. Delivered as code by spec 3.1-2b-2 (2026-12-24). Managed login branding result for the extra client: the hosted login page on dev (2026-12-24) used the newer managed login style, as judged by the operator.
+Supersedes: None. Closes the approach question of DEF-P3-32.
+
+### D68: Spec 3.1-2b is split into a local UI (2b-1) and its hosting (2b-2)
+Question: Is the operator web UI one spec, and in what order are the UI and its hosting built?
+Decision: Two specs. 3.1-2b-1 (`operator-ui-local`) builds the SPA in `packages/web`: toolchain, sign-in, the read views, grant and revoke, and tests. It runs with the Vite dev server against the dev API through the existing localhost callback, with a dev proxy that maps `/api/*` the way CloudFront will. It closes DEF-P3-34 with a real browser sign-in. 3.1-2b-2 (`operator-ui-hosting`) adds the `Hecaton-{Stage}-Web` stack: private S3 bucket, CloudFront with origin access control, `/api/*` routing, `config.json` at deploy time, the headers policy, and the hosted client (D67). It closes DEF-P3-32. D51 is confirmed as read: grant and revoke are in the first release, re-arm is not. The split keeps each spec readable as one step of the example and gives a working UI before any hosting exists.
+Alternatives: one spec (a new framework, auth library, four screens, a form and a stack in one review); hosting first (nothing to host and no way to check sign-in).
+Decided: 2026-12-24
+Code: None (planning decision).
+Supersedes: The single 3.1-2b row of `.phase3-planning/phase3-plan.md`.
+
+### D69: The UI request shapes are checked against the API schemas by a contract test
+Question: How do the web package's requests stay in step with the API request schemas, when web cannot import api?
+Decision: A cross-package test in the root `test/` folder runs the output of the web request builders through the api request schemas (`GrantShapeRequestSchema`, `RevokeShapeRequestSchema`, `QueryInvocationsRequestSchema`) and runs api response mapper output through the web response parsers. The schemas stay in the api HTTP adapters, which own their DTOs (`structure.md`).
+Alternatives: move the HTTP request schemas into core (breaks the rule that adapters own their DTOs); hand-kept duplicate types with no check (drift goes unnoticed).
+Decided: 2026-12-24
+Code: `test/contract/ui-api.contract.test.ts`, `test/contract/ui-api.contract.property.test.ts`, `packages/web/src/lib/request-builders.ts`, `packages/web/src/lib/response-parsers.ts`, the contract surface in `packages/api/src/public-api.ts`. Delivered by spec 3.1-2b-1.
+Supersedes: None.
+
+### D70: The REST API moves to a Regional endpoint behind the UI's CloudFront
+Question: Which API Gateway endpoint type sits behind the Web stack's CloudFront distribution?
+Decision: `REGIONAL`, set in 3.1-2b-2. Today the `RestApi` sets no endpoint type, so it is edge-optimized, which puts a second, AWS-managed CloudFront distribution behind ours. A Regional API behind your own distribution is the documented AWS pattern.
+Alternatives: keep edge-optimized (two CloudFront hops, and a setup the example should not teach).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (`endpointTypes: [REGIONAL]`, and the `userPool` and `authDomainUrl` values the Web stack reads), `packages/cdk/test/stacks/shared-infra.stack.test.ts`. Not yet deployed (task 9 pending).
+Supersedes: None.
+
+### D71: The SPA signs in with react-oidc-context and oidc-client-ts
+Question: Which library runs the authorization code flow with PKCE in the SPA?
+Decision: `react-oidc-context` on `oidc-client-ts`, a standards-based OIDC client, so the pattern carries over to any OIDC provider. The SPA requests only the scopes its screens use (`openid`, `hecaton/read`, `hecaton/grant`), not `hecaton/rearm`.
+Alternatives: Amplify JS (rejected by D48 as heavier than one sign-in flow needs); a hand-written PKCE flow (more code to get wrong).
+Decided: 2026-12-24
+Code: `packages/web/src/lib/oidc-settings.ts`, `packages/web/src/state/auth.tsx`. Delivered by spec 3.1-2b-1.
+Supersedes: None.
+
+### D72: A CloudFront Function maps `/api/*` onto the API stage path
+Question: How does the browser path `/api/{route}` reach the API Gateway path `/{stage}/{route}`?
+Decision: A CloudFront Function on the `/api/*` behavior rewrites the URI. CloudFront can add an origin path but cannot remove a path prefix. The function is not Lambda@Edge, so D48 holds. The behavior uses the managed `CachingDisabled` cache policy and the `AllViewerExceptHostHeader` origin request policy, which forwards the `Authorization` header and not the viewer's Host header. The Vite dev proxy of 3.1-2b-1 applies the same mapping.
+Alternatives: one cache behavior per API route with an origin path (UI routes collide with API paths, and the routing spreads over many behaviors); an `/api` resource prefix in API Gateway (a breaking path change for machine callers).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/edge/api-rewrite.function.js`, `packages/cdk/lib/edge/edge-functions.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `test/contract/api-rewrite.contract.test.ts`, `test/contract/api-rewrite.contract.property.test.ts`. Not yet deployed (task 9 pending).
+Supersedes: The plain `/api/*` routing sentence of D48.
+
+### D73: The config dashboard URL is built by one pure function in core
+Question: How does the UI link to the per-config dashboards (DEF-P3-30)?
+Decision: A pure function in core builds the console URL from the region and `NamingGenerator.configDashboardName()`. The `ConfigDashboard` construct and the UI both call it, so the UI reads no stack outputs. The `ConfigDashboardUrl` output stays.
+Alternatives: read the `ConfigDashboardUrl` outputs at deploy time into `config.json` (one entry per config, and a redeploy of the UI for each new config); keep the URL builder in the CDK construct and copy it into web (two copies).
+Decided: 2026-12-24
+Code: `packages/core/src/constants/dashboard-url.ts` (`dashboardConsoleUrl`), `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/web/src/ui/config-view.tsx`. Delivered by spec 3.1-2b-1.
+Supersedes: None. Closes the approach question of DEF-P3-30.
+
+### D74: Tokens live in sessionStorage, silent renew is off, and an expired token means signing in again
+Question: Where does the SPA keep the user's tokens, and how does it renew them?
+Decision: The `oidc-client-ts` default, `sessionStorage`. `automaticSilentRenew` is off. When the access token expires, the next call gets 401, the client ends the session and the operator signs in again. The managed login session cookie usually makes that one click. No component reads the token. Only the API client does, and no code path logs it.
+Alternatives: an in-memory store (lost on every page reload, so every refresh is a sign-in); silent renew with the refresh token (keeps a long-lived token in browser storage, for a tool used in short sessions).
+Decided: 2026-12-24
+Code: `packages/web/src/state/auth.tsx`, `packages/web/src/lib/oidc-settings.ts`, `packages/web/src/state/api-client.ts`.
+Supersedes: None.
+
+### D75: The web package exports only its pure lib, and its stage files are local
+Question: What does `@hecaton/web` export, how is it built, and where do stage-specific values live?
+Decision: The barrel exports `src/lib` only (no React, no `fetch`, no DOM), so Node can load it for the contract test. `tsc` emits `dist/` for the barrel and Vite emits the static app to `dist/app/` (the folder 3.1-2b-2 deploys). Stage values live in the gitignored `packages/web/local/` (`config.json`, `dev-target.json`), written by `scripts/write-local-config.ts`, which calls the AWS CLI through `execFile` and adds no AWS SDK. Dependencies: react and react-dom `^19.3.0`, `@cloudscape-design/components` `^3.0.1442`, `@cloudscape-design/global-styles` `^1.0.73`, `react-oidc-context` `^3.3.1`, `oidc-client-ts` `^3.5.0`, `react-router` `^8.5.0`, zod `^3.23`. Dev: vite `^8.4.0`, `@vitejs/plugin-react` `^6.4.0`, jsdom `^31.3.0`, `@testing-library/react` `^16.3.0`, `@testing-library/dom` `^10`, tsx `^4.23.0`, and `eslint-plugin-react-hooks` `^7.1.1` at the root. Lint and format cover `.tsx`.
+Alternatives: export the screens from the barrel (pulls React and DOM types into Node consumers); Vite env files for stage values (build-time values, which D48 rules out).
+Decided: 2026-12-24
+Code: `packages/web/package.json`, `packages/web/vite.config.ts`, `packages/web/vitest.config.ts`, `packages/web/src/public-api.ts`, `packages/web/scripts/write-local-config.ts`, `.eslintrc.js`, `vitest.workspace.ts`.
+Supersedes: None.
+
+### D76: The SPA uses react-router with path routing
+Question: How does the SPA route between screens?
+Decision: `react-router` with path routes (`/`, `/configs/:configName`, `/invocations`). 3.1-2b-2 must add an SPA fallback to `index.html` for non-file paths on the CloudFront default behavior.
+Alternatives: hash routing (no fallback needed, but the URLs read worse and the sign-in return path is harder); a hand-written router (code to maintain for no gain).
+Decided: 2026-12-24
+Code: `packages/web/src/ui/app.tsx`, `packages/web/src/ui/router-link.tsx`, `packages/web/src/bootstrap.tsx`. The hosted fallback (D84) is in `packages/cdk/lib/edge/spa-fallback.function.js` and `packages/cdk/lib/constructs/hosted-site.construct.ts`; it is checked in unit and property tests, and not yet on a deployed distribution (task 9 pending).
+Supersedes: None.
+
+### D77: The contract test is a `contract` vitest project in `pnpm test`
+Question: Where does the UI and API contract test run?
+Decision: A `contract` project in `vitest.workspace.ts` (`root: '.'`, `test/contract/**/*.test.ts`, node environment). It runs in `pnpm test` after `pnpm build`, because it reads the built `@hecaton/web` and `@hecaton/api` barrels. It is not part of the synth tier.
+Alternatives: put it in the synth tier (it would wait for a CDK synth it does not need); put it in the web package (web would depend on api, which `structure.md` forbids).
+Decided: 2026-12-24
+Code: `vitest.workspace.ts`, `test/contract/`, `test/tsconfig.json`.
+Supersedes: None.
+
+### D78: The web package resolves modules with Bundler, not Node16
+Question: Which module resolution does `packages/web` use?
+Decision: `module: ESNext` and `moduleResolution: Bundler` for web only, with relative imports keeping their `.js` extension so the emitted barrel stays loadable by the Node16 packages. Under Node16 the Cloudscape per-component declarations (`@cloudscape-design/components/alert`) resolved as a module namespace, and `tsc` failed with "cannot be used as a JSX component" for every component. This is the fallback that design Component 1 named. Vite and Vitest resolve the same graph, and the other packages keep Node16.
+Alternatives: keep Node16 and import `.default` from every Cloudscape module (noise in every screen file); import only from the `@cloudscape-design/components` root (pulls the full library into the type graph).
+Decided: 2026-12-24
+Code: `packages/web/tsconfig.json`.
+Supersedes: None.
+
+### D79: The local stage guard is checked against the live guard in the contract test
+Question: How is the web stage guard kept equal to `LIVE_STAGE_PATTERN` in `test/support/live-guard.ts`?
+Decision: `assertLocalStage` copies the pattern (web cannot import `test/`), and the contract test runs a shared fixture list through both and asserts they agree, with `dev` as the one extra stage the local guard allows.
+Alternatives: move the pattern into core (a test-support constant would become public domain API); a unit test inside web that reads `test/support` by a relative path (breaks the package boundary and the `rootDir`).
+Decided: 2026-12-24
+Code: `packages/web/src/lib/local-config.ts`, `test/contract/ui-api.contract.test.ts`.
+Supersedes: None.
+
+### D80: The operator UI shows and revokes grants by Grant_Identity, not by ledger row
+Question: How does the Config_View show the legacy duplicate rows on dev (D4, DEF-P2-03: 12 `core-invocation` rows for `test-managed`), and what does a revoke say about them?
+Decision: The grants table has one row per Grant_Identity (config, shape, parameters), with a ledger row count, the latest row's actor and time, and "never" when any row never expires. Revoke sends one `grantId` of the group, and the API deletes every row of the identity, as it already does. The revoke dialog says how many rows go, warns when the revoke removes the agent's last model-invocation shape, and warns when no active grant remains (deny by default). The Fleet view counts identities. The Grant_Form tags a parameterless shape that is already held, and says "nothing changed" when the API answers a grant with the stored row.
+Alternatives: one row per ledger row (the review found 12 identical rows, each a revoke that silently takes all 12 and the agent's model access); a cleanup of the legacy rows (rejected by D4).
+Decided: 2026-12-24
+Code: `packages/web/src/lib/grant-groups.ts`, `packages/web/src/ui/grants-table.tsx`, `packages/web/src/ui/grant-form.tsx`, `packages/web/src/ui/fleet-view.tsx`.
+Supersedes: None.
+
+### D81: The SPA loads Cloudscape's English messages through I18nProvider
+Question: Where do the Cloudscape component strings come from?
+Decision: `bootstrap.tsx` wraps the app, and the config error screen, in `I18nProvider` with `@cloudscape-design/components/i18n/messages/all.en`. The test helper uses the same wrapper, so component tests see the real strings. Without it the `DateRangePicker` showed an empty trigger and blank options, headings and buttons, and several aria labels were empty. The jsdom tests did not catch it because they find elements through test utilities (GAP-P3-46).
+Alternatives: `i18nStrings` on each component (more code, and easy to miss on a new component).
+Decided: 2026-12-24
+Code: `packages/web/src/ui/with-messages.tsx`, `packages/web/src/bootstrap.tsx`, `packages/web/src/test-support/helpers.tsx`.
+Supersedes: None.
+
+### D82: The Invocation_View checks a window with the API's rules before it sends it
+Question: What does the UI do with a window the API would refuse?
+Decision: `invocationWindowProblem` applies the rules of core `validateWindowQuery`: the end is after the start, and the span is at most `TELEMETRY_LIMITS.invocationQueryMaxWindowDays`. The `DateRangePicker` uses it as `isValidRange`, offers only fixed-length units (minute, hour, day, week), and `rangeToWindow` refuses a month or a year instead of reading it as hours. `buildInvocationWindowQuery` throws for the same windows.
+Alternatives: let the API return 400 (the operator sees a generic error after the request); approximate a month as 30 days (still longer than the API maximum).
+Decided: 2026-12-24
+Code: `packages/web/src/lib/request-builders.ts`, `packages/web/src/ui/invocation-view.tsx`.
+Supersedes: None.
+### D83: One-time repair of the dev legacy grant rows, at the owner's request (amends D4 for dev)
+Question: Do the 12 legacy `core-invocation` rows for `test-managed` on dev stay after the operator UI review (D80)?
+Decision: No. The owner asked for a one-time repair on 2026-12-24. One DynamoDB transaction put the row the current code would write, `grantId` `1de1c6ae-0e12-770d-b6f4-58aeb94db013` (from `deriveGrantId(grantIdentityKey(...))`), with the earliest row's `grantedAt` (2026-09-21T22:22:25.694Z) and `grantedBy` (`onboard-agent-grant.mjs`), and deleted the 12 legacy rows. Each delete was conditioned on the row's shape, parameters and `grantedAt`, and the put on the key being absent, so the transaction was all-or-nothing. The Grant_Identity did not change, so IAM was not written: the operating policy hash was the same before and after, and no `GrantChanged` event was emitted. A grant of the same identity now finds the stored row by key. The ledger was backed up first to a file outside the repo, and point-in-time recovery is on. D4 stands for every other stage and for code: there is no cleanup script, and the UI and API still handle legacy rows (D80).
+Alternatives: keep the rows (D4); delete 11 and keep one random-ID row (a repeat grant would then write a second row under the derived ID); a reusable migration script (no other stage has legacy rows, so it would be unrequested code).
+Decided: 2026-12-24
+Code: None. A one-time AWS CLI transaction on `hecaton-dev-grant-ledger`.
+Supersedes: D4, for the dev ledger only.
+
+### D84: The SPA fallback is a viewer-request CloudFront Function
+Question: How does a CloudFront distribution serve `index.html` for the SPA's path routes (DEF-P3-35, D76) without touching API errors?
+Decision: A viewer-request CloudFront Function on the default behavior serves `/index.html` for any path whose last segment has no `.`. The query string is left unchanged. The `/api/*` behavior has its own function (D72), so API errors are never rewritten.
+Alternatives: custom error responses for 403 and 404 (distribution-wide, so they would rewrite API errors); an S3 website endpoint (public bucket, rejected by D48).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/edge/spa-fallback.function.js`, `packages/cdk/lib/edge/edge-functions.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/edge/edge-functions.test.ts`, `packages/cdk/test/edge/spa-fallback.property.test.ts`.
+Supersedes: None.
+
+### D85: The Web stack is opt-in
+Question: Is the Web stack part of every synth and every live run?
+Decision: The Web stack is synthesized only with `-c deployWeb=true`, and the app refuses it on `prod`. The live check runs only with `HECATON_LIVE_WEB=1`, and the live teardown deletes any Web stack it finds before the SharedInfra destroy.
+Alternatives: always on (every itest live run would deploy and delete a CloudFront distribution); dev only (no repeatable live check).
+Decided: 2026-12-24
+Code: `packages/cdk/bin/app.ts`, `packages/cdk/lib/config/web.ts`, `test/support/live-guard.ts`, `test/live/global-setup.ts`, `test/support/cleanup-steps.ts`, `test/live/web-hosting.live.test.ts`, `test/support/web-stack.synth.test.ts`.
+Supersedes: None.
+
+### D86: The Hosted_Client allows only `openid`, `hecaton/read` and `hecaton/grant`
+Question: Which OAuth scopes does the hosted SPA client (D67) get?
+Decision: The three scopes the UI uses. `email` and `hecaton/rearm` are not allowed, because the UI has no use for them (D51, D71).
+Alternatives: the SPA_Client's scope set (grants two scopes the UI never requests).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/test/constructs/hosted-client.construct.test.ts`.
+Supersedes: None.
+
+### D87: The site is uploaded in two deployments
+Question: How are the built files uploaded so that a page loaded during a deploy does not lose its assets?
+Decision: Hashed `assets/` go first, with a one-year immutable cache. `index.html` and `config.json` follow in a second deployment with `no-cache` and an invalidation of `/*`. The second depends on the first. Neither prunes.
+Alternatives: one deployment with prune (a page loaded before the deploy loses its assets, and `index.html` can arrive before its assets).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/constructs/hosted-site.construct.test.ts`.
+Supersedes: None.
+
+### D88: The CloudFront Function sources are JavaScript files with a stage placeholder
+Question: How is the `/api/*` rewrite (D72) kept in step with the dev proxy mapping?
+Decision: The function sources are ES5 `.js` files, and `apiRewriteSource(stage)` replaces a stage placeholder (and refuses a stage outside `^[a-z][a-z0-9-]{0,24}$`). The root Contract_Test runs the rewrite source in a `node:vm` sandbox against `API_PATH_CASES` and `mapApiPath`. The cdk build copies the `.js` files to `dist`.
+Alternatives: move the cases to core (UI path mapping is not domain logic); a cdk copy of the cases (two tables drift).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/edge/`, `packages/cdk/test/support/cloudfront-function.ts`, `test/support/cloudfront-function.ts`, `test/support/api-rewrite-source.ts`, `test/contract/api-rewrite.contract.test.ts`, `test/contract/api-rewrite.contract.property.test.ts`.
+Supersedes: None.
+
+### D89: The CSP uses `style-src 'self'` and allows `data:` only for images and fonts
+Question: How strict is the Content-Security-Policy of the Headers_Policy?
+Decision: `style-src 'self'` with no `'unsafe-inline'` and no `'unsafe-eval'`, and `data:` only in `img-src` and `font-src`. `connect-src` has exactly three sources. If the hosted sign-in shows a style violation, `'unsafe-inline'` is added to `style-src` only, and the change is recorded here. Whether that fallback is needed: no. The hosted sign-in, the Config_View, a reload, a grant and a revoke on dev (2026-12-24) showed no Content-Security-Policy violation in the browser console, so `style-src` stays `'self'`.
+Alternatives: `'unsafe-inline'` from the start (weaker, with no observed need).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/config/web.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/config/web.test.ts`.
+Supersedes: None.
+### D90: Register consolidation after 3.1-2b-2
+Question: How is the gap and deferral register in `architecture.md` kept readable when it has more than 100 rows, many of them with the same trigger or target?
+Decision: Every row ID stays, because specs, decisions, the phase plan and tests cite them. Six group rows (G-01 to G-06) are added in a new Register groups section after the Phase 3 table, and each member row's Status ends with grouped: G-nn. Nothing else in a member row changes. Stale rows were corrected in place: DEF-P2-09 (the P3-7 store delivered queryability, Athena and Glue are not built), DEF-P3-13 (new trigger, same as DEF-P3-23), GAP-P3-49 (new trigger), GAP-P3-44 (measured and accepted on 2026-12-24), DEF-P3-33 (the dev-deploy trigger text removed). GAP-P3-37 is closed as won't fix: spec 3.1-1 is closed, and the code and tests use 6 and 9 alarms. The Next steps section now points at the groups and no longer lists triggers.
+Alternatives: delete or merge rows (breaks the references to the IDs and loses each row's history); leave the register as it was (the same trigger is repeated in many rows, and several triggers name specs that are already delivered).
+Decided: 2026-12-24
+Code: `.initial-planning/architecture.md`.
+Supersedes: None.
+### D91: Spec 3.1-3 splits into 3.1-3a (package split) and 3.1-3b (Runtime keystone)
+Question: Is the AgentCore Runtime keystone (P3-12) one spec, given that the seeds and the example agent code should leave `packages/cdk` first (D92)?
+Decision: Two specs, in order. 3.1-3a moves the seeds and the CDK app entry into a new package and gives `@hecaton/cdk` a barrel. It adds no AWS resource. Its acceptance check is that `cdk synth` for dev and for itest gives the same templates before and after the move, with the same stack IDs and construct IDs, so CloudFormation replaces nothing (the user pool is retained, GAP-P3-40). 3.1-3b then adds the Runtime harness stack, the example agent and its live test in the new layout. Each spec runs the Definition of done on its own. Both branch from `main` after the 3.1 operator surface branch is merged.
+Alternatives: one spec (a template diff could not tell the move apart from the new resources); Runtime first and the split later (the agent code would be written into `packages/cdk` and moved again).
+Decided: 2026-12-24
+Code: None yet (specs 3.1-3a and 3.1-3b).
+Supersedes: The single 3.1-3 marker row in `.phase3-planning/phase3-plan.md`, section 5.
+
+### D92: Example agents, seeds and the CDK app entry move to a new `@hecaton/examples` package
+Question: Where do the seed configs and example agent code live, given that the platform should be easy to deploy into another team's account with their own agents?
+Decision: `packages/examples` (`@hecaton/examples`) becomes the reference deployment. It owns `bin/app.ts`, `cdk.json` and its context, the seed files (both move from `packages/cdk/lib/config/seeds/`) and the example agent code under `agents/`. `@hecaton/cdk` becomes the platform: the stacks (SharedInfra, Web, `AgentConfigStack` and the harness stacks), the constructs, and the seed loader and validators, exported through a new `public-api.ts` barrel. It holds no seed and no agent code. A harness type that needs no user code, such as AgentCore Managed, is a platform stack. Agent code is an example. ESLint enforces the imports: app code in `examples` may import the `@hecaton/cdk` and `@hecaton/core` barrels, code under `examples/agents/` imports neither, and `cdk` never imports `examples`. The deploy commands, the live-tier harness (the seed path in seven live files), CI, the README and the `structure.md` and `tech.md` steering files move with the entry. The split works inside this workspace only: the platform constructs point their Lambda entries at `packages/api/src` by file path and run from source through `tsx`, so `@hecaton/cdk` cannot be installed from npm yet (DEF-P3-41).
+Alternatives: keep the entry in `packages/cdk` and read seeds from a directory given by context (a new harness type or agent would still edit the platform package, and nothing would show how an outside consumer composes the stacks); put agent code under `packages/cdk` (ties the platform to one example agent and its framework dependency).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3a).
+Supersedes: None.
+
+### D93: The Runtime example agent deploys as a zip, not a container
+Question: Does the AgentCore Runtime agent ship as a container image in ECR or as a code zip?
+Decision: A zip, through direct code deployment: `CfnRuntime` `codeConfiguration` with the `NODE_22` runtime. aws-cdk-lib 2.279 has both `codeConfiguration` and `containerConfiguration`, and the AgentCore guide lists `NODE_22` as the one Node.js runtime for zip deploys, deprecated 2027-04-30 ([supported runtimes](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-code-deploy-supported-runtimes.html), read 2026-12-24). A zip needs no Docker, no ECR repository and no ARM64 image build on a Windows machine, and esbuild bundles it the way it bundles the Lambdas. The agent must target Node 22, not the repo's Node 26. P3-12 now reads "custom agent code" instead of "container-based custom agent code". Unverified: whether a bundled Strands TypeScript agent meets the Runtime HTTP contract from a zip (the Strands guide for TypeScript uses Express and Docker). 3.1-3b checks this with a spike on dev before its tasks are written. If the spike fails, the container path is the fallback and needs a new decision.
+Alternatives: a container image in ECR (Docker buildx with ARM64 emulation, an ECR repository, and image cleanup after each live run).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: The container part of the premise in D11 and in the keystone sequencing section ("Runtime needs a container, ECR and an agent framework"). The agent framework part stands.
+
+### D94: The Runtime example agent uses the Strands Agents TypeScript SDK and knows nothing of the platform
+Question: Which language and framework does the example Runtime agent use, and what does it know about Hecatoncheires?
+Decision: TypeScript with the Strands Agents TypeScript SDK, which reached 1.0 in April 2026 ([announcement](https://strandsagents.com/blog/strands-agents-typescript-v1/)). The agent imports neither `@hecaton/core` nor `@hecaton/cdk`. The Runtime stack passes it what it needs as environment variables: the inference profile ARN of each model binding by label, the guardrail ID and version, and the config name. That variable set is the documented agent contract, so another team's agent needs those variables and nothing from this repo. Governance comes from the role, not from the agent code. The exact variable names are set in the 3.1-3b design.
+Alternatives: a hand-written Converse loop (less code, but less like an agent someone would deploy); Python Strands (a second language toolchain in the repo).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D95: The guardrail condition also applies to `agentcore-runtime` agents
+Question: Does the Runtime agent role carry the IAM guardrail condition that D16 limits to `openclaw` agents?
+Decision: Yes. D16's reason is that the condition breaks the managed harness, whose own loop makes the model calls. A Runtime agent runs custom code that could call Bedrock without the guardrail, so its role is treated like the `openclaw` role. `agentcore-managed` keeps no condition. 3.1-3b must show that the Strands agent sends the guardrail on every model call, because the condition otherwise denies it. Synth tests assert the condition on the Runtime role, and the live test proves a guarded call succeeds.
+Alternatives: keep D16 for Runtime (the guardrail would depend on the agent code choosing to use it).
+Decided: 2026-12-24
+Code: None yet (`packages/cdk/lib/constructs/agent-identity.construct.ts`, `enforceGuardrailCondition`, in spec 3.1-3b).
+Supersedes: D16, for `agentcore-runtime` agents only.
+
+### D96: The Runtime endpoint accepts IAM-signed calls only
+Question: How are calls to the Runtime agent authenticated?
+Decision: With IAM (SigV4) on `InvokeAgentRuntime`. The live test signs with the operator's credentials. No JWT authorizer from the Cognito user pool is configured on the Runtime (DEF-P3-43).
+Alternatives: a `customJwtAuthorizer` on the Cognito pool (a new client and token flow that no caller needs yet).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D97: The Runtime seed is its own config and deploys on dev and itest
+Question: Which stages run the Runtime agent, and does it share a config with the managed agent?
+Decision: One Runtime seed with its own `configName` (proposed `test-runtime`), deployed on dev and on itest. Seeds keep no stage filter. Every seed deploys on every stage, and only dev and itest are deployed today (DEF-P3-42). The Runtime live file uses only the Runtime config, so it shares no breaker, alarm or grant state with `test-managed`. That state leak between live files is the GAP-P3-07 evidence of 2026-12-22.
+Alternatives: itest only (the Runtime agent would not be on the dev fleet the operator UI shows); reuse `test-managed` (one harness per config, and the leak above).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D98: The Runtime live test proves only what can differ for custom agent code
+Question: What does the 3.1-3b live test check?
+Decision: The breaker, grants, expiry and the store act on the IAM role and the pipeline, and the managed live files already prove them. The Runtime file checks what custom code could change: (1) the Runtime service runs under the governed role, its logs are written, a call through an assigned profile succeeds and a call through an unassigned profile is denied; (2) the invocation is in the Invocation_Store under the Runtime config; (3) a trip makes the agent's next call fail, re-arm restores it, and the agent invokes again, which shows the deny-all reaches a running Runtime session; (4) the fleet view lists the agent with type `agentcore-runtime`; (5) one grant and one revoke on the Runtime config rewrite its role's operating policy. Not repeated live: grant expiry, speed and tool detection, and role drift (the role name pattern is shared, so a synth assertion covers it).
+Alternatives: run the whole managed suite against the Runtime agent (cost and time for paths the harness does not touch); invoke only (does not show that deny-all reaches a running session).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D99: Register wrap-up before 3.1-3a
+Question: Which open rows can close or need correcting before 3.1-3a starts?
+Decision: DEF-P2-14 closes as not planned. D41 closed S9 as not planned on 2026-12-22 and this row was not updated then. GAP-P3-58 closes: the README now says to pass a live file with no `--`, and `vitest list` showed the plain form selects one file while `--` selects all eight. The triggers of DEF-P2-11 and DEF-P3-14 are corrected, because the 3.1 operator UI shipped and reads the API only (D51). New rows record what the 3.1-3 planning found: DEF-P3-41 (the platform package is not publishable), DEF-P3-42 (no seed stage filter), DEF-P3-43 (no JWT inbound auth on the Runtime), GAP-P3-59 (the boundary and floor allow logs only on `/aws/bedrock/*`) and GAP-P3-60 (the agent role trust policy has no source account or source ARN condition). GAP-P3-57 stays open until a live run of `auth.live.test.ts` passes.
+Alternatives: leave the rows until 3.1-3 closes (the plan and the register would disagree while 3.1-3a is written).
+Decided: 2026-12-24
+Code: `.initial-planning/architecture.md`, `README.md`.
+Supersedes: None.

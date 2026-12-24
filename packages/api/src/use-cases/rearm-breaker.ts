@@ -14,6 +14,7 @@ import type { PolicyAssemblyContext } from '@hecaton/core';
 
 import type { AlarmStatePort } from '../ports/alarm-state.port.js';
 import type { Dependencies } from '../shared/dependencies.js';
+import { emitBreakerState } from '../shared/state-metrics.js';
 
 export type RearmDependencies = Dependencies & { alarmState: AlarmStatePort };
 
@@ -93,6 +94,7 @@ export async function rearmBreaker(
     policyDocument,
   );
   await deps.agentRegistry.updateBreakerState(input.agentId, 'armed', 'active');
+  await emitBreakerState(deps.metricEmitter, 'armed', input.configName, deps.stage);
 
   const result: RearmBreakerResult = {
     configName: input.configName,

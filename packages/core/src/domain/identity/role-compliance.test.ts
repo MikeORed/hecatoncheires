@@ -7,7 +7,7 @@ const naming = new NamingGenerator(stage);
 const configName = 'my-agent';
 const roleName = naming.roleName(configName);
 const goodTags = naming.agentTags(configName, { agentType: 'openclaw' });
-const boundary = 'arn:aws:iam::123456789012:policy/boundary';
+const boundary = `arn:aws:iam::123456789012:policy/${naming.agentBoundaryPolicyName(configName)}`;
 const key = (suffix: string): string => `${naming.projectFullName}:${suffix}`;
 
 const evaluate = (
@@ -48,6 +48,23 @@ describe('evaluateRoleCompliance', () => {
     const verdict = evaluate({ permissionsBoundaryArn });
     expect(verdict.result).toBe('NON_COMPLIANT');
     expect(verdict.findings).toEqual([{ code: 'missing-boundary' }]);
+  });
+
+  it('accepts the boundary of the config under any partition and account', () => {
+    const arn = `arn:aws-us-gov:iam::999999999999:policy/${naming.agentBoundaryPolicyName(configName)}`;
+    expect(evaluate({ permissionsBoundaryArn: arn }).result).toBe('COMPLIANT');
+  });
+
+  it.each([
+    'arn:aws:iam::123456789012:policy/boundary',
+    `arn:aws:iam::123456789012:policy/${naming.agentBoundaryPolicyName('other')}`,
+    'not-an-arn',
+    naming.agentBoundaryPolicyName(configName),
+    `arn:aws:iam::123456789012:policy/path/${naming.agentBoundaryPolicyName(configName)}`,
+  ])('flags a wrong boundary (%s)', (permissionsBoundaryArn) => {
+    const verdict = evaluate({ permissionsBoundaryArn });
+    expect(verdict.result).toBe('NON_COMPLIANT');
+    expect(verdict.findings).toEqual([{ code: 'wrong-boundary' }]);
   });
 
   it('orders findings by tag vocabulary, then boundary', () => {

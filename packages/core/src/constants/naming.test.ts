@@ -261,6 +261,18 @@ describe('NamingGenerator', () => {
     });
   });
 
+  describe('configDashboardName', () => {
+    it.each([
+      ['dev', 'sre-ops', 'hecaton-dev-sre-ops-dashboard'],
+      ['itest', 'test-managed', 'hecaton-itest-test-managed-dashboard'],
+    ])('follows hecaton-{stage}-{configName}-dashboard for stage %s', (stage, config, expected) => {
+      const naming = new NamingGenerator(stage);
+      expect(naming.configDashboardName(config)).toBe(expected);
+      expect(naming.configDashboardName(config)).toMatch(/^[A-Za-z0-9_-]{1,255}$/);
+      expect(naming.configDashboardName(config)).not.toBe(naming.fleetDashboardName());
+    });
+  });
+
   describe('drift detection names', () => {
     it.each(['dev', 'itest'])('follow hecaton-{stage}-{purpose} for stage %s', (stage) => {
       const naming = new NamingGenerator(stage);
@@ -291,6 +303,27 @@ describe('NamingGenerator', () => {
     });
   });
 
+  describe('agentBoundaryPolicyName', () => {
+    it.each(['dev', 'itest'])(
+      'follows hecaton-{stage}-{configName}-agent-boundary for %s',
+      (stage) => {
+        expect(new NamingGenerator(stage).agentBoundaryPolicyName('sre')).toBe(
+          `hecaton-${stage}-sre-agent-boundary`,
+        );
+      },
+    );
+    it('keeps hyphens of a hyphenated config name', () => {
+      expect(new NamingGenerator('dev').agentBoundaryPolicyName('sre-ops')).toBe(
+        'hecaton-dev-sre-ops-agent-boundary',
+      );
+    });
+    it('stays within 128 characters at the longest config name (40 characters)', () => {
+      const configName = 'a'.repeat(40);
+      const name = new NamingGenerator('itest').agentBoundaryPolicyName(configName);
+      expect(name).toBe(`hecaton-itest-${configName}-agent-boundary`);
+      expect(name.length).toBeLessThanOrEqual(128);
+    });
+  });
   describe('infrastructure naming across stages', () => {
     it.each([
       { stage: 'prod', expected: 'hecaton-prod-ops-bus' },
@@ -444,6 +477,39 @@ describe('NamingGenerator', () => {
       const record = naming.sharedTags();
       expect(Object.fromEntries(cfn.map(({ key, value }) => [key, value]))).toEqual(record);
       expect(cfn).toHaveLength(Object.keys(record).length);
+    });
+  });
+
+  describe('auth names', () => {
+    it.each([
+      ['dev', 'hecaton-dev-operators', 'hecaton-dev-ops', 'hecaton/dev/machine-client'],
+      [
+        'itest-ab12',
+        'hecaton-itest-ab12-operators',
+        'hecaton-itest-ab12-ops',
+        'hecaton/itest-ab12/machine-client',
+      ],
+    ])('stage %s', (stage, pool, prefix, secret) => {
+      const n = new NamingGenerator(stage);
+      expect(n.userPoolName()).toBe(pool);
+      expect(n.authDomainPrefix()).toBe(prefix);
+      expect(n.machineClientSecretName()).toBe(secret);
+      expect(n.spaClientName()).toBe(`hecaton-${stage}-spa`);
+      expect(n.machineClientName()).toBe(`hecaton-${stage}-machine`);
+    });
+  });
+
+  describe('web names', () => {
+    it.each(['dev', 'itest-a'])('stage %s', (stage) => {
+      const n = new NamingGenerator(stage);
+      expect(n.webClientName()).toBe(`hecaton-${stage}-web-client`);
+      expect(n.apiRewriteFunctionName()).toBe(`hecaton-${stage}-api-rewrite`);
+      expect(n.spaFallbackFunctionName()).toBe(`hecaton-${stage}-spa-fallback`);
+      expect(n.webHeadersPolicyName()).toBe(`hecaton-${stage}-web-headers`);
+      for (const fn of [n.apiRewriteFunctionName(), n.spaFallbackFunctionName()]) {
+        expect(fn.length).toBeLessThanOrEqual(64);
+        expect(fn).toMatch(/^[a-zA-Z0-9-_]+$/);
+      }
     });
   });
 });

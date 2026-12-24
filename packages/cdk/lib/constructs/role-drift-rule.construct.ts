@@ -76,6 +76,8 @@ export class RoleDriftRule extends Construct {
     );
     opsBus.grantPutEventsTo(this.handler);
 
+    // Scoped by source account only, not by rule ARN. The rule depends on this
+    // permission, so a sourceArn that references the rule would be a cycle.
     const permission = new lambda.CfnPermission(this, 'ConfigInvokePermission', {
       action: 'lambda:InvokeFunction',
       functionName: this.handler.functionName,

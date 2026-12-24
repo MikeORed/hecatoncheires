@@ -11,7 +11,10 @@ vi.mock('../shared/dependencies.js', () => ({
 import { getRearmDependencies } from '../shared/dependencies.js';
 
 const TEST_AGENT_ID = '01912345-6789-7abc-8def-0123456789ab';
-const VALID_BODY = { agentId: TEST_AGENT_ID, requestedBy: 'alice', reason: 'quota raised' };
+const VALID_BODY = { agentId: TEST_AGENT_ID, reason: 'quota raised' };
+
+/** Claims of the client-credentials flow, as API Gateway passes them. */
+const MACHINE_CLAIMS = { sub: 'client-1', client_id: 'client-1', scope: 'hecaton/rearm' };
 
 function makeEvent(body: string | null): APIGatewayProxyEvent {
   return {
@@ -25,7 +28,9 @@ function makeEvent(body: string | null): APIGatewayProxyEvent {
     queryStringParameters: null,
     multiValueQueryStringParameters: null,
     stageVariables: null,
-    requestContext: {} as APIGatewayProxyEvent['requestContext'],
+    requestContext: {
+      authorizer: { claims: MACHINE_CLAIMS },
+    } as unknown as APIGatewayProxyEvent['requestContext'],
     resource: '',
   };
 }
@@ -108,6 +113,25 @@ describe('rearm-breaker.http handler', () => {
     vi.clearAllMocks();
   });
 
+  it('returns 401 without claims and does no work', async () => {
+    const event = {
+      ...makeEvent(JSON.stringify(VALID_BODY)),
+      requestContext: {} as APIGatewayProxyEvent['requestContext'],
+    };
+
+    const result = await handler(event);
+
+    expect(result.statusCode).toBe(401);
+    expect(JSON.parse(result.body).error.code).toBe('UNAUTHENTICATED');
+    expectNoCalls(deps);
+  });
+
+  it('records the actor as requestedBy on the BreakerRearmed event', async () => {
+    await handler(makeEvent(JSON.stringify(VALID_BODY)));
+
+    const [event] = deps.busEmitter.emit.mock.calls[0];
+    expect(event.detail.requestedBy).toBe('machine:client-1');
+  });
   it('returns 200 with the use-case result and the agentId', async () => {
     const result = await handler(makeEvent(JSON.stringify(VALID_BODY)));
 
@@ -138,9 +162,9 @@ describe('rearm-breaker.http handler', () => {
     const cases: Array<[string, string | null]> = [
       ['invalid JSON', '{not json'],
       ['empty object', '{}'],
-      ['missing agentId', JSON.stringify({ requestedBy: 'alice', reason: 'r' })],
-      ['missing requestedBy', JSON.stringify({ agentId: TEST_AGENT_ID, reason: 'r' })],
-      ['missing reason', JSON.stringify({ agentId: TEST_AGENT_ID, requestedBy: 'alice' })],
+      ['missing agentId', JSON.stringify({ reason: 'r' })],
+      ['requestedBy in the body', JSON.stringify({ ...VALID_BODY, requestedBy: 'alice' })],
+      ['missing reason', JSON.stringify({ agentId: TEST_AGENT_ID })],
       ['empty reason', JSON.stringify({ ...VALID_BODY, reason: '' })],
       ['non-string requestedBy', JSON.stringify({ ...VALID_BODY, requestedBy: 5 })],
     ];

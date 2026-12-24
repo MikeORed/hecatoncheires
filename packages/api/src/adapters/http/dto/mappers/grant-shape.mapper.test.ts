@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { GrantRecordSchema, grantIdentityKey } from '@hecaton/core';
+import type { Actor } from '@hecaton/core';
 
 import { deriveGrantId } from './grant-id.js';
 import { toDomain, toResponse } from './grant-shape.mapper.js';
 import type { GrantShapeRequest } from '../requests/grant-shape.request.js';
+
+const ACTOR: Actor = { kind: 'user', sub: 'user-sub-1', username: 'someone' };
 
 const UuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IsoDatetimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z$/;
@@ -29,7 +32,6 @@ const arbGrantShapeRequest: fc.Arbitrary<GrantShapeRequest> = fc
       fc.string({ minLength: 1, maxLength: 50 }),
       { minKeys: 0, maxKeys: 5 },
     ), // parameters
-    fc.string({ minLength: 1, maxLength: 40 }), // grantedBy
     fc.option(
       fc
         .date({ min: new Date('2025-01-01'), max: new Date('2030-12-31') })
@@ -37,11 +39,10 @@ const arbGrantShapeRequest: fc.Arbitrary<GrantShapeRequest> = fc
       { nil: undefined },
     ), // expiresAt
   )
-  .map(([agentId, shapeName, parameters, grantedBy, expiresAt]) => ({
+  .map(([agentId, shapeName, parameters, expiresAt]) => ({
     agentId,
     shapeName,
     parameters,
-    grantedBy,
     ...(expiresAt !== undefined && { expiresAt }),
   }));
 
@@ -50,7 +51,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     it('for any valid GrantShapeRequest + configName, toDomain produces a GrantRecord passing schema validation', () => {
       fc.assert(
         fc.property(arbGrantShapeRequest, arbConfigName, (dto, configName) => {
-          const result = toDomain(dto, configName);
+          const result = toDomain(dto, configName, ACTOR);
 
           // UUIDv7-shaped grantId derived from the record's own Grant_Identity
           expect(result.grantId).toMatch(UuidV7Pattern);
@@ -65,7 +66,7 @@ describe('Feature: phase-1-api-package-setup', () => {
           // Preserves other input fields
           expect(result.shapeName).toBe(dto.shapeName);
           expect(result.parameters).toEqual(dto.parameters);
-          expect(result.grantedBy).toBe(dto.grantedBy);
+          expect(result.grantedBy).toBe('user:user-sub-1');
           if (dto.expiresAt !== undefined) {
             expect(result.expiresAt).toBe(dto.expiresAt);
           } else {
@@ -130,16 +131,14 @@ describe('Feature: phase-2-telemetry-pipeline', () => {
       agentId: 'aaaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee',
       shapeName: 's3-prefix-read',
       parameters: { bucketArn: 'arn:aws:s3:::my-bucket', prefix: 'data/' },
-      grantedBy: 'admin@company.com',
     };
     const grantIdOf = (dto: GrantShapeRequest, configName = 'test-agent') =>
-      toDomain(dto, configName).grantId;
+      toDomain(dto, configName, ACTOR).grantId;
 
-    it('gives the same grantId for any parameter key order, grantedBy, and expiresAt', () => {
+    it('gives the same grantId for any parameter key order and expiresAt', () => {
       const repeat: GrantShapeRequest = {
         ...request,
         parameters: { prefix: 'data/', bucketArn: 'arn:aws:s3:::my-bucket' },
-        grantedBy: 'other-admin@company.com',
         expiresAt: '2027-01-01T00:00:00.000Z',
       };
       expect(Object.keys(repeat.parameters)).not.toEqual(Object.keys(request.parameters));

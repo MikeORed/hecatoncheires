@@ -13,7 +13,6 @@
  * The delivery lag and the record count per invocation are printed and never asserted. They are
  * the first measured inputs of the Sizing_Formula.
  */
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +32,7 @@ import type { EnrichedInvocation } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
 import { cfnOutputKey } from '../support/output-key.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { createLiveAuth } from './auth.js';
 
 interface Seed {
   configName: string;
@@ -93,30 +93,8 @@ function output(stackPurpose: string, key: string): string {
   return value;
 }
 
-/** Resolves the API key value with the AWS CLI. The value is never logged. */
-function resolveApiKey(keyId: string): string {
-  const out = execFileSync(
-    'aws',
-    [
-      'apigateway',
-      'get-api-key',
-      '--api-key',
-      keyId,
-      '--include-value',
-      '--query',
-      'value',
-      '--output',
-      'text',
-      '--region',
-      region,
-    ],
-    { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], shell: false },
-  );
-  return out.trim();
-}
-
 let apiBaseUrl = '';
-let apiKey = '';
+const auth = createLiveAuth(ctx);
 
 interface HttpResult {
   status: number;
@@ -128,7 +106,7 @@ interface HttpResult {
 async function get(path: string): Promise<HttpResult> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method: 'GET',
-    headers: { 'x-api-key': apiKey },
+    headers: { authorization: await auth.bearer() },
   });
   const text = await response.text();
   let body: unknown = text;
@@ -195,7 +173,6 @@ describe('invocation store (live)', () => {
     const tableName = output('SharedInfra', 'InvocationStoreTableName');
     const url = output('SharedInfra', 'ApiGatewayUrl');
     apiBaseUrl = url.endsWith('/') ? url : `${url}/`;
-    apiKey = resolveApiKey(output('SharedInfra', 'ApiKeyValue'));
 
     // The registry resolves the profile to the agent. Read the agent id the same way operators do.
     const fleet = await get('fleet');

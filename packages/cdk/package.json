@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "tsc --build",
+    "build": "tsc --build && node -e \"require('node:fs').cpSync('lib/edge','dist/lib/edge',{recursive:true,filter:(s)=>!s.endsWith('.ts')})\"",
     "test": "vitest run --passWithNoTests",
     "lint": "eslint --no-error-on-unmatched-pattern lib/ bin/",
     "synth": "cdk synth",

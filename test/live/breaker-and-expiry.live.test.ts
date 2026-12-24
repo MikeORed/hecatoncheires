@@ -15,7 +15,6 @@
  * the second, so the file uses 2 of MAX_HARNESS_INVOCATIONS. The unassigned-profile call is denied
  * before any model runs and is counted against MAX_UNASSIGNED_PROFILE_ATTEMPTS.
  */
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,6 +35,7 @@ import {
 } from './budget.js';
 import { cfnOutputKey } from '../support/output-key.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
   Effect?: string;
@@ -143,30 +143,8 @@ function allowsInvoke(statements: PolicyStatement[]): boolean {
   return statements.some((s) => s.Effect === 'Allow' && actionsOf(s).includes(INVOKE_ACTION));
 }
 
-/** Resolves the API key value with the AWS CLI. The value is never logged. */
-function resolveApiKey(keyId: string): string {
-  const out = execFileSync(
-    'aws',
-    [
-      'apigateway',
-      'get-api-key',
-      '--api-key',
-      keyId,
-      '--include-value',
-      '--query',
-      'value',
-      '--output',
-      'text',
-      '--region',
-      region,
-    ],
-    { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], shell: false },
-  );
-  return out.trim();
-}
-
 let apiBaseUrl = '';
-let apiKey = '';
+const auth = createLiveAuth(ctx);
 
 /** Returns the status and parsed body without throwing, so tests can assert on 409. */
 async function call(
@@ -176,7 +154,7 @@ async function call(
 ): Promise<HttpResult> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method,
-    headers: { 'x-api-key': apiKey, 'content-type': 'application/json' },
+    headers: { authorization: await auth.bearer(), 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
@@ -230,7 +208,6 @@ async function readCompositeState(): Promise<string | undefined> {
 async function rearm(agentId: string): Promise<HttpResult> {
   return call('POST', 'breakers/rearm', {
     agentId,
-    requestedBy: 'live-test',
     reason: 'Live integration test re-arm.',
   });
 }
@@ -372,13 +349,12 @@ describe('breaker re-arm and grant expiry (live)', () => {
   beforeAll(async () => {
     const url = output('SharedInfra', 'ApiGatewayUrl');
     apiBaseUrl = url.endsWith('/') ? url : `${url}/`;
-    apiKey = resolveApiKey(output('SharedInfra', 'ApiKeyValue'));
     agentId = (await fetchAgent()).agentId;
     await resetAgent();
   });
 
   afterAll(async () => {
-    if (apiKey !== '') await resetAgent();
+    await resetAgent();
   });
 
   it('trips the breaker with SetAlarmState on the Composite_Alarm and denies the role', async () => {
@@ -386,7 +362,6 @@ describe('breaker re-arm and grant expiry (live)', () => {
       agentId,
       shapeName: SHAPE_NAME,
       parameters: {},
-      grantedBy: 'live-test',
     });
     await pollUntil('the grant to reach the role policy', readOperatingPolicy, allowsInvoke);
 
@@ -458,7 +433,6 @@ describe('breaker re-arm and grant expiry (live)', () => {
       agentId,
       shapeName: SHAPE_NAME,
       parameters: {},
-      grantedBy: 'live-test',
       expiresAt,
     });
     await pollUntil('the grant to reach the role policy', readOperatingPolicy, allowsInvoke);

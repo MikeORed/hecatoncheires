@@ -22,7 +22,6 @@
  * ALARM, leave ALARM = 4 of MAX_ALARM_WAITS). The fixed pause after the notify record is not an
  * alarm state change and is not counted.
  */
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -51,6 +50,7 @@ import {
   MAX_SYNTHETIC_RECORDS,
 } from './budget.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
   Effect?: string;
@@ -189,30 +189,8 @@ async function pollUntil<T>(
   return last;
 }
 
-/** Resolves the API key value with the AWS CLI. The value is never logged. */
-function resolveApiKey(keyId: string): string {
-  const out = execFileSync(
-    'aws',
-    [
-      'apigateway',
-      'get-api-key',
-      '--api-key',
-      keyId,
-      '--include-value',
-      '--query',
-      'value',
-      '--output',
-      'text',
-      '--region',
-      region,
-    ],
-    { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], shell: false },
-  );
-  return out.trim();
-}
-
 let apiBaseUrl = '';
-let apiKey = '';
+const auth = createLiveAuth(ctx);
 
 async function call(
   method: 'GET' | 'POST' | 'DELETE',
@@ -221,7 +199,7 @@ async function call(
 ): Promise<HttpResult> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method,
-    headers: { 'x-api-key': apiKey, 'content-type': 'application/json' },
+    headers: { authorization: await auth.bearer(), 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
@@ -258,7 +236,6 @@ async function fetchAgent(): Promise<FleetAgent> {
 async function rearm(agentId: string): Promise<HttpResult> {
   return call('POST', 'breakers/rearm', {
     agentId,
-    requestedBy: 'live-test',
     reason: 'Live detection test re-arm.',
   });
 }
@@ -498,7 +475,6 @@ describe('detection and speed (live)', () => {
       if (binding === undefined) throw new Error('The itest seed has no model binding.');
       const url = output('SharedInfra', 'ApiGatewayUrl');
       apiBaseUrl = url.endsWith('/') ? url : `${url}/`;
-      apiKey = resolveApiKey(output('SharedInfra', 'ApiKeyValue'));
       const profileEntityId = output(
         agentStackPurpose,
         `ProfileEntityId${binding.label.replace(/[^A-Za-z0-9]/g, '')}`,
@@ -519,7 +495,6 @@ describe('detection and speed (live)', () => {
           agentId,
           shapeName: SHAPE_NAME,
           parameters: {},
-          grantedBy: 'live-test',
         });
         await pollUntil(
           'the grant to reach the role policy',

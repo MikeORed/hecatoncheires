@@ -100,6 +100,27 @@ describe('toConfigItemInput', () => {
     );
   });
 
+  it.each([
+    ['a numeric', 42],
+    ['an empty string', ''],
+  ])('reports the configuration.roleName path for %s roleName', (_label, roleName) => {
+    const { fields, text } = fieldsOf(() => toConfigItemInput(event({}, { roleName })));
+    expect(fields).toEqual(['invokingEvent.configurationItem.configuration.roleName']);
+    expect(text).not.toContain('42');
+  });
+
+  it('reports the resourceName path when roleName is absent and resourceName is bad', () => {
+    const { fields } = fieldsOf(() =>
+      toConfigItemInput(event({ resourceName: '' }, { roleName: undefined })),
+    );
+    expect(fields).toEqual(['invokingEvent.configurationItem.resourceName']);
+  });
+
+  it('accepts an absent roleName with a valid resourceName', () => {
+    const out = toConfigItemInput(event({ resourceName: 'valid-name' }, { roleName: undefined }));
+    expect(out.roleName).toBe('valid-name');
+  });
+
   it('names field paths and leaks no value when invokingEvent is not JSON', () => {
     const { fields, text } = fieldsOf(() =>
       toConfigItemInput({ resultToken: 'tok', invokingEvent: 'secret-not-json' }),

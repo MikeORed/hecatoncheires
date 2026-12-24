@@ -120,7 +120,7 @@ Deploy to the Dev_Stage and the smoke check are not part of this task (task 3.3)
 
 ## Test stage: Dev_Stage deploy and smoke check (task 3.3)
 
-Target: stage `dev`, AWS profile `temp-creds-1`, account 723944466306, region us-east-1 (from `deploy-verify-agentcore-harness.tmp.md`).
+Target: stage `dev`, AWS profile `temp-creds-1`, account <account-id>, region us-east-1 (from `deploy-verify-agentcore-harness.tmp.md`).
 
 | Step | Result |
 |---|---|

@@ -15,7 +15,7 @@ const naming = new NamingGenerator(STAGE);
 
 const app = new App();
 const stack = new Stack(app, 'TestStack', {
-  env: { account: '111122223333', region: 'us-east-1' },
+  env: { account: '123456789012', region: 'us-east-1' },
 });
 const bus = new events.EventBus(stack, 'OpsBus', { eventBusName: naming.busName() });
 new RoleDriftRule(stack, 'RoleDriftRule', { stage: STAGE, opsBus: bus });
@@ -104,7 +104,7 @@ describe('RoleDriftRule construct', () => {
       template.hasResourceProperties('AWS::Lambda::Permission', {
         Action: 'lambda:InvokeFunction',
         Principal: 'config.amazonaws.com',
-        SourceAccount: '111122223333',
+        SourceAccount: '123456789012',
       });
     });
   });

@@ -232,7 +232,7 @@ change to `InstallLatestAwsSdk` would make CloudFormation update the resource, w
 
 **Status: stopped, unexpected result. The blocked-prompt check did not reach the guardrail.**
 
-- Date: 2026-12-21 UTC (invocation 02:42:35 to 02:43:03 UTC). Account 723944466306, us-east-1,
+- Date: 2026-12-21 UTC (invocation 02:42:35 to 02:43:03 UTC). Account <account-id>, us-east-1,
   profile `temp-creds-1` (`aws sts get-caller-identity`: user/michael).
 - Reported by the user, not re-run: `cdk diff` showed no differences in `Hecaton-Dev-SharedInfra`
   (BedrockLoggingConfig untouched). `Hecaton-Dev-AgentConfig-TestManaged` changed only in
@@ -242,7 +242,7 @@ change to `InstallLatestAwsSdk` would make CloudFormation update the resource, w
   `-c notificationSubscribers=[...]`. The user then ran `cdk deploy --all` with the same context.
 - Verified read-only: stack `Hecaton-Dev-AgentConfig-TestManaged` is `UPDATE_COMPLETE`, last updated
   2026-12-21T02:40:34Z. `HarnessArn` output is
-  `arn:aws:bedrock-agentcore:us-east-1:723944466306:harness/hecaton_dev_test_managed_harness-9NbMPyawnb`.
+  `arn:aws:bedrock-agentcore:us-east-1:<account-id>:harness/hecaton_dev_test_managed_harness-9NbMPyawnb`.
 
 ### Step 1: blocked prompt (1 invocation, no retry)
 
@@ -254,9 +254,9 @@ change to `InstallLatestAwsSdk` would make CloudFormation update the resource, w
 ```text
 Invoke failed:
 RuntimeClientError: An error occurred (AccessDeniedException) when calling the ListEvents operation:
-User: arn:aws:sts::723944466306:assumed-role/hecaton-dev-test-managed-agent-role/BedrockAgentCore-62bf378e-64fe-45ab-a9dc-cf81e99e38d4
+User: arn:aws:sts::<account-id>:assumed-role/hecaton-dev-test-managed-agent-role/BedrockAgentCore-62bf378e-64fe-45ab-a9dc-cf81e99e38d4
 is not authorized to perform: bedrock-agentcore:ListEvents on resource:
-arn:aws:bedrock-agentcore:us-east-1:723944466306:memory/hecaton_dev_test_managed_harness-7hyy074IGh
+arn:aws:bedrock-agentcore:us-east-1:<account-id>:memory/hecaton_dev_test_managed_harness-7hyy074IGh
 with an explicit deny in an identity-based policy
 $metadata: {"attempts":1,"totalRetryDelay":0}
 ```
@@ -337,7 +337,7 @@ to 5.
 **The re-arm below was a manual workaround for the missing automatic re-arm path** (Phase 2 DEFECT
 note under Task 9.5: no use-case, route or script writes `breakerState='armed'`). Tasks 4.1 and 4.2
 schedule the fix. The user approved methods (a) and (b) for `test-managed` on dev only. Account
-723944466306, us-east-1, profile `temp-creds-1`. No secrets are recorded here. The API key value
+<account-id>, us-east-1, profile `temp-creds-1`. No secrets are recorded here. The API key value
 was read with `apigateway get-api-key --include-value` and never printed.
 
 Pre-state (read-only): operating policy `hecaton-operating-policy` was the single
@@ -349,7 +349,7 @@ Pre-state (read-only): operating policy `hecaton-operating-policy` was the singl
 (`https://ed9c5bd479.execute-api.us-east-1.amazonaws.com/dev/`), header `x-api-key`.
 
 1. `POST /grants` at about 02:46:39Z, body
-   `{"agentId":"01a0c5f4-c95d-76f5-82f0-32fac71e1249","shapeName":"cloudwatch-logs-read","parameters":{"logGroupArn":"arn:aws:logs:us-east-1:723944466306:log-group:/aws/bedrock/invocations/dev"},"grantedBy":"task-2.6-rearm"}`.
+   `{"agentId":"01a0c5f4-c95d-76f5-82f0-32fac71e1249","shapeName":"cloudwatch-logs-read","parameters":{"logGroupArn":"arn:aws:logs:us-east-1:<account-id>:log-group:/aws/bedrock/invocations/dev"},"grantedBy":"task-2.6-rearm"}`.
    The HTTP response body was not captured (the shell dropped the output). The effect was confirmed
    read-only: the policy then held 3 Allow statements (the two `core-invocation` statements plus
    `logs:GetLogEvents`, `logs:FilterLogEvents`, `logs:DescribeLogStreams` on the dev invocation log
@@ -382,7 +382,7 @@ profile, and on `foundation-model/*` conditioned on `bedrock:InferenceProfileArn
 
 **Step 1: blocked prompt (1 invocation).** Started 2026-12-21T02:47:27Z, ended 02:47:56Z. HarnessArn
 from the stack output:
-`arn:aws:bedrock-agentcore:us-east-1:723944466306:harness/hecaton_dev_test_managed_harness-9NbMPyawnb`.
+`arn:aws:bedrock-agentcore:us-east-1:<account-id>:harness/hecaton_dev_test_managed_harness-9NbMPyawnb`.
 Exit 0.
 
 ```text

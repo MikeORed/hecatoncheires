@@ -9,6 +9,7 @@ const stage = 'dev';
 const naming = new NamingGenerator(stage);
 const roleName = naming.roleName('cfg');
 const goodTags = naming.agentTags('cfg', { agentType: 'agentcore-managed' });
+const boundary = `arn:aws:iam::123456789012:policy/${naming.agentBoundaryPolicyName('cfg')}`;
 const now = (): Date => new Date('2025-01-01T00:00:00.000Z');
 
 function item(overrides: Partial<ConfigItemInput> = {}): ConfigItemInput {
@@ -19,7 +20,7 @@ function item(overrides: Partial<ConfigItemInput> = {}): ConfigItemInput {
     status: 'OK',
     captureTime: '2025-01-01T00:00:00.000Z',
     tags: { ...goodTags },
-    permissionsBoundaryArn: 'arn:aws:iam::123456789012:policy/boundary',
+    permissionsBoundaryArn: boundary,
     ...overrides,
   };
 }
@@ -58,6 +59,17 @@ describe('evaluateRoleDrift', () => {
     const event = emit.mock.calls[0]?.[0];
     expect(event?.detailType).toBe('drift.state-detected');
     expect(JSON.stringify(event)).not.toContain('secret-value');
+  });
+
+  it('summarizes a wrong boundary by code alone, without the policy name', async () => {
+    const { reporter, emit, deps } = setup();
+    await evaluateRoleDrift(
+      item({ permissionsBoundaryArn: 'arn:aws:iam::123456789012:policy/secret-policy' }),
+      deps,
+    );
+    expect(reporter.reports[0]?.result).toBe('NON_COMPLIANT');
+    expect(reporter.reports[0]?.annotation).toBe('wrong-boundary');
+    expect(JSON.stringify(emit.mock.calls[0]?.[0])).not.toContain('secret-policy');
   });
 
   it('propagates an emit failure after the report', async () => {

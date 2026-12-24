@@ -37,7 +37,7 @@ C4Context
 
     System_Ext(openclaw, "OpenClaw Agent", "External autonomous agent (local/Docker)")
     System_Ext(agentcore_managed, "AgentCore Managed Harness", "AWS-hosted agent loop (config-driven)")
-    System_Ext(agentcore_runtime, "AgentCore Runtime", "AWS-hosted agent (custom container)")
+    System_Ext(agentcore_runtime, "AgentCore Runtime", "AWS-hosted agent (custom code, zip deploy)")
     System_Ext(bedrock, "AWS Bedrock", "Foundation model inference")
     System_Ext(appconfig, "AWS AppConfig", "Runtime configuration & tunables")
 
@@ -370,7 +370,7 @@ What exists after each phase deploys.
 > [!note] Status: partly built
 > Built: the Phase 1 bars for IAM roles and boundaries, inference profiles and guardrails, the policy modulator, and drift detection with SNS. The AppConfig bar is built as a deploy-time write only.
 > Specification: every Phase 2, Phase 3, and Phase 4 bar, and the signals bus infrastructure bar.
-> Gap: Per-Config Dashboards and Hardening + Runbooks now belong to Phase 3.1, which lands between Phase 3 and Phase 4, and the Phase 3 section has no bar for breaker re-arm. The dates are the plan as drafted in June and are not maintained. Current milestone status is in the milestone table in [Hecatoncheires.md](./Hecatoncheires.md).
+> Gap: Per-Config Dashboards and Hardening + Runbooks now belong to Phase 3.1, which lands between Phase 3 and Phase 4 (per-config dashboards are delivered in 3.1-1, hardening and runbooks are not started), and the Phase 3 section has no bar for breaker re-arm. The dates are the plan as drafted in June and are not maintained. Current milestone status is in the milestone table in [Hecatoncheires.md](./Hecatoncheires.md).
 
 ```mermaid
 gantt
