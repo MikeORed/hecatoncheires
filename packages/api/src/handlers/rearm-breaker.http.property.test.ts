@@ -11,12 +11,13 @@ vi.mock('../shared/dependencies.js', () => ({
 
 import { getRearmDependencies } from '../shared/dependencies.js';
 
-const FIELDS = ['agentId', 'requestedBy', 'reason'] as const;
+const FIELDS = ['agentId', 'reason'] as const;
 type Field = (typeof FIELDS)[number];
+
+const MACHINE_CLAIMS = { sub: 'client-1', client_id: 'client-1' };
 
 const validBody = {
   agentId: '01912345-6789-7abc-8def-0123456789ab',
-  requestedBy: 'alice',
   reason: 'quota raised',
 };
 
@@ -32,7 +33,9 @@ function makeEvent(body: string | null): APIGatewayProxyEvent {
     queryStringParameters: null,
     multiValueQueryStringParameters: null,
     stageVariables: null,
-    requestContext: {} as APIGatewayProxyEvent['requestContext'],
+    requestContext: {
+      authorizer: { claims: MACHINE_CLAIMS },
+    } as unknown as APIGatewayProxyEvent['requestContext'],
     resource: '',
   };
 }
@@ -52,7 +55,6 @@ const nonEmptyStringArb = fc.string({ minLength: 1 });
 
 const validBodyArb = fc.record({
   agentId: nonEmptyStringArb,
-  requestedBy: nonEmptyStringArb,
   reason: nonEmptyStringArb,
 });
 

@@ -12,7 +12,9 @@
   redeployed clean. It is idempotent: resources already gone are skipped, not
   treated as errors.
 
-  Authored against commit: 4b915781edb0b785575de39f89ec2228e2d53233
+  Authored against commit: f7120de8d7919ab3da8cd4c43a5fc8cd0fa4d684 plus the
+  cognito-auth-migration working tree (user pool and machine client secret steps).
+  Earlier stamp: 4b915781edb0b785575de39f89ec2228e2d53233
   (short: 4b91578 — "docs(.initial-planning): refactor phase sequencing and
   keystone validation strategy")
 
@@ -67,6 +69,8 @@ $grantLedger     = "$prefix-grant-ledger"
 $agentRegistry   = "$prefix-agent-registry"
 $bedrockLogGroup = "/aws/bedrock/invocations/$Stage"
 $overflowBucket  = "$prefix-bedrock-logs-overflow-$Account-$Region"
+$userPoolName    = "$prefix-operators"
+$machineSecret   = "hecaton/$Stage/machine-client"
 
 $common = @('--profile', $Profile, '--region', $Region)
 
@@ -143,6 +147,37 @@ if (-not $bucketExists) {
   # empty bucket, so this is safe even for a freshly created overflow bucket.
   [void](Invoke-Aws -CliArgs @('s3', 'rm', "s3://$overflowBucket", '--recursive', '--profile', $Profile, '--region', $Region))
   [void](Invoke-Aws -CliArgs @('s3api', 'delete-bucket', '--bucket', $overflowBucket, '--profile', $Profile, '--region', $Region))
+  Write-Done "deleted"
+}
+
+# --- Operator user pool (retained on dev and prod, can be left on itest) ---
+Write-Step "Cognito user pool: $userPoolName"
+$poolIdText = (& aws cognito-idp list-user-pools --max-results 60 --query "UserPools[?Name==``$userPoolName``].Id" --output text @common 2>&1 | Out-String).Trim()
+$poolIds = @()
+if ($LASTEXITCODE -eq 0 -and $poolIdText) { $poolIds = @($poolIdText -split '\s+' | Where-Object { $_ }) }
+if ($poolIds.Count -eq 0) {
+  Write-Skip "not present"
+} else {
+  foreach ($poolId in $poolIds) {
+    if ($WhatIf) { Write-Act "$poolId (WhatIf)"; continue }
+    Write-Act $poolId
+    # Deletion protection must be off before the delete.
+    [void](Invoke-Aws -CliArgs (@('cognito-idp', 'update-user-pool', '--user-pool-id', $poolId, '--deletion-protection', 'INACTIVE') + $common))
+    [void](Invoke-Aws -CliArgs (@('cognito-idp', 'delete-user-pool', '--user-pool-id', $poolId) + $common))
+    Write-Done "deleted"
+  }
+}
+
+# --- Machine client secret (a secret in its recovery window keeps its name) ---
+Write-Step "Secrets Manager secret: $machineSecret"
+$secretExists = Invoke-Aws -Quiet -CliArgs (@('secretsmanager', 'describe-secret', '--secret-id', $machineSecret) + $common)
+if (-not $secretExists) {
+  Write-Skip "not present"
+} elseif ($WhatIf) {
+  Write-Act "$machineSecret (force delete) (WhatIf)"
+} else {
+  Write-Act "$machineSecret (force delete, no recovery window)"
+  [void](Invoke-Aws -CliArgs (@('secretsmanager', 'delete-secret', '--secret-id', $machineSecret, '--force-delete-without-recovery') + $common))
   Write-Done "deleted"
 }
 

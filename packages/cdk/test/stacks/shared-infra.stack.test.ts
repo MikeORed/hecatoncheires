@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { App } from 'aws-cdk-lib';
 import { Annotations, Template, Match } from 'aws-cdk-lib/assertions';
-import { NamingGenerator, EnvVar, METRIC_NAMESPACE, TELEMETRY_LIMITS } from '@hecaton/core';
+import {
+  API_METHOD_SCOPES,
+  NamingGenerator,
+  EnvVar,
+  METRIC_NAMESPACE,
+  TELEMETRY_LIMITS,
+} from '@hecaton/core';
+import { API_THROTTLING_BURST_LIMIT, API_THROTTLING_RATE_LIMIT } from '../../lib/config/api.js';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
 import { loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
 import { LAMBDA_RUNTIME } from '../../lib/config/lambda-runtime.js';
@@ -363,10 +370,9 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has apiKeySourceType set to HEADER', () => {
-      template.hasResourceProperties('AWS::ApiGateway::RestApi', {
-        ApiKeySourceType: 'HEADER',
-      });
+    it('has no API key source type', () => {
+      const apis = Object.values(template.findResources('AWS::ApiGateway::RestApi'));
+      for (const api of apis) expect(api.Properties.ApiKeySourceType).toBeUndefined();
     });
   });
 
@@ -666,7 +672,7 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('all methods have ApiKeyRequired set to true', () => {
+    it('every method has the Cognito authorizer and the mapped scope, and none needs a key', () => {
       const methods = template.findResources('AWS::ApiGateway::Method', {
         Properties: {
           HttpMethod: Match.anyValue(),
@@ -675,30 +681,67 @@ describe('SharedInfraStack', () => {
       });
       const methodIds = Object.keys(methods);
       expect(methodIds.length).toBeGreaterThanOrEqual(3);
+      const expected = new Set(API_METHOD_SCOPES.map((m) => m.method + ' ' + m.scope));
+      expect(methodIds.length).toBe(API_METHOD_SCOPES.length);
+      const seen = new Set<string>();
       for (const id of methodIds) {
-        expect(methods[id].Properties.ApiKeyRequired).toBe(true);
+        const props = methods[id].Properties;
+        expect(props.AuthorizationType).toBe('COGNITO_USER_POOLS');
+        expect(props.AuthorizerId).toBeDefined();
+        expect(props.ApiKeyRequired).toBeUndefined();
+        expect(props.AuthorizationScopes).toHaveLength(1);
+        seen.add(String(props.HttpMethod) + ' ' + String(props.AuthorizationScopes[0]));
       }
+      expect(seen).toEqual(expected);
+      template.resourceCountIs('AWS::ApiGateway::Authorizer', 1);
     });
 
-    it('RestApi has correct name and ApiKeySourceType HEADER', () => {
-      template.hasResourceProperties('AWS::ApiGateway::RestApi', {
-        Name: 'hecaton-test-api',
-        ApiKeySourceType: 'HEADER',
-      });
+    it('RestApi has the correct name', () => {
+      template.hasResourceProperties('AWS::ApiGateway::RestApi', { Name: 'hecaton-test-api' });
     });
   });
 
-  describe('Usage plan and API key', () => {
-    it('creates a UsagePlan', () => {
-      template.resourceCountIs('AWS::ApiGateway::UsagePlan', 1);
+  describe('No API key, usage plan; stage throttling; auth outputs', () => {
+    it('has no API key, usage plan or usage plan key', () => {
+      template.resourceCountIs('AWS::ApiGateway::UsagePlan', 0);
+      template.resourceCountIs('AWS::ApiGateway::ApiKey', 0);
+      template.resourceCountIs('AWS::ApiGateway::UsagePlanKey', 0);
     });
 
-    it('creates an ApiKey', () => {
-      template.resourceCountIs('AWS::ApiGateway::ApiKey', 1);
+    it('has no method with AuthorizationType NONE', () => {
+      const methods = Object.values(template.findResources('AWS::ApiGateway::Method'));
+      for (const method of methods) expect(method.Properties.AuthorizationType).not.toBe('NONE');
     });
 
-    it('creates a UsagePlanKey to associate key with plan', () => {
-      template.resourceCountIs('AWS::ApiGateway::UsagePlanKey', 1);
+    it('throttles every method of the stage', () => {
+      template.hasResourceProperties('AWS::ApiGateway::Stage', {
+        MethodSettings: [
+          Match.objectLike({
+            HttpMethod: '*',
+            ResourcePath: '/*',
+            ThrottlingRateLimit: API_THROTTLING_RATE_LIMIT,
+            ThrottlingBurstLimit: API_THROTTLING_BURST_LIMIT,
+          }),
+        ],
+      });
+    });
+
+    it('outputs the auth identifiers without export names', () => {
+      const outputs = template.toJSON().Outputs as Record<string, { Export?: unknown }>;
+      for (const key of [
+        'UserPoolId',
+        'AuthDomainUrl',
+        'SpaClientId',
+        'MachineClientId',
+        'MachineClientSecretName',
+      ]) {
+        expect(outputs[key]).toBeDefined();
+        expect(outputs[key].Export).toBeUndefined();
+      }
+      expect(outputs.ApiKeyValue).toBeUndefined();
+      expect(Object.keys(outputs).filter((k) => /secret(?!name)|token|apikey/i.test(k))).toEqual(
+        [],
+      );
     });
   });
 
@@ -1265,7 +1308,7 @@ describe('SharedInfraStack breaker re-arm, breaker state and grant expiry (Requi
     expect(allowedActionsOfFunctionRole(state)).not.toContain('dynamodb:UpdateItem');
   });
 
-  it('creates a breakers resource with GET and a rearm child with POST, both requiring an API key', () => {
+  it('creates a breakers resource with GET and a rearm child with POST, with the mapped scopes', () => {
     const resources = Object.entries(template.findResources('AWS::ApiGateway::Resource'));
     const breakers = resources.find(([, r]) => r.Properties.PathPart === 'breakers');
     expect(breakers).toBeDefined();
@@ -1276,12 +1319,12 @@ describe('SharedInfraStack breaker re-arm, breaker state and grant expiry (Requi
     template.hasResourceProperties('AWS::ApiGateway::Method', {
       HttpMethod: 'GET',
       ResourceId: { Ref: breakers![0] },
-      ApiKeyRequired: true,
+      AuthorizationScopes: ['hecaton/read'],
     });
     template.hasResourceProperties('AWS::ApiGateway::Method', {
       HttpMethod: 'POST',
       ResourceId: { Ref: rearmRes![0] },
-      ApiKeyRequired: true,
+      AuthorizationScopes: ['hecaton/rearm'],
     });
   });
 
@@ -1424,7 +1467,7 @@ describe('SharedInfraStack query-invocations Lambda and routes (Requirements 10.
     ).toEqual([]);
   });
 
-  it('serves GET /invocations and GET /invocations/{requestId} behind the API key', () => {
+  it('serves GET /invocations and GET /invocations/{requestId} behind the Cognito authorizer and the read scope', () => {
     const resources = template.findResources('AWS::ApiGateway::Resource');
     const idOf = (part: string): string =>
       Object.keys(resources).find((k) => resources[k].Properties.PathPart === part) as string;
@@ -1437,7 +1480,8 @@ describe('SharedInfraStack query-invocations Lambda and routes (Requirements 10.
       template.hasResourceProperties('AWS::ApiGateway::Method', {
         HttpMethod: 'GET',
         ResourceId: { Ref: id },
-        ApiKeyRequired: true,
+        AuthorizationType: 'COGNITO_USER_POOLS',
+        AuthorizationScopes: ['hecaton/read'],
         Integration: Match.objectLike({ Type: 'AWS_PROXY' }),
       });
     }

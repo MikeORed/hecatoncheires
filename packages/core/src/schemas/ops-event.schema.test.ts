@@ -304,6 +304,7 @@ describe('Ops_Event detail schemas', () => {
       'shapeName',
       'action',
       'timestamp',
+      'actor',
     ]);
     expect(Object.keys(CapabilityChangedDetailSchema.shape)).toEqual([
       ...envelope,

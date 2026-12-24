@@ -558,3 +558,68 @@ Alternatives: `Minimum`, which would hide a trip that is followed by a re-arm in
 Decided: 2026-12-23
 Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/cdk/test/constructs/config-dashboard.construct.test.ts`
 Supersedes: The 300 s period in the design layout table.
+
+
+### D59: The Method_Scope_Map lives in core
+Question: Where is the scope of each API method defined?
+Decision: `API_METHOD_SCOPES` in `packages/core/src/constants/api.ts` lists every method and path with its scope (`hecaton/read`, `hecaton/grant`, `hecaton/rearm`). `SharedInfraStack` reads it through `scopeFor(method, path)`, which throws for an unmapped pair, so a new method that is not in the map fails synthesis. The live auth scenario and the web UI (3.1-2b) read the same map.
+Alternatives: scopes written inline in the stack (drift between the stack, the live tests and the UI); a default scope for unmapped methods (a new method would be protected by a guess).
+Decided: 2026-12-24
+Code: `packages/core/src/constants/api.ts`, `packages/cdk/lib/stacks/shared-infra.stack.ts`
+Supersedes: None. It implements D49 item 2.
+
+### D60: The actor comes from the token, and the request schemas are strict
+Question: Where does the actor of a write come from?
+Decision: The actor comes only from the authorizer claims (`actorFromClaims`, `requireActor`). The grant, revoke and re-arm handlers return 401 `UNAUTHENTICATED` when the claims are unusable. `grantedBy` and `requestedBy` are removed from the request bodies, and the request schemas are `.strict()`, so a body that carries either key gets 400 with an `unrecognized_keys` issue that names it. A silent extra field would teach a caller the wrong contract. Kind is `machine` when the claims have no `username` and `sub` equals `client_id`, `user` when a `username` is present, and anything else is refused.
+Alternatives: accept the body field and override it (a caller sees success and a different value); log and ignore the field (silent contract drift).
+Decided: 2026-12-24
+Code: `packages/api/src/adapters/http/auth`, the grant, revoke and re-arm handlers and request schemas
+Supersedes: The caller-supplied `grantedBy` and `requestedBy` fields. It closes the identity part of DEF-P3-10 and DEF-P3-18 in code, with the live run pending (task 10.2).
+
+### D61: The actor string is `{kind}:{sub}` and no username is stored
+Question: What identifies the actor in the ledger and events?
+Decision: `formatActor` returns `user:{sub}` or `machine:{sub}`. For a machine the `sub` is the client ID. The string goes into the existing `grantedBy` and `requestedBy` fields and into the optional `actor` of `GrantChanged`, so ledger and event shapes do not change. The username (an email for users) stays on the `Actor` value inside the handler and is never persisted or logged.
+Alternatives: store the username too (personal data in logs and events); a new `actorKind` field (a schema change on every row and event).
+Decided: 2026-12-24
+Code: `packages/core/src/entity`, `packages/api/src/adapters/http/auth`
+Supersedes: None. Existing ledger rows keep their old `grantedBy` values.
+
+### D62: The admin user exists on dev and prod only
+Question: On which stages does CDK create the Cognito admin user?
+Decision: The `OperatorAuth` construct creates one Admin_User on every stage except `itest*`. The address comes from `-c adminEmail` and is checked by `resolveAdminEmail`. On dev and prod a missing or invalid value fails synthesis with a message that names `adminEmail` and the stage and never echoes the value. On `itest*` the value is optional and ignored. The address is never written to a tracked file. A local gitignored `.env.local` holds it for the deploy.
+Alternatives: an admin user on every stage (an invitation email for every throwaway itest stack); a password in config (a secret in code).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/config/admin-email.ts`, `packages/cdk/lib/constructs/operator-auth.construct.ts`, `packages/cdk/bin/app.ts`
+Supersedes: None. It refines D49 item 1.
+
+### D63: Stage throttling replaces the usage plan (correction to D49)
+Question: What throttles the API once no method needs an API key?
+Decision: The API key, the usage plan and the `ApiKeyValue` output are removed, and the stage sets `throttlingRateLimit: 20` and `throttlingBurstLimit: 40` on all methods (values in `packages/cdk/lib/config/api.ts`). This corrects the part of D49 that says "the usage plan stays for throttling only": a REST API usage plan throttles by API key, so with no key required it applies to no request.
+Alternatives: keep the plan and the key unused (throttles nothing, and suggests a control that is not there); a WAF rate rule (extra cost and a new resource for a limit the stage already gives).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts`, `packages/cdk/lib/config/api.ts`
+Supersedes: The usage plan clause of D49.
+
+### D64: No test client; the user path is checked by fixtures and a manual sign-in (correction to D50 item 4)
+Question: How is the user sign-in path tested?
+Decision: There is no itest-only test client. Tokens from `ADMIN_USER_PASSWORD_AUTH` never carry custom scopes, so they could not call any method. The user path is covered by `actorFromClaims` tests with user claim fixtures, and by a manual sign-in on dev recorded as a runbook step for 3.1-4 (P3-10), with a grant made with the user token and a check that the ledger records `user:{sub}`. The live auth scenario uses the Machine_Client.
+Alternatives: a test client with a password flow (cannot get the scopes); Playwright against managed login (excluded by D50).
+Decided: 2026-12-24
+Code: `test/live/auth.ts`, `packages/api/src/adapters/http/auth`
+Supersedes: D50 item 4.
+
+### D65: The client secret goes from Cognito to Secrets Manager without a literal
+Question: How does the Machine_Client secret reach callers?
+Decision: `UserPoolClient.userPoolClientSecret` (a CDK custom resource that calls `DescribeUserPoolClient` at deploy time) feeds `secretsmanager.Secret` as `secretStringValue`, so the template holds a `Fn::GetAtt` and never the value. The secret name comes from the Naming_Generator and the output is the name only. The live helper and the smoke check read the secret at run time.
+Alternatives: a generated literal in the template (secret in CloudFormation); a manual copy after deploy (a step that gets skipped).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/operator-auth.construct.ts`, `test/live/auth.ts`, `packages/api/scripts/smoke-check.mjs`
+Supersedes: None.
+
+### D66: Managed login uses the newer version with default branding, and the classic UI is the fallback
+Question: Which hosted sign-in pages does the pool use?
+Decision: The domain uses `ManagedLoginVersion.NEWER_MANAGED_LOGIN` and a `CfnManagedLoginBranding` with `useCognitoProvidedValues: true` is attached to the SPA_Client, because the newer pages do not render without a branding resource. If the deploy or the manual dev sign-in fails, switch the domain to `CLASSIC_HOSTED_UI`, remove the branding resource and record the change here. The domain prefix is `hecaton-{stage}-ops`.
+Alternatives: classic hosted UI from the start (older pages, no gain); custom branding (design work for a first release that has no UI yet).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/operator-auth.construct.ts`
+Supersedes: None. Not yet checked on a real deploy (task 10.1).

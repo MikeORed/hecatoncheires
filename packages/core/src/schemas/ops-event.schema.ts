@@ -41,6 +41,8 @@ export const GrantChangedDetailSchema = z
     shapeName: z.string(),
     action: z.enum(['granted', 'revoked', 'expired']),
     timestamp: z.string().datetime(),
+    /** Verified caller, `{kind}:{sub}`. Absent on `expired`. */
+    actor: z.string().min(1).optional(),
   })
   .strict();
 

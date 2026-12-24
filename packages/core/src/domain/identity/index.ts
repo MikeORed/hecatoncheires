@@ -5,3 +5,5 @@ export type {
   RoleComplianceResult,
   RoleComplianceVerdict,
 } from './role-compliance.js';
+export { ActorSchema, formatActor } from './actor.js';
+export type { Actor } from './actor.js';

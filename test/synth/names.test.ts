@@ -1,4 +1,4 @@
-import { ALARM_METRICS, NamingGenerator } from '@hecaton/core';
+import { ALARM_METRICS, NamingGenerator, RESOURCE_SERVER_ID } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
 import {
   FAKE_ACCOUNT,
@@ -115,6 +115,14 @@ const CHECKS: Record<string, Check> = {
   },
   'AWS::ApiGateway::RestApi.Name': (v, c) => v === c.naming.apiGatewayName(),
   'AWS::ApiGateway::UsagePlan.UsagePlanName': (v, c) => v === `${c.naming.apiGatewayName()}-plan`,
+  'AWS::Cognito::UserPool.UserPoolName': (v, c) => v === c.naming.userPoolName(),
+  'AWS::Cognito::UserPoolResourceServer.Name': (v) => v === RESOURCE_SERVER_ID,
+  'AWS::Cognito::UserPoolClient.ClientName': (v, c) =>
+    v === c.naming.spaClientName() || v === c.naming.machineClientName(),
+  'AWS::SecretsManager::Secret.Name': (v, c) => v === c.naming.machineClientSecretName(),
+  // CDK derives the authorizer name from its construct path, with an 8 character hash.
+  'AWS::ApiGateway::Authorizer.Name': (v) =>
+    typeof v === 'string' && /^Hecaton\w+OperatorAuthorizer[0-9A-F]{8}$/.test(v),
   'AWS::AppConfig::Application.Name': (v, c) => v === c.naming.appConfigApplicationName(),
   'AWS::CloudWatch::Dashboard.DashboardName': (v, c) =>
     v === c.naming.fleetDashboardName() ||

@@ -14,10 +14,12 @@ import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
+import { API_THROTTLING_BURST_LIMIT, API_THROTTLING_RATE_LIMIT } from '../config/api.js';
 import { LAMBDA_RUNTIME, ESBUILD_TARGET } from '../config/lambda-runtime.js';
 import type { SubscriberEntry } from '../config/subscriber-config.js';
 import { loadTelemetryConfig } from '../config/telemetry-config.js';
 import type { LoadedTelemetryConfig } from '../config/telemetry-config.js';
+import { OperatorAuth } from '../constructs/operator-auth.construct.js';
 import { ConfigRecorder } from '../constructs/config-recorder.construct.js';
 import { RoleDriftRule } from '../constructs/role-drift-rule.construct.js';
 import { FleetDashboard } from '../constructs/fleet-dashboard.construct.js';
@@ -27,6 +29,7 @@ import {
   NamingGenerator,
   EnvVar,
   METRIC_NAMESPACE,
+  scopeFor,
   TELEMETRY_LIMITS,
   INVOCATION_STORE_ATTRIBUTES,
   INVOCATION_STORE_INDEXES,
@@ -98,6 +101,12 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    * @default TELEMETRY_LIMITS.invocationStoreRetentionDays
    */
   invocationStoreRetentionDays?: number;
+  /**
+   * Admin_User address, already validated by resolveAdminEmail. The Admin_User is created when
+   * this is set and the stage is not itest*.
+   * @default - no Admin_User
+   */
+  adminEmail?: string;
 }
 
 /**
@@ -289,10 +298,35 @@ export class SharedInfraStack extends cdk.Stack {
     // --- API Gateway L2 RestApi with method integrations ---
     const api = new apigateway.RestApi(this, 'ApiGateway', {
       restApiName: naming.apiGatewayName(),
-      apiKeySourceType: apigateway.ApiKeySourceType.HEADER,
       deploy: true,
-      deployOptions: { stageName: stage },
+      deployOptions: {
+        stageName: stage,
+        throttlingRateLimit: API_THROTTLING_RATE_LIMIT,
+        throttlingBurstLimit: API_THROTTLING_BURST_LIMIT,
+      },
     });
+
+    // --- Operator authentication: user pool, clients, client secret ---
+    const operatorAuth = new OperatorAuth(this, 'OperatorAuth', {
+      stage,
+      adminEmail: props.adminEmail,
+    });
+    const authorizer = new apigateway.CognitoUserPoolsAuthorizer(this, 'OperatorAuthorizer', {
+      cognitoUserPools: [operatorAuth.userPool],
+    });
+    // Every method goes through here: Cognito authorizer plus the scope the core map assigns.
+    const protectedMethod = (
+      resource: apigateway.IResource,
+      method: string,
+      path: string,
+      integration: apigateway.Integration,
+    ): void => {
+      resource.addMethod(method, integration, {
+        authorizer,
+        authorizationType: apigateway.AuthorizationType.COGNITO,
+        authorizationScopes: [scopeFor(method, path)],
+      });
+    };
 
     // Resources
     const grantsResource = api.root.addResource('grants');
@@ -576,40 +610,42 @@ export class SharedInfraStack extends cdk.Stack {
 
     // --- Method integrations ---
     const breakersResource = api.root.addResource('breakers');
-    breakersResource.addMethod('GET', new apigateway.LambdaIntegration(breakerStateLambda), {
-      apiKeyRequired: true,
-    });
-    breakersResource
-      .addResource('rearm')
-      .addMethod('POST', new apigateway.LambdaIntegration(rearmLambda), {
-        apiKeyRequired: true,
-      });
+    protectedMethod(
+      breakersResource,
+      'GET',
+      '/breakers',
+      new apigateway.LambdaIntegration(breakerStateLambda),
+    );
+    protectedMethod(
+      breakersResource.addResource('rearm'),
+      'POST',
+      '/breakers/rearm',
+      new apigateway.LambdaIntegration(rearmLambda),
+    );
 
     const invocationsResource = api.root.addResource('invocations');
     const queryInvocationsIntegration = new apigateway.LambdaIntegration(queryInvocationsLambda);
-    invocationsResource.addMethod('GET', queryInvocationsIntegration, { apiKeyRequired: true });
-    invocationsResource
-      .addResource('{requestId}')
-      .addMethod('GET', queryInvocationsIntegration, { apiKeyRequired: true });
+    protectedMethod(invocationsResource, 'GET', '/invocations', queryInvocationsIntegration);
+    protectedMethod(
+      invocationsResource.addResource('{requestId}'),
+      'GET',
+      '/invocations/{requestId}',
+      queryInvocationsIntegration,
+    );
 
-    grantsResource.addMethod('POST', new apigateway.LambdaIntegration(grantLambda), {
-      apiKeyRequired: true,
-    });
-    grantsResource.addMethod('DELETE', new apigateway.LambdaIntegration(revokeLambda), {
-      apiKeyRequired: true,
-    });
-    fleetResource.addMethod('GET', new apigateway.LambdaIntegration(fleetLambda), {
-      apiKeyRequired: true,
-    });
-
-    // --- Usage plan + API key ---
-    const plan = api.addUsagePlan('UsagePlan', {
-      name: `${naming.apiGatewayName()}-plan`,
-      apiStages: [{ api, stage: api.deploymentStage }],
-    });
-    const apiKey = api.addApiKey('ApiKey');
-    plan.addApiKey(apiKey);
-
+    protectedMethod(
+      grantsResource,
+      'POST',
+      '/grants',
+      new apigateway.LambdaIntegration(grantLambda),
+    );
+    protectedMethod(
+      grantsResource,
+      'DELETE',
+      '/grants',
+      new apigateway.LambdaIntegration(revokeLambda),
+    );
+    protectedMethod(fleetResource, 'GET', '/fleet', new apigateway.LambdaIntegration(fleetLambda));
     this.apiGateway = api;
 
     // --- AppConfig Application and Environment ---
@@ -956,9 +992,16 @@ export class SharedInfraStack extends cdk.Stack {
       exportName: `${id}-apiGatewayUrl`,
     });
 
-    new cdk.CfnOutput(this, 'ApiKeyValue', {
-      value: apiKey.keyId,
-      exportName: `${id}-apiKeyValue`,
+    // Auth outputs carry identifiers only: no secret, token or API key. No export names, so no
+    // other stack can lock them.
+    new cdk.CfnOutput(this, 'UserPoolId', { value: operatorAuth.userPool.userPoolId });
+    new cdk.CfnOutput(this, 'AuthDomainUrl', { value: operatorAuth.domain.baseUrl() });
+    new cdk.CfnOutput(this, 'SpaClientId', { value: operatorAuth.spaClient.userPoolClientId });
+    new cdk.CfnOutput(this, 'MachineClientId', {
+      value: operatorAuth.machineClient.userPoolClientId,
+    });
+    new cdk.CfnOutput(this, 'MachineClientSecretName', {
+      value: naming.machineClientSecretName(),
     });
 
     new cdk.CfnOutput(this, 'AppConfigAppId', {

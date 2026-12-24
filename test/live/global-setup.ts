@@ -19,6 +19,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
 import type { TestProject } from 'vitest/node';
 import { cleanupRetainedResources } from '../support/cleanup.js';
+import { cliSecrets, cliUserPools } from '../support/cleanup-cli.js';
 import { assertLiveEnabled, resolveLiveStage } from '../support/live-guard.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
@@ -29,7 +30,7 @@ export interface LiveContext {
   readonly stage: string;
   readonly account: string;
   readonly region: string;
-  /** Contains the API key value. Never log it. */
+  /** May contain the client secret name and auth URLs. Never log token or secret values. */
   readonly outputs: LiveStackOutputs;
 }
 
@@ -39,14 +40,19 @@ declare module 'vitest' {
   }
 }
 
-/** Lines that may carry secret output values are dropped from forwarded CDK output. */
-const SENSITIVE_LINE = /ApiKeyValue/i;
+/** Lines that may carry secrets or tokens are dropped from forwarded CDK output. */
+const SENSITIVE_LINE = /ClientSecret|client_secret|access_token|Bearer\s/i;
+
+/** True when the line may carry a client secret or a token. Pure. */
+export function isSensitiveLine(line: string): boolean {
+  return SENSITIVE_LINE.test(line);
+}
 
 function forward(chunk: Buffer, write: (text: string) => void): void {
   const text = chunk
     .toString()
     .split(/\r?\n/)
-    .filter((line) => !SENSITIVE_LINE.test(line))
+    .filter((line) => !isSensitiveLine(line))
     .join('\n');
   if (text.trim().length > 0) write(`${text}\n`);
 }
@@ -61,7 +67,7 @@ function runCdk(args: string): Promise<void> {
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    // Stdout is not forwarded: the deploy summary prints stack outputs, including the API key.
+    // Stdout is not forwarded: the deploy summary prints stack outputs.
     child.stdout.resume();
     child.stderr.on('data', (chunk: Buffer) => forward(chunk, (t) => process.stderr.write(t)));
     child.on('error', reject);
@@ -108,6 +114,8 @@ async function destroyAndClean(stage: string, account: string, region: string): 
         dynamo: new DynamoDBClient({ region }),
         logs: new CloudWatchLogsClient({ region }),
         s3: new S3Client({ region }),
+        userPools: cliUserPools(region),
+        secrets: cliSecrets(region),
       },
     );
     console.log(`[live] cleanup report: ${JSON.stringify(report)}`);
@@ -139,7 +147,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     );
   }
 
-  // Outside the repository, so the API key in the outputs file can never be committed.
+  // Outside the repository, so the outputs file can never be committed.
   const tempDir = await mkdtemp(join(tmpdir(), 'hecaton-live-'));
   const outputsFile = join(tempDir, 'outputs.json');
 

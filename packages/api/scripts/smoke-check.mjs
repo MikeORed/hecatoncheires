@@ -4,18 +4,20 @@
  * Verifies, against a deployed stage:
  *   1. Every `hecaton-{stage}-*` Lambda function reports the adopted runtime
  *      (`nodejs26.x`) via lambda:GetFunctionConfiguration.
- *   2. GET {ApiGatewayUrl}fleet (the query-fleet-state endpoint), called with
- *      the API key, returns HTTP 200 and a well-formed envelope:
+ *   2. GET {ApiGatewayUrl}fleet (the query-fleet-state endpoint), called with a
+ *      `hecaton/read` access token from the Machine_Client (client credentials
+ *      grant), returns HTTP 200 and a well-formed envelope:
  *      `{ success: true, data: FleetAgent[] }`.
  *
- * Read-only: it only calls List/Get APIs and one GET on the fleet endpoint. It
- * writes nothing and does not deploy. The API Gateway URL comes from the
- * `ApiGatewayUrl` output of the `Hecaton-{Stage}-SharedInfra` stack. The
- * `ApiKeyValue` output holds the API key ID, so the key value is resolved with
- * apigateway:GetApiKey (include-value) and is never printed.
+ * Read-only: it only calls List/Get APIs, one token request and one GET on the
+ * fleet endpoint. It writes nothing and does not deploy. The URLs and names come
+ * from the outputs of the `Hecaton-{Stage}-SharedInfra` stack: `ApiGatewayUrl`,
+ * `AuthDomainUrl`, `MachineClientId` and `MachineClientSecretName`. The client
+ * secret is read with secretsmanager:GetSecretValue. The secret and the token are
+ * never printed.
  *
  * Uses the AWS CLI (v2) rather than SDK clients, so it adds no dependency to
- * @hecaton/api. Needs read access to CloudFormation, Lambda and API Gateway.
+ * @hecaton/api. Needs read access to CloudFormation, Lambda and Secrets Manager.
  * Requires Node 18+ for global fetch.
  *
  * Usage (PowerShell), from repo root:
@@ -122,23 +124,48 @@ function isWellFormedFleetAgent(a) {
   );
 }
 
+/** Client credentials grant for `hecaton/read`. Prints the status only, never the secret or token. */
+async function requestReadToken(authDomain, clientId, clientSecret) {
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const response = await fetch(`${authDomain.replace(/\/+$/, '')}/oauth2/token`, {
+    method: 'POST',
+    headers: {
+      authorization: `Basic ${basic}`,
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'hecaton/read' }),
+  });
+  const body = await response.json().catch(() => ({}));
+  const ok = response.ok && typeof body.access_token === 'string';
+  record('token request', ok, `HTTP ${response.status}${ok ? '' : `, error ${body.error ?? 'unknown'}`}`);
+  return ok ? body.access_token : undefined;
+}
+
 async function checkFleetEndpoint() {
   console.log(`\nquery-fleet-state endpoint (stack ${stackName})`);
   const outputs = getStackOutputs();
   const baseUrl = outputs.ApiGatewayUrl;
-  const keyId = outputs.ApiKeyValue;
-  if (!baseUrl || !keyId) {
-    record('stack outputs', false, 'ApiGatewayUrl or ApiKeyValue output missing');
+  const clientId = outputs.MachineClientId;
+  const secretName = outputs.MachineClientSecretName;
+  const authDomain = outputs.AuthDomainUrl;
+  if (!baseUrl || !clientId || !secretName || !authDomain) {
+    record(
+      'stack outputs',
+      false,
+      'ApiGatewayUrl, MachineClientId, MachineClientSecretName or AuthDomainUrl output missing',
+    );
     return;
   }
-  const key = aws(['apigateway', 'get-api-key', '--api-key', keyId, '--include-value']);
-  if (!key?.value) {
-    record('api key value', false, 'could not resolve key value');
+  const secret = aws(['secretsmanager', 'get-secret-value', '--secret-id', secretName]);
+  if (!secret?.SecretString) {
+    record('client secret', false, 'could not read the machine client secret');
     return;
   }
+  const token = await requestReadToken(authDomain, clientId, secret.SecretString);
+  if (!token) return;
 
   const url = new URL('fleet', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
-  const response = await fetch(url, { method: 'GET', headers: { 'x-api-key': key.value } });
+  const response = await fetch(url, { method: 'GET', headers: { authorization: `Bearer ${token}` } });
   record('HTTP 200', response.status === 200, `GET ${url} -> ${response.status}`);
 
   let body;

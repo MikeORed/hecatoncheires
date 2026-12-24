@@ -63,6 +63,8 @@ export function buildSynthEnv(
   }
   const context = {
     'aws:cdk:bundling-stacks': [],
+    // Placeholder: dev and prod style stages fail synthesis without an admin address.
+    adminEmail: 'admin@example.com',
     ...options.context,
     stage: options.stage,
   };

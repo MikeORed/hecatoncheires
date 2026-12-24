@@ -295,6 +295,31 @@ export class NamingGenerator {
     };
   }
 
+  /** Pattern: hecaton-{stage}-operators */
+  userPoolName(): string {
+    return `${this.projectPrefix}-${this.stage}-operators`;
+  }
+
+  /** Cognito domain prefix. Pattern: hecaton-{stage}-ops */
+  authDomainPrefix(): string {
+    return `${this.projectPrefix}-${this.stage}-ops`;
+  }
+
+  /** Secrets Manager name of the Machine_Client secret. Pattern: hecaton/{stage}/machine-client */
+  machineClientSecretName(): string {
+    return `${this.projectPrefix}/${this.stage}/machine-client`;
+  }
+
+  /** Pattern: hecaton-{stage}-spa */
+  spaClientName(): string {
+    return `${this.projectPrefix}-${this.stage}-spa`;
+  }
+
+  /** Pattern: hecaton-{stage}-machine */
+  machineClientName(): string {
+    return `${this.projectPrefix}-${this.stage}-machine`;
+  }
+
   /** Pattern: hecaton-{stage}-fleet */
   fleetDashboardName(): string {
     return `${this.projectPrefix}-${this.stage}-fleet`;

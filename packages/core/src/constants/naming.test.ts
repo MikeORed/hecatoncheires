@@ -479,4 +479,23 @@ describe('NamingGenerator', () => {
       expect(cfn).toHaveLength(Object.keys(record).length);
     });
   });
+
+  describe('auth names', () => {
+    it.each([
+      ['dev', 'hecaton-dev-operators', 'hecaton-dev-ops', 'hecaton/dev/machine-client'],
+      [
+        'itest-ab12',
+        'hecaton-itest-ab12-operators',
+        'hecaton-itest-ab12-ops',
+        'hecaton/itest-ab12/machine-client',
+      ],
+    ])('stage %s', (stage, pool, prefix, secret) => {
+      const n = new NamingGenerator(stage);
+      expect(n.userPoolName()).toBe(pool);
+      expect(n.authDomainPrefix()).toBe(prefix);
+      expect(n.machineClientSecretName()).toBe(secret);
+      expect(n.spaClientName()).toBe(`hecaton-${stage}-spa`);
+      expect(n.machineClientName()).toBe(`hecaton-${stage}-machine`);
+    });
+  });
 });

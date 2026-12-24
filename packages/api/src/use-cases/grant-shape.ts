@@ -133,6 +133,7 @@ export async function grantShape(
       shapeName: grant.shapeName,
       action: 'granted',
       timestamp: grant.grantedAt,
+      actor: grant.grantedBy,
     });
     await deps.busEmitter.emit(event);
   } catch {

@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { App } from 'aws-cdk-lib';
 import { NamingGenerator } from '@hecaton/core';
+import { ADMIN_EMAIL_CONTEXT_KEY, resolveAdminEmail } from '../lib/config/admin-email.js';
 import {
   SUBSCRIBER_CONFIG_CONTEXT_KEY,
   parseSubscriberConfig,
@@ -78,6 +79,10 @@ const notificationSubscribers = parseSubscriberConfig(
   app.node.tryGetContext(SUBSCRIBER_CONFIG_CONTEXT_KEY),
 );
 
+// --- Admin_User address: required on every stage except itest*. `-c adminEmail=<address>`.
+// Never put a real address in a tracked file. ---
+const adminEmail = resolveAdminEmail(stage, app.node.tryGetContext(ADMIN_EMAIL_CONTEXT_KEY));
+
 // --- Environment resolution from CDK defaults ---
 const env = {
   account: process.env.CDK_DEFAULT_ACCOUNT,
@@ -143,6 +148,7 @@ const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-Shar
   manageConfigRecorder,
   notificationSubscribers,
   telemetryConfig,
+  adminEmail,
   env,
 });
 

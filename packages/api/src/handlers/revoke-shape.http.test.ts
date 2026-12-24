@@ -14,6 +14,9 @@ import { getDependencies } from '../shared/dependencies.js';
 
 const VALID_AGENT_ID = '01912345-6789-7abc-8def-0123456789ab';
 
+/** Claims of the client-credentials flow, as API Gateway passes them. */
+const MACHINE_CLAIMS = { sub: 'client-1', client_id: 'client-1', scope: 'hecaton/grant' };
+
 /** The ledger row that the revoke requests name. */
 const STORED_GRANT: GrantRecord = {
   grantId: 'grant-001',
@@ -36,7 +39,9 @@ function makeEvent(body: unknown): APIGatewayProxyEvent {
     queryStringParameters: null,
     multiValueQueryStringParameters: null,
     stageVariables: null,
-    requestContext: {} as APIGatewayProxyEvent['requestContext'],
+    requestContext: {
+      authorizer: { claims: MACHINE_CLAIMS },
+    } as unknown as APIGatewayProxyEvent['requestContext'],
     resource: '',
   };
 }
@@ -205,6 +210,32 @@ describe('revoke-shape.http handler', () => {
     });
   });
 
+  describe('caller identity', () => {
+    it('returns 401 without claims and changes nothing', async () => {
+      const mockDeps = createMockDeps();
+      vi.mocked(getDependencies).mockReturnValue(mockDeps);
+      const event = {
+        ...makeEvent({ agentId: VALID_AGENT_ID, grantId: 'grant-001' }),
+        requestContext: {} as APIGatewayProxyEvent['requestContext'],
+      };
+
+      const result = await handler(event);
+
+      expect(result.statusCode).toBe(401);
+      expect(mockDeps.grantLedger.deleteGrant).not.toHaveBeenCalled();
+      expect(mockDeps.operatingPolicy.writePolicy).not.toHaveBeenCalled();
+    });
+
+    it('records the actor on the revoked event', async () => {
+      const mockDeps = createMockDeps();
+      vi.mocked(getDependencies).mockReturnValue(mockDeps);
+
+      await handler(makeEvent({ agentId: VALID_AGENT_ID, grantId: 'grant-001' }));
+
+      const [event] = mockDeps.busEmitter.emit.mock.calls[0];
+      expect(event.detail.actor).toBe('machine:client-1');
+    });
+  });
   describe('error mapping', () => {
     it('returns 500 for unknown errors', async () => {
       const mockDeps = createMockDeps();

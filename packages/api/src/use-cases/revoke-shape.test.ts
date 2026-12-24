@@ -157,6 +157,23 @@ describe('Feature: phase-1-api-package-setup', () => {
       });
       expect(correlationId).toBeUndefined();
     });
+
+    it('carries the actor on the revoked event when one is given', async () => {
+      const deps = createMockDeps();
+
+      await revokeShape(
+        {
+          configName: 'test-agent',
+          roleName: 'test-role',
+          grantId: 'grant-123',
+          actor: 'user:abc',
+        },
+        deps,
+      );
+
+      const [event] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
+      expect(event.detail).toMatchObject({ actor: 'user:abc' });
+    });
   });
 });
 

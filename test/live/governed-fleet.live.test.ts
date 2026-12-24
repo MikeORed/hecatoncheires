@@ -7,7 +7,6 @@
  *
  * Model spend is the single governed harness invoke, bounded by ./budget.ts.
  */
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +19,7 @@ import { METRIC_NAMESPACE, NamingGenerator } from '@hecaton/core';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { MAX_HARNESS_INVOCATIONS, MAX_OUTPUT_TOKENS_PER_INVOCATION } from './budget.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
   Sid?: string;
@@ -130,38 +130,13 @@ function allowsInvoke(statements: PolicyStatement[]): boolean {
   return statements.some((s) => s.Effect === 'Allow' && actionsOf(s).includes(INVOKE_ACTION));
 }
 
-/**
- * ApiKeyValue holds the API key id, so the key value is resolved with apigateway:GetApiKey.
- * Uses the AWS CLI so the live tier needs no API Gateway SDK client. The value is never logged.
- */
-function resolveApiKey(keyId: string): string {
-  const out = execFileSync(
-    'aws',
-    [
-      'apigateway',
-      'get-api-key',
-      '--api-key',
-      keyId,
-      '--include-value',
-      '--query',
-      'value',
-      '--output',
-      'text',
-      '--region',
-      region,
-    ],
-    { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], shell: false },
-  );
-  return out.trim();
-}
-
 let apiBaseUrl = '';
-let apiKey = '';
+const auth = createLiveAuth(ctx);
 
 async function api(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method,
-    headers: { 'x-api-key': apiKey, 'content-type': 'application/json' },
+    headers: { authorization: await auth.bearer(), 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
@@ -196,14 +171,13 @@ async function resetAgent(): Promise<void> {
   if (agent.breakerState === 'tripped') {
     await api('POST', 'breakers/rearm', {
       agentId: agent.agentId,
-      requestedBy: 'live-test',
       reason: 'Live governed-fleet test reset.',
     });
   }
   for (const grant of (await fetchAgent()).grants) {
     await fetch(`${apiBaseUrl}grants`, {
       method: 'DELETE',
-      headers: { 'x-api-key': apiKey, 'content-type': 'application/json' },
+      headers: { authorization: await auth.bearer(), 'content-type': 'application/json' },
       body: JSON.stringify({ agentId: agent.agentId, grantId: grant.grantId }),
     });
   }
@@ -215,13 +189,11 @@ describe('governed fleet (live)', () => {
   beforeAll(() => {
     const url = output('SharedInfra', 'ApiGatewayUrl');
     apiBaseUrl = url.endsWith('/') ? url : `${url}/`;
-    apiKey = resolveApiKey(output('SharedInfra', 'ApiKeyValue'));
     expect(MAX_HARNESS_INVOCATIONS).toBeGreaterThanOrEqual(1);
   });
 
   afterAll(async () => {
     // The trip test leaves the agent tripped. Return it to the resting state for later live files.
-    if (apiKey === '') return;
     await resetAgent();
   });
 
@@ -245,7 +217,6 @@ describe('governed fleet (live)', () => {
       agentId,
       shapeName: SHAPE_NAME,
       parameters: {},
-      grantedBy: 'live-test',
     });
 
     const statements = await pollUntil(
