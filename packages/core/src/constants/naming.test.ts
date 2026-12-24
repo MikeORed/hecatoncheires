@@ -498,4 +498,18 @@ describe('NamingGenerator', () => {
       expect(n.machineClientName()).toBe(`hecaton-${stage}-machine`);
     });
   });
+
+  describe('web names', () => {
+    it.each(['dev', 'itest-a'])('stage %s', (stage) => {
+      const n = new NamingGenerator(stage);
+      expect(n.webClientName()).toBe(`hecaton-${stage}-web-client`);
+      expect(n.apiRewriteFunctionName()).toBe(`hecaton-${stage}-api-rewrite`);
+      expect(n.spaFallbackFunctionName()).toBe(`hecaton-${stage}-spa-fallback`);
+      expect(n.webHeadersPolicyName()).toBe(`hecaton-${stage}-web-headers`);
+      for (const fn of [n.apiRewriteFunctionName(), n.spaFallbackFunctionName()]) {
+        expect(fn.length).toBeLessThanOrEqual(64);
+        expect(fn).toMatch(/^[a-zA-Z0-9-_]+$/);
+      }
+    });
+  });
 });

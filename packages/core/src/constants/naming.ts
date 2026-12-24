@@ -320,6 +320,26 @@ export class NamingGenerator {
     return `${this.projectPrefix}-${this.stage}-machine`;
   }
 
+  /** Hosted_Client of the Web stack. Pattern: hecaton-{stage}-web-client */
+  webClientName(): string {
+    return `${this.projectPrefix}-${this.stage}-web-client`;
+  }
+
+  /** CloudFront Function that rewrites /api/*. Pattern: hecaton-{stage}-api-rewrite */
+  apiRewriteFunctionName(): string {
+    return `${this.projectPrefix}-${this.stage}-api-rewrite`;
+  }
+
+  /** CloudFront Function for SPA paths. Pattern: hecaton-{stage}-spa-fallback */
+  spaFallbackFunctionName(): string {
+    return `${this.projectPrefix}-${this.stage}-spa-fallback`;
+  }
+
+  /** CloudFront response headers policy. Pattern: hecaton-{stage}-web-headers */
+  webHeadersPolicyName(): string {
+    return `${this.projectPrefix}-${this.stage}-web-headers`;
+  }
+
   /** Pattern: hecaton-{stage}-fleet */
   fleetDashboardName(): string {
     return `${this.projectPrefix}-${this.stage}-fleet`;

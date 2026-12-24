@@ -1,6 +1,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { assertLiveEnabled, LIVE_STAGE_PATTERN, resolveLiveStage } from './live-guard.js';
+import {
+  assertLiveEnabled,
+  isLiveWebEnabled,
+  LIVE_STAGE_PATTERN,
+  LIVE_WEB_VARIABLE,
+  resolveLiveStage,
+} from './live-guard.js';
 
 describe('resolveLiveStage examples', () => {
   it('defaults to itest when unset', () => {
@@ -27,6 +33,21 @@ describe('assertLiveEnabled examples', () => {
     expect(() => assertLiveEnabled({ HECATON_LIVE: '0' })).toThrow();
     expect(() => assertLiveEnabled({ HECATON_LIVE: 'true' })).toThrow();
     expect(() => assertLiveEnabled({ HECATON_LIVE: '' })).toThrow();
+  });
+});
+
+describe('isLiveWebEnabled examples', () => {
+  it('names the variable', () => {
+    expect(LIVE_WEB_VARIABLE).toBe('HECATON_LIVE_WEB');
+  });
+
+  it('is true only when HECATON_LIVE_WEB is 1', () => {
+    expect(isLiveWebEnabled({ HECATON_LIVE_WEB: '1' })).toBe(true);
+    expect(isLiveWebEnabled({})).toBe(false);
+    expect(isLiveWebEnabled({ HECATON_LIVE_WEB: '0' })).toBe(false);
+    expect(isLiveWebEnabled({ HECATON_LIVE_WEB: 'true' })).toBe(false);
+    expect(isLiveWebEnabled({ HECATON_LIVE_WEB: '' })).toBe(false);
+    expect(isLiveWebEnabled({ HECATON_LIVE: '1' })).toBe(false);
   });
 });
 

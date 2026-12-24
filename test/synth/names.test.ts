@@ -118,7 +118,11 @@ const CHECKS: Record<string, Check> = {
   'AWS::Cognito::UserPool.UserPoolName': (v, c) => v === c.naming.userPoolName(),
   'AWS::Cognito::UserPoolResourceServer.Name': (v) => v === RESOURCE_SERVER_ID,
   'AWS::Cognito::UserPoolClient.ClientName': (v, c) =>
-    v === c.naming.spaClientName() || v === c.naming.machineClientName(),
+    v === c.naming.spaClientName() ||
+    v === c.naming.machineClientName() ||
+    v === c.naming.webClientName(),
+  'AWS::CloudFront::Function.Name': (v, c) =>
+    v === c.naming.spaFallbackFunctionName() || v === c.naming.apiRewriteFunctionName(),
   'AWS::SecretsManager::Secret.Name': (v, c) => v === c.naming.machineClientSecretName(),
   // CDK derives the authorizer name from its construct path, with an 8 character hash.
   'AWS::ApiGateway::Authorizer.Name': (v) =>

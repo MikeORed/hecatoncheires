@@ -19,8 +19,14 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
 import type { TestProject } from 'vitest/node';
 import { cleanupRetainedResources } from '../support/cleanup.js';
-import { cliSecrets, cliUserPools } from '../support/cleanup-cli.js';
-import { assertLiveEnabled, resolveLiveStage } from '../support/live-guard.js';
+import { cliSecrets, cliStacks, cliUserPools } from '../support/cleanup-cli.js';
+import { deleteWebStackIfPresent } from '../support/cleanup-steps.js';
+import {
+  assertLiveEnabled,
+  isLiveWebEnabled,
+  resolveLiveStage,
+  type LiveEnv,
+} from '../support/live-guard.js';
 import { CDK_PACKAGE_DIR } from '../support/synth.js';
 
 /** Stack outputs as written by `cdk deploy --outputs-file`: stack name to output key to value. */
@@ -86,12 +92,12 @@ export const LIVE_TELEMETRY_CONFIG_PATH = resolve(
 );
 
 /** Context for deploy and destroy. A low speed threshold keeps the burst within the budget. */
-function contextArgs(stage: string): string {
-  return (
+export function contextArgs(stage: string, env: LiveEnv = process.env): string {
+  const base =
     `-c stage=${stage} -c manageBedrockLogging=false ` +
     `-c telemetryConfig="${LIVE_TELEMETRY_CONFIG_PATH}" ` +
-    `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60`
-  );
+    `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60`;
+  return isLiveWebEnabled(env) ? `${base} -c deployWeb=true` : base;
 }
 
 async function isAccountLoggingEnabled(bedrock: BedrockClient): Promise<boolean> {
@@ -102,6 +108,14 @@ async function isAccountLoggingEnabled(bedrock: BedrockClient): Promise<boolean>
 
 async function destroyAndClean(stage: string, account: string, region: string): Promise<void> {
   const failures: string[] = [];
+  try {
+    // The Web stack depends on SharedInfra, so it goes first, even when this machine has no Site_Build.
+    if (await deleteWebStackIfPresent(stage, cliStacks(region))) {
+      console.log('[live] deleted the Web stack before the destroy');
+    }
+  } catch (err) {
+    failures.push(err instanceof Error ? err.message : String(err));
+  }
   try {
     await runCdk(`destroy --all --force ${contextArgs(stage)}`);
   } catch (err) {

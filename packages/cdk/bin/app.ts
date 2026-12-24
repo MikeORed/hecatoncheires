@@ -21,7 +21,14 @@ import {
   validateDetectionThresholds,
 } from '../lib/config/detection-thresholds.js';
 import type { DetectionThresholdsOverride } from '../lib/config/detection-thresholds.js';
+import {
+  WEB_FLAG_CONTEXT_KEY,
+  assertSiteBuild,
+  assertWebStage,
+  resolveWebFlag,
+} from '../lib/config/web.js';
 import { SharedInfraStack } from '../lib/stacks/shared-infra.stack.js';
+import { WebStack } from '../lib/stacks/web.stack.js';
 import {
   AgentCoreManagedStack,
   AgentCoreManagedStackProps,
@@ -42,7 +49,7 @@ function capitalize(str: string): string {
 
 /**
  * Convert a hyphenated configName to a PascalCase stack suffix.
- * E.g., 'test-managed' → 'TestManaged'
+ * E.g., 'test-managed' â†’ 'TestManaged'
  */
 function toStackSuffix(configName: string): string {
   return configName
@@ -141,7 +148,7 @@ assertDetectionConfig(
   stage,
 );
 
-// --- Shared infrastructure — deployed once per stage ---
+// --- Shared infrastructure â€” deployed once per stage ---
 const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
   stage,
   manageBedrockLogging,
@@ -152,6 +159,19 @@ const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-Shar
   env,
 });
 
+// --- Web stack: opt-in with `-c deployWeb=true`, never on prod (D85) ---
+if (resolveWebFlag(app.node.tryGetContext(WEB_FLAG_CONTEXT_KEY))) {
+  assertWebStage(stage);
+  const web = new WebStack(app, `Hecaton-${capitalize(stage)}-Web`, {
+    stage,
+    siteAssetDir: assertSiteBuild(join(__dirname, '..', '..', 'web', 'dist', 'app')),
+    userPool: sharedInfra.userPool,
+    authDomainUrl: sharedInfra.authDomainUrl,
+    restApi: sharedInfra.apiGateway,
+    env,
+  });
+  web.addStackDependency(sharedInfra);
+}
 // --- Per-agent stacks from seed configurations ---
 for (const seedConfig of managedSeeds) {
   const configName = seedConfig.configName as string;

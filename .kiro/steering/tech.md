@@ -83,6 +83,14 @@ pnpm --filter @hecaton/cdk synth
 pnpm --filter @hecaton/cdk deploy --all
 ```
 
+## CDK Context and Live Switches
+
+| Name | Where | Purpose |
+|---|---|---|
+| `-c deployWeb=true` | cdk context | Synthesizes `Hecaton-{Stage}-Web` (S3, CloudFront, hosted client). Off by default, refused on `prod` (D85). Needs `pnpm --filter @hecaton/web build` first |
+| `-c manageConfigRecorder=true` | cdk context | Required on every dev deploy, or the dev Config recorder is deleted |
+| `HECATON_LIVE_WEB=1` | env, with `HECATON_LIVE=1` | Adds `deployWeb=true` to the live deploy and runs `test/live/web-hosting.live.test.ts`. The live teardown deletes the Web stack before SharedInfra |
+
 ## TypeScript Configuration
 
 Shared base config (`tsconfig.base.json`):

@@ -6,6 +6,7 @@ export type LiveEnv = Readonly<Record<string, string | undefined>>;
 
 export const LIVE_ENABLE_VARIABLE = 'HECATON_LIVE';
 export const LIVE_STAGE_VARIABLE = 'HECATON_LIVE_STAGE';
+export const LIVE_WEB_VARIABLE = 'HECATON_LIVE_WEB';
 export const DEFAULT_LIVE_STAGE = 'itest';
 export const LIVE_STAGE_PATTERN = /^itest[a-z0-9-]{0,20}$/;
 
@@ -30,4 +31,9 @@ export function resolveLiveStage(env: LiveEnv): string {
     );
   }
   return stage;
+}
+
+/** True only when `HECATON_LIVE_WEB` is exactly `1`. Deploys the Web stack and runs the web live test. */
+export function isLiveWebEnabled(env: LiveEnv): boolean {
+  return env[LIVE_WEB_VARIABLE] === '1';
 }

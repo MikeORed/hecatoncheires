@@ -3,6 +3,7 @@ import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { API_SCOPES, NamingGenerator, RESOURCE_SERVER_ID } from '@hecaton/core';
+import { OPERATOR_ACCESS_TOKEN_VALIDITY, OPERATOR_REFRESH_TOKEN_VALIDITY } from '../config/auth.js';
 
 export interface OperatorAuthProps {
   readonly stage: string;
@@ -74,7 +75,7 @@ export class OperatorAuth extends Construct {
       managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     });
 
-    const tokenValidity = cdk.Duration.minutes(60);
+    const tokenValidity = OPERATOR_ACCESS_TOKEN_VALIDITY;
     const localUrls = stage === 'prod' ? undefined : [LOCAL_UI_URL];
 
     this.spaClient = this.userPool.addClient('SpaClient', {
@@ -90,7 +91,7 @@ export class OperatorAuth extends Construct {
       preventUserExistenceErrors: true,
       accessTokenValidity: tokenValidity,
       idTokenValidity: tokenValidity,
-      refreshTokenValidity: cdk.Duration.hours(12),
+      refreshTokenValidity: OPERATOR_REFRESH_TOKEN_VALIDITY,
     });
     this.spaClient.node.addDependency(resourceServer);
 

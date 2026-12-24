@@ -1,6 +1,7 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
+import type * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as appconfig from 'aws-cdk-lib/aws-appconfig';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as events from 'aws-cdk-lib/aws-events';
@@ -121,6 +122,8 @@ export class SharedInfraStack extends cdk.Stack {
   readonly invocationStoreTable: dynamodb.ITable;
   readonly breakerLambda: lambda.IFunction;
   readonly apiGateway: apigateway.RestApi;
+  readonly userPool: cognito.IUserPool;
+  readonly authDomainUrl: string;
   readonly defaultGuardrailConfig: GuardrailPolicyConfig;
   readonly appConfigAppId: string;
   readonly appConfigEnvId: string;
@@ -298,6 +301,7 @@ export class SharedInfraStack extends cdk.Stack {
     // --- API Gateway L2 RestApi with method integrations ---
     const api = new apigateway.RestApi(this, 'ApiGateway', {
       restApiName: naming.apiGatewayName(),
+      endpointTypes: [apigateway.EndpointType.REGIONAL],
       deploy: true,
       deployOptions: {
         stageName: stage,
@@ -647,6 +651,8 @@ export class SharedInfraStack extends cdk.Stack {
     );
     protectedMethod(fleetResource, 'GET', '/fleet', new apigateway.LambdaIntegration(fleetLambda));
     this.apiGateway = api;
+    this.userPool = operatorAuth.userPool;
+    this.authDomainUrl = operatorAuth.domain.baseUrl();
 
     // --- AppConfig Application and Environment ---
     const appConfigApp = new appconfig.CfnApplication(this, 'AppConfigApplication', {

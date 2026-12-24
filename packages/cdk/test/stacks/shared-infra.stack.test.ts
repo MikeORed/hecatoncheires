@@ -370,6 +370,23 @@ describe('SharedInfraStack', () => {
       });
     });
 
+    it('is a Regional endpoint', () => {
+      template.hasResourceProperties('AWS::ApiGateway::RestApi', {
+        EndpointConfiguration: { Types: ['REGIONAL'] },
+      });
+    });
+
+    it('keeps the ApiGatewayUrl shape of API ID, execute-api, region and stage', () => {
+      const output = template.toJSON().Outputs.ApiGatewayUrl.Value as {
+        'Fn::Join': [string, unknown[]];
+      };
+      const serialized = JSON.stringify(output['Fn::Join'][1]);
+      expect(serialized).toContain('.execute-api.');
+      expect(serialized).toContain('AWS::Region');
+      expect(serialized).toContain('"Ref":"ApiGateway');
+      expect(serialized).toContain('"Ref":"ApiGatewayDeploymentStagetest');
+    });
+
     it('has no API key source type', () => {
       const apis = Object.values(template.findResources('AWS::ApiGateway::RestApi'));
       for (const api of apis) expect(api.Properties.ApiKeySourceType).toBeUndefined();

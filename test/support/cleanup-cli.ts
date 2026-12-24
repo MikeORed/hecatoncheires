@@ -5,6 +5,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import type { SecretsPort, UserPoolPort } from './cleanup.js';
+import type { StackPort } from './cleanup-steps.js';
 
 function runAws(args: readonly string[], region: string): string {
   return execFileSync('aws', [...args, '--region', region, '--output', 'json'], {
@@ -56,6 +57,45 @@ export function cliUserPools(region: string): UserPoolPort {
         if (!stderrOf(err).includes('ResourceNotFoundException')) throw err;
       }
       return Promise.resolve();
+    },
+  };
+}
+
+export function cliStacks(region: string): StackPort {
+  return {
+    describeStatus(stackName) {
+      try {
+        const out = runAws(
+          [
+            'cloudformation',
+            'describe-stacks',
+            '--stack-name',
+            stackName,
+            '--query',
+            'Stacks[0].StackStatus',
+          ],
+          region,
+        );
+        return Promise.resolve(JSON.parse(out) as string);
+      } catch (err) {
+        if (stderrOf(err).includes('does not exist')) return Promise.resolve(undefined);
+        throw err;
+      }
+    },
+    deleteStack(stackName) {
+      runAws(['cloudformation', 'delete-stack', '--stack-name', stackName], region);
+      return Promise.resolve();
+    },
+    waitDeleted(stackName) {
+      try {
+        runAws(
+          ['cloudformation', 'wait', 'stack-delete-complete', '--stack-name', stackName],
+          region,
+        );
+        return Promise.resolve();
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+      }
     },
   };
 }

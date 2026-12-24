@@ -481,7 +481,7 @@ Supersedes: None.
 Question: Which framework, component library and hosting pattern does `packages/web` use?
 Decision: Vite, React and TypeScript, built to static files, with Cloudscape (the AWS open-source design system) as the component library. Hosting is a private S3 bucket behind CloudFront with origin access control, deployed by `BucketDeployment` from a new `Hecaton-{Stage}-Web` stack that depends on SharedInfra. CloudFront also routes `/api/*` to API Gateway, so the browser sees one origin: no CORS configuration and no circular reference between the API and the CloudFront domain. The SPA reads its runtime values (user pool ID, client ID, API URL) from a `config.json` written at deploy time, not from build-time variables. A CloudFront response headers policy sets HSTS and a Content-Security-Policy. No Lambda@Edge: the API Gateway authorizer is the enforcement point, and the SPA holds no secret. Alternatives: Amplify hosting or Amplify JS (heavier than one sign-in flow needs); a custom component set (design work with no benefit for an internal tool); Lambda@Edge auth in front of the bucket (adds a second enforcement point for static files that hold nothing sensitive); S3 website hosting (public bucket, no HTTPS).
 Decided: 2026-12-22
-Code: None (planning decision). Delivered by the Phase 3.1 operator UI spec.
+Code: `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/edge/`, `packages/cdk/lib/config/web.ts`, `packages/cdk/bin/app.ts`. Delivered as code by spec 3.1-2b-2 (2026-12-24). Not yet deployed: the dev deploy and hosted sign-in (task 9) are pending.
 Supersedes: The "framework TBD, likely Vite + React" notes in `architecture.md`.
 
 ### D49: Cognito replaces the API key for all API access
@@ -629,7 +629,7 @@ Question: How does the SPA client get the CloudFront URL as its callback URL, wi
 Decision: The `Hecaton-{Stage}-Web` stack creates its own public app client in the SharedInfra user pool, with the distribution's domain as its callback and sign-out URL, plus its own `CfnManagedLoginBranding`. The Web stack already depends on SharedInfra, so no reference points back and one deploy is enough. The SharedInfra SPA client keeps `http://localhost:5173/` for local development on non-prod stages. The Cognito authorizer validates the pool and the scope, not the issuing client, and the actor stays `user:{sub}`. The project does not use a custom domain, so the CloudFront domain is only known inside the Web stack. Risk: a re:Post community answer says extra clients cannot get a managed login style, and the 3.1-2a deploy contradicts it (`SpaBranding` on a non-default client rendered). Check it on the first 2b-2 deploy and record the result here.
 Alternatives: two deploys with a `-c webOrigin=` context value fed back to SharedInfra (a forgotten flag removes the callback URL, the same failure mode as the `manageConfigRecorder` near-miss of 3.1-2a task 10.1); a custom resource that calls `UpdateUserPoolClient` (the call resets every field it is not given, and the next SharedInfra deploy undoes the change); a custom domain (the project abstains from one).
 Decided: 2026-12-24
-Code: None (planning decision). Delivered by spec 3.1-2b-2.
+Code: `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/config/auth.ts`. Delivered as code by spec 3.1-2b-2 (2026-12-24). Managed login branding result for the extra client: pending task 9 (dev deploy and hosted sign-in has not run).
 Supersedes: None. Closes the approach question of DEF-P3-32.
 
 ### D68: Spec 3.1-2b is split into a local UI (2b-1) and its hosting (2b-2)
@@ -653,7 +653,7 @@ Question: Which API Gateway endpoint type sits behind the Web stack's CloudFront
 Decision: `REGIONAL`, set in 3.1-2b-2. Today the `RestApi` sets no endpoint type, so it is edge-optimized, which puts a second, AWS-managed CloudFront distribution behind ours. A Regional API behind your own distribution is the documented AWS pattern.
 Alternatives: keep edge-optimized (two CloudFront hops, and a setup the example should not teach).
 Decided: 2026-12-24
-Code: None (planning decision). Delivered by spec 3.1-2b-2.
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (`endpointTypes: [REGIONAL]`, and the `userPool` and `authDomainUrl` values the Web stack reads), `packages/cdk/test/stacks/shared-infra.stack.test.ts`. Not yet deployed (task 9 pending).
 Supersedes: None.
 
 ### D71: The SPA signs in with react-oidc-context and oidc-client-ts
@@ -669,7 +669,7 @@ Question: How does the browser path `/api/{route}` reach the API Gateway path `/
 Decision: A CloudFront Function on the `/api/*` behavior rewrites the URI. CloudFront can add an origin path but cannot remove a path prefix. The function is not Lambda@Edge, so D48 holds. The behavior uses the managed `CachingDisabled` cache policy and the `AllViewerExceptHostHeader` origin request policy, which forwards the `Authorization` header and not the viewer's Host header. The Vite dev proxy of 3.1-2b-1 applies the same mapping.
 Alternatives: one cache behavior per API route with an origin path (UI routes collide with API paths, and the routing spreads over many behaviors); an `/api` resource prefix in API Gateway (a breaking path change for machine callers).
 Decided: 2026-12-24
-Code: None (planning decision). Delivered by spec 3.1-2b-2.
+Code: `packages/cdk/lib/edge/api-rewrite.function.js`, `packages/cdk/lib/edge/edge-functions.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `test/contract/api-rewrite.contract.test.ts`, `test/contract/api-rewrite.contract.property.test.ts`. Not yet deployed (task 9 pending).
 Supersedes: The plain `/api/*` routing sentence of D48.
 
 ### D73: The config dashboard URL is built by one pure function in core
@@ -701,7 +701,7 @@ Question: How does the SPA route between screens?
 Decision: `react-router` with path routes (`/`, `/configs/:configName`, `/invocations`). 3.1-2b-2 must add an SPA fallback to `index.html` for non-file paths on the CloudFront default behavior.
 Alternatives: hash routing (no fallback needed, but the URLs read worse and the sign-in return path is harder); a hand-written router (code to maintain for no gain).
 Decided: 2026-12-24
-Code: `packages/web/src/ui/app.tsx`, `packages/web/src/ui/router-link.tsx`, `packages/web/src/bootstrap.tsx`.
+Code: `packages/web/src/ui/app.tsx`, `packages/web/src/ui/router-link.tsx`, `packages/web/src/bootstrap.tsx`. The hosted fallback (D84) is in `packages/cdk/lib/edge/spa-fallback.function.js` and `packages/cdk/lib/constructs/hosted-site.construct.ts`; it is checked in unit and property tests, and not yet on a deployed distribution (task 9 pending).
 Supersedes: None.
 
 ### D77: The contract test is a `contract` vitest project in `pnpm test`
@@ -758,3 +758,51 @@ Alternatives: keep the rows (D4); delete 11 and keep one random-ID row (a repeat
 Decided: 2026-12-24
 Code: None. A one-time AWS CLI transaction on `hecaton-dev-grant-ledger`.
 Supersedes: D4, for the dev ledger only.
+
+### D84: The SPA fallback is a viewer-request CloudFront Function
+Question: How does a CloudFront distribution serve `index.html` for the SPA's path routes (DEF-P3-35, D76) without touching API errors?
+Decision: A viewer-request CloudFront Function on the default behavior serves `/index.html` for any path whose last segment has no `.`. The query string is left unchanged. The `/api/*` behavior has its own function (D72), so API errors are never rewritten.
+Alternatives: custom error responses for 403 and 404 (distribution-wide, so they would rewrite API errors); an S3 website endpoint (public bucket, rejected by D48).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/edge/spa-fallback.function.js`, `packages/cdk/lib/edge/edge-functions.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/edge/edge-functions.test.ts`, `packages/cdk/test/edge/spa-fallback.property.test.ts`.
+Supersedes: None.
+
+### D85: The Web stack is opt-in
+Question: Is the Web stack part of every synth and every live run?
+Decision: The Web stack is synthesized only with `-c deployWeb=true`, and the app refuses it on `prod`. The live check runs only with `HECATON_LIVE_WEB=1`, and the live teardown deletes any Web stack it finds before the SharedInfra destroy.
+Alternatives: always on (every itest live run would deploy and delete a CloudFront distribution); dev only (no repeatable live check).
+Decided: 2026-12-24
+Code: `packages/cdk/bin/app.ts`, `packages/cdk/lib/config/web.ts`, `test/support/live-guard.ts`, `test/live/global-setup.ts`, `test/support/cleanup-steps.ts`, `test/live/web-hosting.live.test.ts`, `test/support/web-stack.synth.test.ts`.
+Supersedes: None.
+
+### D86: The Hosted_Client allows only `openid`, `hecaton/read` and `hecaton/grant`
+Question: Which OAuth scopes does the hosted SPA client (D67) get?
+Decision: The three scopes the UI uses. `email` and `hecaton/rearm` are not allowed, because the UI has no use for them (D51, D71).
+Alternatives: the SPA_Client's scope set (grants two scopes the UI never requests).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/test/constructs/hosted-client.construct.test.ts`.
+Supersedes: None.
+
+### D87: The site is uploaded in two deployments
+Question: How are the built files uploaded so that a page loaded during a deploy does not lose its assets?
+Decision: Hashed `assets/` go first, with a one-year immutable cache. `index.html` and `config.json` follow in a second deployment with `no-cache` and an invalidation of `/*`. The second depends on the first. Neither prunes.
+Alternatives: one deployment with prune (a page loaded before the deploy loses its assets, and `index.html` can arrive before its assets).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/constructs/hosted-site.construct.test.ts`.
+Supersedes: None.
+
+### D88: The CloudFront Function sources are JavaScript files with a stage placeholder
+Question: How is the `/api/*` rewrite (D72) kept in step with the dev proxy mapping?
+Decision: The function sources are ES5 `.js` files, and `apiRewriteSource(stage)` replaces a stage placeholder (and refuses a stage outside `^[a-z][a-z0-9-]{0,24}$`). The root Contract_Test runs the rewrite source in a `node:vm` sandbox against `API_PATH_CASES` and `mapApiPath`. The cdk build copies the `.js` files to `dist`.
+Alternatives: move the cases to core (UI path mapping is not domain logic); a cdk copy of the cases (two tables drift).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/edge/`, `packages/cdk/test/support/cloudfront-function.ts`, `test/support/cloudfront-function.ts`, `test/support/api-rewrite-source.ts`, `test/contract/api-rewrite.contract.test.ts`, `test/contract/api-rewrite.contract.property.test.ts`.
+Supersedes: None.
+
+### D89: The CSP uses `style-src 'self'` and allows `data:` only for images and fonts
+Question: How strict is the Content-Security-Policy of the Headers_Policy?
+Decision: `style-src 'self'` with no `'unsafe-inline'` and no `'unsafe-eval'`, and `data:` only in `img-src` and `font-src`. `connect-src` has exactly three sources. If the hosted sign-in shows a style violation, `'unsafe-inline'` is added to `style-src` only, and the change is recorded here. Whether that fallback is needed: pending task 9 (dev deploy and hosted sign-in has not run).
+Alternatives: `'unsafe-inline'` from the start (weaker, with no observed need).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/config/web.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/config/web.test.ts`.
+Supersedes: None.

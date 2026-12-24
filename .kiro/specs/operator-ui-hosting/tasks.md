@@ -1,4 +1,4 @@
-# Implementation Plan: Phase 3.1-2b-2 Operator UI (hosting)
+﻿# Implementation Plan: Phase 3.1-2b-2 Operator UI (hosting)
 
 ## Overview
 
@@ -10,12 +10,12 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
 
 ## Tasks
 
-- [ ] 1. Names and configuration
-  - [ ] 1.1 Add the Web names to the Naming_Generator
+- [x] 1. Names and configuration
+  - [x] 1.1 Add the Web names to the Naming_Generator
     - In `packages/core/src/constants/naming.ts` add `webClientName()`, `apiRewriteFunctionName()`, `spaFallbackFunctionName()` and `webHeadersPolicyName()` with the values of design Component 1
     - Extend `naming.test.ts` with each name for `dev` and `itest-a`, and check that each function name is at most 64 characters of `[a-zA-Z0-9-_]`
     - _Requirements: 1.7_
-  - [ ] 1.2 Add the Web_Flag, stage and build checks and the CSP builder
+  - [x] 1.2 Add the Web_Flag, stage and build checks and the CSP builder
     - Create `packages/cdk/lib/config/web.ts` with `WEB_FLAG_CONTEXT_KEY`, `resolveWebFlag`, `assertWebStage`, `assertSiteBuild` and `contentSecurityPolicy` as in design Components 1 and 5
     - Create `packages/cdk/test/config/web.test.ts`:
       - `resolveWebFlag` for `true`, `'true'`, `'false'`, `false`, `undefined` and `1`;
@@ -23,13 +23,13 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
       - `assertSiteBuild` with a temp directory that has `index.html` and one that has not, the second naming `pnpm --filter @hecaton/web build`;
       - `contentSecurityPolicy` for `us-east-1` and a fixed domain, with each directive of design Component 5, `connect-src` with exactly three sources, `data:` only in `img-src` and `font-src`, and no `'unsafe-eval'` or `'unsafe-inline'`
     - _Requirements: 1.3, 1.4, 8.4, 8.5, 8.6, 8.7_
-  - [ ] 1.3 Share the operator token validity
+  - [x] 1.3 Share the operator token validity
     - Create `packages/cdk/lib/config/auth.ts` with `OPERATOR_ACCESS_TOKEN_VALIDITY` (60 minutes) and `OPERATOR_REFRESH_TOKEN_VALIDITY` (12 hours), and use them in `operator-auth.construct.ts`
     - Run the cdk tests and confirm that the `OperatorAuth` and SharedInfra assertions pass unchanged
     - _Requirements: 7.6, 7.8_
 
-- [ ] 2. CloudFront Functions
-  - [ ] 2.1 Add the function sources and the sandbox runner
+- [x] 2. CloudFront Functions
+  - [x] 2.1 Add the function sources and the sandbox runner
     - Create `packages/cdk/lib/edge/spa-fallback.function.js` and `api-rewrite.function.js` as in design Component 3, in ES5 syntax
     - Create `packages/cdk/lib/edge/edge-functions.ts` with `STAGE_BASE_PLACEHOLDER`, `spaFallbackSource()` and `apiRewriteSource(stage)`. `apiRewriteSource` refuses a stage outside `^[a-z][a-z0-9-]{0,24}$` before it replaces the placeholder
     - Make sure the `.js` sources are available to the built `dist` and to `tsx` runs of `bin/app.ts` (read them relative to the module, and copy them in the cdk build if `tsc` does not)
@@ -40,33 +40,33 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
       - the rewrite for `dev` on `/api/fleet`, `/api/`, `/api` and `/api/invocations/abc`;
       - a stage `Prod` and an empty stage refused
     - _Requirements: 4.1, 4.2, 4.3, 5.2, 5.4, 5.9_
-  - [ ]* 2.2 Write property test for Property 1
+  - [x]* 2.2 Write property test for Property 1
     - Create `packages/cdk/test/edge/spa-fallback.property.test.ts` with generated URIs and query strings as in design Property 1, and assert the URI rule and the unchanged query string
     - **Property 1: The SPA fallback serves index.html exactly for extensionless paths**
     - **Validates: Requirements 4.1, 4.2, 4.3**
-  - [ ] 2.3 Check the rewrite against the dev proxy cases
+  - [x] 2.3 Check the rewrite against the dev proxy cases
     - Create `test/support/cloudfront-function.ts`, the root copy of the sandbox runner
     - Create `test/contract/api-rewrite.contract.test.ts`. It reads `packages/cdk/lib/edge/api-rewrite.function.js` with `fs`, replaces the placeholder with the base of each case's `stagePath`, and for each `API_PATH_CASES` entry whose input starts with `/api/` asserts the URI equals the path part of `expected` and the query string is unchanged
     - _Requirements: 5.3, 11.4_
-  - [ ]* 2.4 Write property test for Property 2
+  - [x]* 2.4 Write property test for Property 2
     - Create `test/contract/api-rewrite.contract.property.test.ts` with generated stages, routes and query strings, and assert the URI equals `mapApiPath` from `@hecaton/web` and the query string is unchanged
     - **Property 2: The API rewrite agrees with the dev proxy mapping**
     - **Validates: Requirements 5.2, 5.3, 5.4**
 
-- [ ] 3. SharedInfra changes
-  - [ ] 3.1 Make the REST API Regional and expose the auth values
+- [x] 3. SharedInfra changes
+  - [x] 3.1 Make the REST API Regional and expose the auth values
     - In `shared-infra.stack.ts` set `endpointTypes: [apigateway.EndpointType.REGIONAL]` on the `RestApi`
     - Add `readonly userPool: cognito.IUserPool` and `readonly authDomainUrl: string`, set from `operatorAuth`
     - In `shared-infra.stack.test.ts` assert `EndpointConfiguration.Types` is `['REGIONAL']`, and that the `ApiGatewayUrl` output still joins the API ID, `execute-api`, the region and the stage
     - Run the cdk tests and confirm the authorizer, scope and throttling assertions pass unchanged
     - _Requirements: 6.1, 6.2, 6.3, 11.2_
 
-- [ ] 4. Web stack
-  - [ ] 4.1 Add the HostedClient construct
+- [x] 4. Web stack
+  - [x] 4.1 Add the HostedClient construct
     - Create `packages/cdk/lib/constructs/hosted-client.construct.ts` as in design Component 2: a `UserPoolClient` on the given pool with the Distribution_Url as its only callback and sign-out URL, authorization code only, no secret, the scopes `openid`, `hecaton/read` and `hecaton/grant` built from `API_SCOPES` and `RESOURCE_SERVER_ID`, user existence errors prevented, the shared token validity, and a `CfnManagedLoginBranding` with the Cognito-provided values
     - Create `packages/cdk/test/constructs/hosted-client.construct.test.ts` asserting each of those settings, the name from the Naming_Generator, and that `AllowedOAuthScopes` has exactly three entries
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-  - [ ] 4.2 Add the HostedSite construct: bucket, distribution, functions and headers
+  - [x] 4.2 Add the HostedSite construct: bucket, distribution, functions and headers
     - Create `packages/cdk/lib/constructs/hosted-site.construct.ts` with the Site_Bucket, both behaviors, both CloudFront Functions (`cloudfront-js-2.0`, names from the Naming_Generator) and the Headers_Policy as in design Components 2 and 5
     - Create `packages/cdk/test/constructs/hosted-site.construct.test.ts`:
       - the bucket: public access blocked, the TLS-only statement, S3-managed encryption, no website configuration, and the delete policy with auto-delete;
@@ -76,7 +76,7 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
       - no `CustomErrorResponses` and no Lambda@Edge association;
       - the Headers_Policy attached to both behaviors, with HSTS of at least 31536000 seconds, `nosniff`, `DENY`, `strict-origin-when-cross-origin` and the CSP from `contentSecurityPolicy`, each with override
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 4.4, 5.1, 5.5, 5.6, 5.7, 5.8, 5.9, 8.1, 8.2, 8.3, 8.4, 8.8_
-  - [ ] 4.3 Add the site deployments and the Runtime_Config
+  - [x] 4.3 Add the site deployments and the Runtime_Config
     - In `HostedSite` add the `SiteAssets` and `SiteRoot` deployments of design Component 2 (D87), with `SiteRoot` depending on `SiteAssets`, and the Runtime_Config object written as `config.json` with the Hosted_Client ID
     - Extend the construct test:
       - `assets/` with `public, max-age=31536000, immutable`;
@@ -85,7 +85,7 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
       - the invalidation of `/*` on `SiteRoot` only;
       - the dependency between the deployments
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
-  - [ ] 4.4 Add the WebStack and its outputs
+  - [x] 4.4 Add the WebStack and its outputs
     - Create `packages/cdk/lib/stacks/web.stack.ts` with `WebStackProps` as in design Component 2. It builds `HostedSite` and `HostedClient`, applies the shared tags, and outputs `WebUrl`, `WebClientId`, `DistributionId` and `SiteBucketName` with no export name
     - Create the fixture `packages/cdk/test/fixtures/site/index.html` and `assets/app.js`
     - Create `packages/cdk/test/stacks/web.stack.test.ts`. Build a SharedInfra stack and a Web stack in one app from the fixture, and assert:
@@ -94,16 +94,16 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
       - no output value that names a secret;
       - that the stack test runs with no `packages/web/dist`
     - _Requirements: 1.5, 1.6, 9.1, 9.2, 9.3, 9.4, 11.1, 11.7_
-  - [ ] 4.5 Wire the Web_Stack into the CDK app
+  - [x] 4.5 Wire the Web_Stack into the CDK app
     - In `packages/cdk/bin/app.ts` add the block of design Component 1: read the Web_Flag, call `assertWebStage` and `assertSiteBuild`, build the `WebStack` with the SharedInfra values, and add the stack dependency
     - Run `pnpm --filter @hecaton/cdk synth -- -c stage=dev` with no flag and confirm no Web stack is listed. With `-c deployWeb=true -c stage=prod`, confirm synthesis fails naming `prod`. Do not deploy
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
 
-- [ ] 5. Checkpoint: stack complete
+- [x] 5. Checkpoint: stack complete
   - Run `pnpm build`, the core and cdk tests, the contract project, `pnpm lint` and `pnpm format:check`. Ask the user if questions arise.
 
-- [ ] 6. Synth tier
-  - [ ] 6.1 Add the Web scenario and its checks
+- [x] 6. Synth tier
+  - [x] 6.1 Add the Web scenario and its checks
     - In `test/support/synth.ts` add the scenario `web: { stage: 'synthweb', context: { deployWeb: 'true' } }`
     - Create `test/support/web-stack.synth.test.ts`:
       - `Hecaton-Synthweb-Web` exists in `web` and no Web stack exists in `default`;
@@ -113,18 +113,18 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
     - Run `pnpm test:synth` and confirm the Hygiene_Check passes with the new files
     - _Requirements: 1.1, 1.2, 1.5, 3.4, 3.5, 3.6, 7.9, 11.5, 11.6_
 
-- [ ] 7. Live tier
-  - [ ] 7.1 Add the web switch to the live harness
+- [x] 7. Live tier
+  - [x] 7.1 Add the web switch to the live harness
     - In `test/support/live-guard.ts` add `LIVE_WEB_VARIABLE` (`HECATON_LIVE_WEB`) and `isLiveWebEnabled(env)`, with tests in `live-guard.test.ts`
     - In `test/live/global-setup.ts` append `-c deployWeb=true` to the deploy context only when the switch is on
     - Add a test that the deploy context has no `deployWeb` when the switch is off
     - _Requirements: 10.1, 10.2_
-  - [ ] 7.2 Delete a Web stack before SharedInfra in the teardown
+  - [x] 7.2 Delete a Web stack before SharedInfra in the teardown
     - In `test/support/cleanup-steps.ts` add `deleteWebStackIfPresent(stage, region)` over a CLI port in the style of `cleanup-cli.ts` (`describe-stacks`, `delete-stack`, `wait stack-delete-complete`)
     - Call it in the Live_Teardown before `cdk destroy --all`
     - Add tests with a fake port: no call to delete when the stack is absent; delete and wait when it is present, before the destroy; a failed wait fails the teardown with the stack status
     - _Requirements: 10.8_
-  - [ ] 7.3 Add the Web_Live_Test
+  - [x] 7.3 Add the Web_Live_Test
     - Create `test/live/web-hosting.live.test.ts`, skipped unless `isLiveWebEnabled`, reading `WebUrl` and `WebClientId` from the outputs file and a Machine_Client token from `test/live/auth.ts`:
       - `/` and `/configs/any-name` return 200 with the `index.html` content;
       - `/config.json` passes `parseRuntimeConfig` with `clientId` equal to `WebClientId`;
@@ -136,7 +136,7 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
     - Run `pnpm typecheck:test`. Do not run the file against AWS in this task
     - _Requirements: 4.5, 10.3, 10.4, 10.5, 10.6, 10.7, 10.9_
 
-- [ ] 8. Checkpoint: code complete
+- [x] 8. Checkpoint: code complete
   - Run `pnpm build`, `pnpm test` (all projects, then the synth tier), `pnpm test:synth`, `pnpm lint`, `pnpm format:check` and `pnpm typecheck:test`. Record the results in `notes.md`. Ask the user if questions arise.
   - _Requirements: 11.8_
 
@@ -155,19 +155,19 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
   - Confirm the teardown deleted `Hecaton-Itest-Web` before SharedInfra, and record the result and the duration in `notes.md`
   - _Requirements: 10.1, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9_
 
-- [ ] 11. Records
-  - [ ] 11.1 Append the decisions
+- [x] 11. Records
+  - [x] 11.1 Append the decisions
     - Append D84 to D89 from the design's "Decisions this spec makes" to `.initial-planning/decisions.md`, each with its Alternatives line. Add any decision task 9 forced, such as the D89 fallback
     - Update the `Code:` line of D48, D67, D70, D72 and D76 to the delivered files. Record the D67 branding result in D67
     - _Requirements: 13.1_
-  - [ ] 11.2 Update the Planning_Docs and steering
+  - [x] 11.2 Update the Planning_Docs and steering
     - When task 9 passed, mark DEF-P3-32 and DEF-P3-35 closed in `.initial-planning/architecture.md`, and add the load measurement to GAP-P3-44. Otherwise leave them open with the reason
     - Add each row of the design's "Deferrals and known gaps to record", and each gap found during the spec, with a reason and a trigger
     - Update the 3.1-2b-2 row of `.phase3-planning/phase3-plan.md` and the Phase 3.1 status in `README.md`
     - Update `.kiro/steering/structure.md` (the Web stack, `lib/edge/`, the hosted constructs; `packages/web` hosting is no longer "local only") and `.kiro/steering/tech.md` (the `deployWeb` context value and `HECATON_LIVE_WEB`)
     - _Requirements: 13.2, 13.3, 13.4, 13.5_
 
-- [ ] 12. Final check
+- [x] 12. Final check
   - Run `pnpm test:synth` (the Hygiene_Check) and the package suites. Confirm each Definition-of-done item: decisions appended, Planning_Docs, README and steering updated, each deferral recorded with a reason and a trigger, each known gap recorded. Confirm `git status` shows no file under `packages/web/local/` and no `cdk.out` content. Write the check in `notes.md`.
   - _Requirements: 13.6_
 

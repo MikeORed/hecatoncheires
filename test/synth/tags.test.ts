@@ -66,6 +66,9 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])('tags (%s scenari
     for (const [stackName, template] of Object.entries(assembly.templates)) {
       for (const [logicalId, resource] of Object.entries(template.Resources ?? {})) {
         if (!types.has(resource.Type)) continue;
+        // The CDK auto-delete provider (Web stack Site_Bucket) is a CDK-owned singleton that
+        // the stack tag aspect does not reach.
+        if (logicalId.startsWith('CustomS3AutoDeleteObjectsCustomResourceProvider')) continue;
         checked++;
         const tags = tagMap(resource.Properties?.Tags);
         if (tags[MANAGED_TAG] !== 'true') {
