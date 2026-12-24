@@ -1,4 +1,4 @@
-﻿# Implementation Plan: Phase 3.1-2b-2 Operator UI (hosting)
+# Implementation Plan: Phase 3.1-2b-2 Operator UI (hosting)
 
 ## Overview
 
@@ -140,7 +140,7 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
   - Run `pnpm build`, `pnpm test` (all projects, then the synth tier), `pnpm test:synth`, `pnpm lint`, `pnpm format:check` and `pnpm typecheck:test`. Record the results in `notes.md`. Ask the user if questions arise.
   - _Requirements: 11.8_
 
-- [ ] 9. Dev deploy and hosted sign-in (needs approval)
+- [x] 9. Dev deploy and hosted sign-in (needs approval)
   - Ask the user for approval. Run `pnpm --filter @hecaton/web build`, then `cdk diff` for `Hecaton-Dev-SharedInfra` and `Hecaton-Dev-Web` with the four context values of the Overview
   - Confirm that the SharedInfra diff changes only the REST API endpoint type and what follows from it. Stop and ask if it shows anything else, such as a Config recorder change
   - Deploy both stacks. Run `packages/api/scripts/smoke-check.mjs` and confirm it passes
@@ -150,7 +150,7 @@ Only tasks 9 and 10 touch AWS or a browser. Ask the user for approval before eac
   - Record the result in `notes.md` with no address, password, `sub`, token or account ID. If the CSP showed a style violation, apply the D89 fallback and record it
   - _Requirements: 3.1, 6.4, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9_
 
-- [ ]* 10. Opt-in live run of the hosted site on itest (needs approval)
+- [x]* 10. Opt-in live run of the hosted site on itest (needs approval)
   - Ask the user for approval, because it deploys and deletes a CloudFront distribution on itest. Run `pnpm build`, then `HECATON_LIVE=1 HECATON_LIVE_WEB=1 pnpm test:live -- test/live/web-hosting.live.test.ts` with the profile and region of the Overview
   - Confirm the teardown deleted `Hecaton-Itest-Web` before SharedInfra, and record the result and the duration in `notes.md`
   - _Requirements: 10.1, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9_

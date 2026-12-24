@@ -629,7 +629,7 @@ Question: How does the SPA client get the CloudFront URL as its callback URL, wi
 Decision: The `Hecaton-{Stage}-Web` stack creates its own public app client in the SharedInfra user pool, with the distribution's domain as its callback and sign-out URL, plus its own `CfnManagedLoginBranding`. The Web stack already depends on SharedInfra, so no reference points back and one deploy is enough. The SharedInfra SPA client keeps `http://localhost:5173/` for local development on non-prod stages. The Cognito authorizer validates the pool and the scope, not the issuing client, and the actor stays `user:{sub}`. The project does not use a custom domain, so the CloudFront domain is only known inside the Web stack. Risk: a re:Post community answer says extra clients cannot get a managed login style, and the 3.1-2a deploy contradicts it (`SpaBranding` on a non-default client rendered). Check it on the first 2b-2 deploy and record the result here.
 Alternatives: two deploys with a `-c webOrigin=` context value fed back to SharedInfra (a forgotten flag removes the callback URL, the same failure mode as the `manageConfigRecorder` near-miss of 3.1-2a task 10.1); a custom resource that calls `UpdateUserPoolClient` (the call resets every field it is not given, and the next SharedInfra deploy undoes the change); a custom domain (the project abstains from one).
 Decided: 2026-12-24
-Code: `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/config/auth.ts`. Delivered as code by spec 3.1-2b-2 (2026-12-24). Managed login branding result for the extra client: pending task 9 (dev deploy and hosted sign-in has not run).
+Code: `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/config/auth.ts`. Delivered as code by spec 3.1-2b-2 (2026-12-24). Managed login branding result for the extra client: the hosted login page on dev (2026-12-24) used the newer managed login style, as judged by the operator.
 Supersedes: None. Closes the approach question of DEF-P3-32.
 
 ### D68: Spec 3.1-2b is split into a local UI (2b-1) and its hosting (2b-2)
@@ -801,7 +801,7 @@ Supersedes: None.
 
 ### D89: The CSP uses `style-src 'self'` and allows `data:` only for images and fonts
 Question: How strict is the Content-Security-Policy of the Headers_Policy?
-Decision: `style-src 'self'` with no `'unsafe-inline'` and no `'unsafe-eval'`, and `data:` only in `img-src` and `font-src`. `connect-src` has exactly three sources. If the hosted sign-in shows a style violation, `'unsafe-inline'` is added to `style-src` only, and the change is recorded here. Whether that fallback is needed: pending task 9 (dev deploy and hosted sign-in has not run).
+Decision: `style-src 'self'` with no `'unsafe-inline'` and no `'unsafe-eval'`, and `data:` only in `img-src` and `font-src`. `connect-src` has exactly three sources. If the hosted sign-in shows a style violation, `'unsafe-inline'` is added to `style-src` only, and the change is recorded here. Whether that fallback is needed: no. The hosted sign-in, the Config_View, a reload, a grant and a revoke on dev (2026-12-24) showed no Content-Security-Policy violation in the browser console, so `style-src` stays `'self'`.
 Alternatives: `'unsafe-inline'` from the start (weaker, with no observed need).
 Decided: 2026-12-24
 Code: `packages/cdk/lib/config/web.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/config/web.test.ts`.

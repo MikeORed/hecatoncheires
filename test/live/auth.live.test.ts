@@ -210,14 +210,22 @@ async function createCapture(): Promise<Capture> {
   }
 }
 
-/** Reads the queue until both GrantChanged events (granted, revoked) for the grant arrive. */
+const WANTED_ACTIONS = ['granted', 'revoked'] as const;
+
+/**
+ * Reads the queue until a GrantChanged event of each wanted action (granted, revoked) for the
+ * grant has arrived, or the timeout passes. Events are keyed by action and the first one seen is
+ * kept, so a redelivered message (the loop does not delete what it reads) or a duplicate
+ * EventBridge delivery cannot stand in for the missing action (GAP-P3-57).
+ */
 async function collectGrantEvents(
   queueUrl: string,
   wantedGrantId: string,
 ): Promise<GrantChangedBody[]> {
-  const found: GrantChangedBody[] = [];
+  const byAction = new Map<string, GrantChangedBody>();
+  const complete = (): boolean => WANTED_ACTIONS.every((action) => byAction.has(action));
   const deadline = Date.now() + EVENT_TIMEOUT_MS;
-  while (Date.now() < deadline && found.length < 2) {
+  while (Date.now() < deadline && !complete()) {
     const response = await sqs.send(
       new ReceiveMessageCommand({
         QueueUrl: queueUrl,
@@ -227,10 +235,12 @@ async function collectGrantEvents(
     );
     for (const message of response.Messages ?? []) {
       const body = JSON.parse(message.Body ?? '{}') as GrantChangedBody;
-      if (body.detail?.grantId === wantedGrantId) found.push(body);
+      const action = body.detail?.action;
+      if (body.detail?.grantId !== wantedGrantId || action === undefined) continue;
+      if (!byAction.has(action)) byAction.set(action, body);
     }
   }
-  return found;
+  return [...byAction.values()];
 }
 
 describe('auth (live)', () => {
