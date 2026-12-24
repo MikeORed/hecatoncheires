@@ -8,6 +8,7 @@ import {
   METRIC_NAMESPACE,
   NamingGenerator,
   STATE_METRICS,
+  dashboardConsoleUrl,
 } from '@hecaton/core';
 
 import type { AgentPolicyModulatorOutputs } from './agent-policy-modulator.construct.js';
@@ -165,8 +166,6 @@ export class ConfigDashboard extends Construct {
     });
 
     const region = cdk.Stack.of(this).region;
-    this.consoleUrl =
-      `https://${region}.console.aws.amazon.com/cloudwatch/home?region=${region}` +
-      `#dashboards/dashboard/${name}`;
+    this.consoleUrl = dashboardConsoleUrl(region, name);
   }
 }

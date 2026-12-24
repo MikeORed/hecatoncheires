@@ -50,3 +50,22 @@ export {
   fromItem,
   estimateItemBytes,
 } from './adapters/dynamo/dto/invocation-item.mapper.js';
+
+// HTTP contract surface (read by the root contract test)
+export { GrantShapeRequestSchema } from './adapters/http/dto/requests/grant-shape.request.js';
+export { RevokeShapeRequestSchema } from './adapters/http/dto/requests/revoke-shape.request.js';
+export { QueryInvocationsRequestSchema } from './adapters/http/dto/requests/query-invocations.request.js';
+export { GetInvocationRequestSchema } from './adapters/http/dto/requests/get-invocation.request.js';
+export { toResponse as toGrantShapeResponse } from './adapters/http/dto/mappers/grant-shape.mapper.js';
+export { toResponse as toRevokeShapeResponse } from './adapters/http/dto/mappers/revoke-shape.mapper.js';
+export {
+  toInvocationResponse,
+  toPageResponse,
+} from './adapters/http/dto/mappers/invocation.mapper.js';
+export type { FleetAgent } from './use-cases/query-fleet-state.js';
+export type { BreakerStateResponse } from './adapters/http/dto/responses/breaker-state.response.js';
+export type { RevokeShapeResponse } from './adapters/http/dto/mappers/revoke-shape.mapper.js';
+export type {
+  InvocationResponse,
+  InvocationPageResponse,
+} from './adapters/http/dto/responses/invocation.response.js';

@@ -1,4 +1,4 @@
-# Implementation Plan: Phase 3.1-2a Cognito auth migration
+﻿# Implementation Plan: Phase 3.1-2a Cognito auth migration
 
 ## Overview
 
@@ -17,7 +17,7 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Create `packages/core/src/constants/api.ts` with `API_SCOPES`, `ApiScope`, `RESOURCE_SERVER_ID`, `API_METHOD_SCOPES` and `scopeFor(method, path)` as in the design. `scopeFor` throws `ValidationError` for an unmapped pair. Export them from `constants/index.ts`
     - Create `api.test.ts`: the seven entries and their scopes exactly, `scopeFor` for each entry, a throw for `GET /grants` and for `POST /fleet`, and no duplicate method and path pair
     - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.6_
-  - [ ]* 1.2 Write property test for Property 3
+  - [x]* 1.2 Write property test for Property 3
     - Create `packages/core/src/constants/api.property.test.ts` with generated method and path pairs, mixed with the mapped pairs, and assert the return or the throw
     - **Property 3: Every mapped method has exactly its scope and nothing else has one**
     - **Validates: Requirements 3.5, 3.6**
@@ -29,7 +29,7 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Add `userPoolName()`, `authDomainPrefix()`, `machineClientSecretName()`, `spaClientName()` and `machineClientName()` to `packages/core/src/constants/naming.ts` with the values in the design
     - Add examples to `naming.test.ts` for two stages
     - _Requirements: 1.1, 1.4, 7.1_
-  - [ ]* 1.5 Write property test for Property 1
+  - [x]* 1.5 Write property test for Property 1
     - Extend `packages/core/src/constants/naming.property.test.ts` with generated valid stages and assert the prefix pattern, the reserved words, and the pool and secret name limits
     - **Property 1: Auth names are valid for every stage**
     - **Validates: Requirements 1.1, 1.4, 7.1**
@@ -43,7 +43,7 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Create `packages/api/src/adapters/http/auth/actor-from-claims.ts` and `require-actor.ts` as in the design. `requireActor` reads `event.requestContext.authorizer?.claims`, returns 401 `UNAUTHENTICATED` with no claim value in the body, and logs `auth-actor-missing` with the reason only
     - Create `actor-from-claims.test.ts` with the two claim fixtures from the design's Data Models table (client credentials and authorization code, values as strings), a `cognito:username` variant, and one example per failure reason. Create `require-actor.test.ts` for the 401 response and the log entry
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 8.9_
-  - [ ]* 2.2 Write property test for Property 4
+  - [x]* 2.2 Write property test for Property 4
     - Create `packages/api/src/adapters/http/auth/actor-from-claims.property.test.ts` with generated claim values (non-objects, missing or non-string `sub`, with and without a username, `sub` equal and not equal to `client_id`) and assert the classification and `formatActor`
     - **Property 4: The actor mapper classifies every claim set**
     - **Validates: Requirements 6.1, 6.2, 6.3, 6.4**
@@ -51,7 +51,7 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Remove `grantedBy` from `GrantShapeRequestSchema` and `requestedBy` from `RearmBreakerRequestSchema`, and make those two and `RevokeShapeRequestSchema` `.strict()`
     - Update the request schema tests: a body with `grantedBy` or `requestedBy` is rejected with an `unrecognized_keys` issue that names the key, and a valid body without it is accepted
     - _Requirements: 6.5_
-  - [ ]* 2.4 Write property test for Property 5
+  - [x]* 2.4 Write property test for Property 5
     - Create `packages/api/src/adapters/http/dto/requests/actor-fields.property.test.ts` with generated valid bodies plus a `grantedBy` or `requestedBy` of any value, and assert the rejection and the issue key
     - **Property 5: Caller-supplied actor fields are rejected**
     - **Validates: Requirements 6.5**
@@ -69,21 +69,21 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - In `rearm-breaker.http.ts` call `requireActor` first. Change the re-arm mapper `toDomain(dto, agent, now, actor)` to set `requestedBy` from `formatActor(actor)`
     - Update the handler, mapper and property tests (`rearm-breaker.http.property.test.ts`) that build bodies with `requestedBy`: the `BreakerRearmed` event carries the actor string
     - _Requirements: 6.4, 6.7_
-  - [ ]* 3.4 Write property test for Property 6
+  - [x]* 3.4 Write property test for Property 6
     - Create `packages/api/src/handlers/actor-logging.property.test.ts`: for the grant, revoke and re-arm handlers with fake dependencies, generated email-shaped usernames and bearer tokens in the headers, capture `console` output and assert it holds neither value and any actor in it has the form `{kind}:{sub}`
     - **Property 6: Handler logs carry no token and no email**
     - **Validates: Requirements 6.9**
 
-- [ ] 4. Checkpoint: core and api
+- [x] 4. Checkpoint: core and api
   - Run the core and api package tests, `pnpm lint` and `pnpm typecheck:test`. Ask the user if questions arise.
   - _Requirements: 3, 6_
 
-- [ ] 5. CDK: user pool and API wiring
+- [x] 5. CDK: user pool and API wiring
   - [x] 5.1 Add resolveAdminEmail and the context value
     - Create `packages/cdk/lib/config/admin-email.ts` with `resolveAdminEmail(stage, raw)` as in the design, and its example test: dev and prod with a valid address, a missing value, an invalid value (the message names `adminEmail` and the stage and does not contain the value), and `itest` with and without a value
     - In `packages/cdk/bin/app.ts` read `-c adminEmail` and pass the resolved value to `SharedInfraStack`
     - _Requirements: 2.1, 2.2, 2.3_
-  - [ ]* 5.2 Write property test for Property 2
+  - [x]* 5.2 Write property test for Property 2
     - Create `packages/cdk/lib/config/admin-email.property.test.ts` (or beside the cdk tests, following the package's convention) with generated stages and strings, and assert the return, the throw and that the message never contains the input
     - **Property 2: The admin email check fails closed and never echoes the value**
     - **Validates: Requirements 2.2, 2.3**
@@ -100,7 +100,7 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Update the stack test helpers, `test/synth` fixtures and the `cdk.json` or scripts used by `pnpm test:synth` so dev and prod synthesis gets a placeholder address such as `admin@example.com`. Do not put a real address in any tracked file
     - _Requirements: 2.1, 2.2_
 
-- [ ] 6. Live tier on tokens
+- [x] 6. Live tier on tokens
   - [x] 6.1 Add the Live_Auth_Helper
     - Create `test/live/auth.ts` with `createLiveAuth(ctx, deps?)` and `LiveAuth.bearer(scopes?)` as in the design: client credentials against `{AuthDomainUrl}/oauth2/token` with HTTP Basic auth, the secret from `GetSecretValue`, a cache keyed by the sorted scope list that refreshes 60 s before expiry, and errors that carry the status and Cognito's `error` code only
     - Create `test/support/live-auth.test.ts` (or `test/live/auth.test.ts` if the synth or unit config includes it) with a fake fetch, secret reader and clock: the request body and header, the default scopes, the cache hit and refresh, and an error message that contains no secret
@@ -111,7 +111,7 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Add an example test that no file under `test/live/` contains `x-api-key` or `ApiKeyValue`
     - Run `pnpm typecheck:test` and `pnpm lint`. Do not run the live tier here (see task 10.2)
     - _Requirements: 7.5, 8.3_
-  - [ ]* 6.3 Write property test for Property 7
+  - [x]* 6.3 Write property test for Property 7
     - Create a property test beside `isSensitiveLine` with generated lines that do and do not contain the markers, in mixed case, and assert the classification
     - **Property 7: The live output filter drops every secret-bearing line**
     - **Validates: Requirements 7.5**
@@ -120,7 +120,7 @@ The API stops accepting the API key once task 5 lands. Tasks 6 and 7 move every 
     - Run `pnpm typecheck:test`, `pnpm lint` and `pnpm format:check`
     - _Requirements: 5.4, 5.5, 6.5, 6.6, 6.8, 8.4, 8.5, 8.6, 8.7, 8.8_
 
-- [ ] 7. Scripts and cleanup
+- [x] 7. Scripts and cleanup
   - [x] 7.1 Move the smoke check to client credentials
     - In `packages/api/scripts/smoke-check.mjs` read `MachineClientId`, `MachineClientSecretName` and `AuthDomainUrl` from the outputs, get the secret with `aws secretsmanager get-secret-value`, request a `hecaton/read` token, and call `GET /fleet` with it. Print the status and agent count only, and update the header comment
     - _Requirements: 9.1, 9.2_

@@ -50,11 +50,16 @@ export default defineConfig({
         test: { ...cdkShared, name: 'cdk', root: './packages/cdk' },
       },
       {
+        extends: './packages/web/vitest.config.ts',
+        test: { ...shared, name: 'web', root: './packages/web' },
+      },
+      {
         test: {
           ...shared,
-          name: 'web',
-          root: './packages/web',
-          include: ['**/*.test.ts'],
+          name: 'contract',
+          root: '.',
+          environment: 'node',
+          include: ['test/contract/**/*.test.ts'],
         },
       },
     ],

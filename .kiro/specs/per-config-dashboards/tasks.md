@@ -1,4 +1,4 @@
-# Implementation Plan: Phase 3.1-1 per-config dashboards
+﻿# Implementation Plan: Phase 3.1-1 per-config dashboards
 
 ## Overview
 
@@ -20,7 +20,7 @@ Tasks 8.1 and 8.2 deploy to a real stage and change a real IAM role. Ask the use
     - In `packages/core/src/constants/naming.ts` add `configDashboardName(configName)` beside `fleetDashboardName`, returning `hecaton-{stage}-{configName}-dashboard`
     - Add examples to `naming.test.ts`: the exact string for two stages, a match on `^[A-Za-z0-9_-]{1,255}$`, and a result that differs from `fleetDashboardName()`
     - _Requirements: 1.1_
-  - [ ]* 1.3 Write property test for Property 1
+  - [x]* 1.3 Write property test for Property 1
     - Extend `packages/core/src/constants/naming.property.test.ts` with generated stages and config names (valid under `ConfigNamePattern`) and assert the pattern, the charset and length, and that two different config names give different names
     - **Property 1: Config dashboard names are well formed and distinct**
     - **Validates: Requirements 1.1, 1.5**
@@ -38,15 +38,15 @@ Tasks 8.1 and 8.2 deploy to a real stage and change a real IAM role. Ask the use
     - In `packages/api/src/use-cases/rearm-breaker.ts` call `emitBreakerState(deps.metricEmitter, 'armed', input.configName, deps.stage)` directly after `updateBreakerState(... 'armed', 'active')`, before the event block. Leave the result object and the event unchanged
     - Add examples to `rearm-breaker.test.ts`: a `BreakerState` datum with value 0 after a successful re-arm, the call comes after the registry write, no datum when `updateBreakerState` throws or when the alarm is in `ALARM`, and a rejecting emitter leaves the result unchanged
     - _Requirements: 3.3, 3.4, 6.4_
-  - [ ]* 2.4 Write property test for Property 2
+  - [x]* 2.4 Write property test for Property 2
     - Create `packages/api/src/shared/breaker-state-gauge.property.test.ts` with generated config names, stages and an operation from {trip, re-arm}, using the use-case test fakes, and assert one datum with the right value and exactly the two dimensions, and the emitter call after the registry write call
     - **Property 2: A transition publishes exactly one matching gauge datum after the registry write**
     - **Validates: Requirements 3.2, 3.3, 3.6, 6.4**
-  - [ ]* 2.5 Write property test for Property 3
+  - [x]* 2.5 Write property test for Property 3
     - Extend the same file: with a registry write that throws, assert that no `BreakerState` datum reaches the emitter for either operation
     - **Property 3: A failed registry write publishes no gauge datum**
     - **Validates: Requirements 3.4**
-  - [ ]* 2.6 Write property test for Property 4
+  - [x]* 2.6 Write property test for Property 4
     - Extend the same file: run each operation with an emitter that rejects and with one that accepts, and assert equal results, equal registry write calls, and a logged entry without the error message
     - **Property 4: A failing gauge publish does not change the outcome**
     - **Validates: Requirements 3.5**

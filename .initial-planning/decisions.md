@@ -645,7 +645,7 @@ Question: How do the web package's requests stay in step with the API request sc
 Decision: A cross-package test in the root `test/` folder runs the output of the web request builders through the api request schemas (`GrantShapeRequestSchema`, `RevokeShapeRequestSchema`, `QueryInvocationsRequestSchema`) and runs api response mapper output through the web response parsers. The schemas stay in the api HTTP adapters, which own their DTOs (`structure.md`).
 Alternatives: move the HTTP request schemas into core (breaks the rule that adapters own their DTOs); hand-kept duplicate types with no check (drift goes unnoticed).
 Decided: 2026-12-24
-Code: None (planning decision). Delivered by spec 3.1-2b-1.
+Code: `test/contract/ui-api.contract.test.ts`, `test/contract/ui-api.contract.property.test.ts`, `packages/web/src/lib/request-builders.ts`, `packages/web/src/lib/response-parsers.ts`, the contract surface in `packages/api/src/public-api.ts`. Delivered by spec 3.1-2b-1.
 Supersedes: None.
 
 ### D70: The REST API moves to a Regional endpoint behind the UI's CloudFront
@@ -661,7 +661,7 @@ Question: Which library runs the authorization code flow with PKCE in the SPA?
 Decision: `react-oidc-context` on `oidc-client-ts`, a standards-based OIDC client, so the pattern carries over to any OIDC provider. The SPA requests only the scopes its screens use (`openid`, `hecaton/read`, `hecaton/grant`), not `hecaton/rearm`.
 Alternatives: Amplify JS (rejected by D48 as heavier than one sign-in flow needs); a hand-written PKCE flow (more code to get wrong).
 Decided: 2026-12-24
-Code: None (planning decision). Delivered by spec 3.1-2b-1.
+Code: `packages/web/src/lib/oidc-settings.ts`, `packages/web/src/state/auth.tsx`. Delivered by spec 3.1-2b-1.
 Supersedes: None.
 
 ### D72: A CloudFront Function maps `/api/*` onto the API stage path
@@ -677,5 +677,53 @@ Question: How does the UI link to the per-config dashboards (DEF-P3-30)?
 Decision: A pure function in core builds the console URL from the region and `NamingGenerator.configDashboardName()`. The `ConfigDashboard` construct and the UI both call it, so the UI reads no stack outputs. The `ConfigDashboardUrl` output stays.
 Alternatives: read the `ConfigDashboardUrl` outputs at deploy time into `config.json` (one entry per config, and a redeploy of the UI for each new config); keep the URL builder in the CDK construct and copy it into web (two copies).
 Decided: 2026-12-24
-Code: None (planning decision). Delivered by spec 3.1-2b-1.
+Code: `packages/core/src/constants/dashboard-url.ts` (`dashboardConsoleUrl`), `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/web/src/ui/config-view.tsx`. Delivered by spec 3.1-2b-1.
 Supersedes: None. Closes the approach question of DEF-P3-30.
+
+### D74: Tokens live in sessionStorage, silent renew is off, and an expired token means signing in again
+Question: Where does the SPA keep the user's tokens, and how does it renew them?
+Decision: The `oidc-client-ts` default, `sessionStorage`. `automaticSilentRenew` is off. When the access token expires, the next call gets 401, the client ends the session and the operator signs in again. The managed login session cookie usually makes that one click. No component reads the token. Only the API client does, and no code path logs it.
+Alternatives: an in-memory store (lost on every page reload, so every refresh is a sign-in); silent renew with the refresh token (keeps a long-lived token in browser storage, for a tool used in short sessions).
+Decided: 2026-12-24
+Code: `packages/web/src/state/auth.tsx`, `packages/web/src/lib/oidc-settings.ts`, `packages/web/src/state/api-client.ts`.
+Supersedes: None.
+
+### D75: The web package exports only its pure lib, and its stage files are local
+Question: What does `@hecaton/web` export, how is it built, and where do stage-specific values live?
+Decision: The barrel exports `src/lib` only (no React, no `fetch`, no DOM), so Node can load it for the contract test. `tsc` emits `dist/` for the barrel and Vite emits the static app to `dist/app/` (the folder 3.1-2b-2 deploys). Stage values live in the gitignored `packages/web/local/` (`config.json`, `dev-target.json`), written by `scripts/write-local-config.ts`, which calls the AWS CLI through `execFile` and adds no AWS SDK. Dependencies: react and react-dom `^19.3.0`, `@cloudscape-design/components` `^3.0.1442`, `@cloudscape-design/global-styles` `^1.0.73`, `react-oidc-context` `^3.3.1`, `oidc-client-ts` `^3.5.0`, `react-router` `^8.5.0`, zod `^3.23`. Dev: vite `^8.4.0`, `@vitejs/plugin-react` `^6.4.0`, jsdom `^31.3.0`, `@testing-library/react` `^16.3.0`, `@testing-library/dom` `^10`, tsx `^4.23.0`, and `eslint-plugin-react-hooks` `^7.1.1` at the root. Lint and format cover `.tsx`.
+Alternatives: export the screens from the barrel (pulls React and DOM types into Node consumers); Vite env files for stage values (build-time values, which D48 rules out).
+Decided: 2026-12-24
+Code: `packages/web/package.json`, `packages/web/vite.config.ts`, `packages/web/vitest.config.ts`, `packages/web/src/public-api.ts`, `packages/web/scripts/write-local-config.ts`, `.eslintrc.js`, `vitest.workspace.ts`.
+Supersedes: None.
+
+### D76: The SPA uses react-router with path routing
+Question: How does the SPA route between screens?
+Decision: `react-router` with path routes (`/`, `/configs/:configName`, `/invocations`). 3.1-2b-2 must add an SPA fallback to `index.html` for non-file paths on the CloudFront default behavior.
+Alternatives: hash routing (no fallback needed, but the URLs read worse and the sign-in return path is harder); a hand-written router (code to maintain for no gain).
+Decided: 2026-12-24
+Code: `packages/web/src/ui/app.tsx`, `packages/web/src/ui/router-link.tsx`, `packages/web/src/bootstrap.tsx`.
+Supersedes: None.
+
+### D77: The contract test is a `contract` vitest project in `pnpm test`
+Question: Where does the UI and API contract test run?
+Decision: A `contract` project in `vitest.workspace.ts` (`root: '.'`, `test/contract/**/*.test.ts`, node environment). It runs in `pnpm test` after `pnpm build`, because it reads the built `@hecaton/web` and `@hecaton/api` barrels. It is not part of the synth tier.
+Alternatives: put it in the synth tier (it would wait for a CDK synth it does not need); put it in the web package (web would depend on api, which `structure.md` forbids).
+Decided: 2026-12-24
+Code: `vitest.workspace.ts`, `test/contract/`, `test/tsconfig.json`.
+Supersedes: None.
+
+### D78: The web package resolves modules with Bundler, not Node16
+Question: Which module resolution does `packages/web` use?
+Decision: `module: ESNext` and `moduleResolution: Bundler` for web only, with relative imports keeping their `.js` extension so the emitted barrel stays loadable by the Node16 packages. Under Node16 the Cloudscape per-component declarations (`@cloudscape-design/components/alert`) resolved as a module namespace, and `tsc` failed with "cannot be used as a JSX component" for every component. This is the fallback that design Component 1 named. Vite and Vitest resolve the same graph, and the other packages keep Node16.
+Alternatives: keep Node16 and import `.default` from every Cloudscape module (noise in every screen file); import only from the `@cloudscape-design/components` root (pulls the full library into the type graph).
+Decided: 2026-12-24
+Code: `packages/web/tsconfig.json`.
+Supersedes: None.
+
+### D79: The local stage guard is checked against the live guard in the contract test
+Question: How is the web stage guard kept equal to `LIVE_STAGE_PATTERN` in `test/support/live-guard.ts`?
+Decision: `assertLocalStage` copies the pattern (web cannot import `test/`), and the contract test runs a shared fixture list through both and asserts they agree, with `dev` as the one extra stage the local guard allows.
+Alternatives: move the pattern into core (a test-support constant would become public domain API); a unit test inside web that reads `test/support` by a relative path (breaks the package boundary and the `rootDir`).
+Decided: 2026-12-24
+Code: `packages/web/src/lib/local-config.ts`, `test/contract/ui-api.contract.test.ts`.
+Supersedes: None.

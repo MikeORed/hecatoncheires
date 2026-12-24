@@ -12,8 +12,8 @@ SharedInfra is not changed by this spec, so no deploy is needed.
 
 ## Tasks
 
-- [ ] 1. Web toolchain
-  - [ ] 1.1 Scaffold the web package
+- [x] 1. Web toolchain
+  - [x] 1.1 Scaffold the web package
     - In `packages/web/package.json` add the runtime and dev dependencies with the ranges of design Component 1, `main`, `types` and `exports` for `.`, and the scripts `build` (`tsc --build && vite build`), `dev`, `config:local`, `test` and `lint` (`eslint --ext .ts,.tsx src/ scripts/`)
     - In `packages/web/tsconfig.json` add `lib: ["ES2022", "DOM", "DOM.Iterable"]`, `jsx: "react-jsx"` and `include: ["src/**/*.ts", "src/**/*.tsx"]`. Keep the base `Node16` module setting
     - Create `index.html`, a minimal `src/main.tsx` that imports `@cloudscape-design/global-styles/index.css` and renders a placeholder, `vite.config.ts` with `@vitejs/plugin-react`, `server.port: 5173`, `strictPort: true` and `build.outDir: 'dist/app'`, and `vitest.config.ts` with `environment: 'jsdom'`, `include: ['src/**/*.test.{ts,tsx}']` and a setup file
@@ -24,17 +24,17 @@ SharedInfra is not changed by this spec, so no deploy is needed.
     - Confirm `git check-ignore packages/web/local/config.json` reports the existing `local/` rule
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.5_
 
-- [ ] 2. Core and api changes
-  - [ ] 2.1 Move the dashboard URL builder into core
+- [x] 2. Core and api changes
+  - [x] 2.1 Move the dashboard URL builder into core
     - Create `packages/core/src/constants/dashboard-url.ts` with `dashboardConsoleUrl(region, dashboardName)` as in design Component 9, and export it from `constants/index.ts`
     - Create `dashboard-url.test.ts` with examples for two regions and a config dashboard name from `NamingGenerator`
     - In `packages/cdk/lib/constructs/config-dashboard.construct.ts` replace the inline template with `dashboardConsoleUrl(region, name)`. Run the cdk tests and confirm the `ConfigDashboardUrl` assertions pass unchanged
     - _Requirements: 7.5_
-  - [ ]* 2.2 Write property test for Property 8
+  - [x]* 2.2 Write property test for Property 8
     - Create `packages/core/src/constants/dashboard-url.property.test.ts` with generated region strings and dashboard names, and assert the exact template with both inputs unchanged
     - **Property 8: The dashboard URL keeps its existing format**
     - **Validates: Requirements 7.5**
-  - [ ] 2.3 Export the contract surface from the api barrel
+  - [x] 2.3 Export the contract surface from the api barrel
     - Add to `packages/api/src/public-api.ts`:
       - the schemas `GrantShapeRequestSchema`, `RevokeShapeRequestSchema`, `QueryInvocationsRequestSchema` and `GetInvocationRequestSchema`;
       - the mappers `toResponse` of grant-shape as `toGrantShapeResponse` and of revoke-shape as `toRevokeShapeResponse`, plus `toInvocationResponse` and `toPageResponse`;
@@ -44,47 +44,47 @@ SharedInfra is not changed by this spec, so no deploy is needed.
     - Run `pnpm --filter @hecaton/api build` and the api tests
     - _Requirements: 11.1_
 
-- [ ] 3. Web lib: pure modules
-  - [ ] 3.1 Add the Runtime_Config schema
+- [x] 3. Web lib: pure modules
+  - [x] 3.1 Add the Runtime_Config schema
     - Create `packages/web/src/lib/runtime-config.ts` with `RuntimeConfigSchema` (strict, with the region refinement), `RuntimeConfig` and `parseRuntimeConfig` as in design Component 2
     - Create `runtime-config.test.ts`: a valid config; each field missing; a pool ID from another region; an unknown `clientSecret` key rejected; `apiBasePath` other than `/api` rejected
     - _Requirements: 2.2, 2.3, 2.5_
-  - [ ]* 3.2 Write property test for Property 1
+  - [x]* 3.2 Write property test for Property 1
     - Create `runtime-config.property.test.ts` with generated valid configs, single-field corruptions and one added unknown key, and assert acceptance or the named field
     - **Property 1: Runtime config parsing accepts exactly the valid configs and names the bad field**
     - **Validates: Requirements 2.2, 2.3, 2.5**
-  - [ ] 3.3 Add the local stage guard and the outputs mapping
+  - [x] 3.3 Add the local stage guard and the outputs mapping
     - Create `packages/web/src/lib/local-config.ts` with `assertLocalStage` and `toLocalFiles` as in design Component 2. `toLocalFiles` throws naming a missing output key
     - Create `local-config.test.ts`: `dev`, `itest` and `itest-a1` accepted; `prod`, `staging`, `Dev`, `itest_x` and an empty string refused; the same accepted and refused stages as `resolveLiveStage` in `test/support/live-guard.ts` for a shared fixture list; `MachineClientSecretName` absent from both files; a missing `SpaClientId` named in the error
     - _Requirements: 2.4, 2.5, 2.6_
-  - [ ]* 3.4 Write property test for Property 2
+  - [x]* 3.4 Write property test for Property 2
     - Create `local-config.stage.property.test.ts` with generated strings, mixed with `dev` and generated `itest*` stages, and assert accept exactly on the two forms
     - **Property 2: The local stage guard accepts only dev and itest stages**
     - **Validates: Requirements 2.4**
-  - [ ]* 3.5 Write property test for Property 3
+  - [x]* 3.5 Write property test for Property 3
     - Create `local-config.outputs.property.test.ts` with generated valid outputs plus extra keys and values, and assert that no extra key or value appears in either file
     - **Property 3: Local files carry only the listed outputs**
     - **Validates: Requirements 2.5, 2.6**
-  - [ ] 3.6 Add the `/api` path mapping
+  - [x] 3.6 Add the `/api` path mapping
     - Create `packages/web/src/lib/api-paths.ts` with `mapApiPath` and `splitApiGatewayUrl`, and `api-paths.cases.ts` with the exported case table from design Component 5
     - Create `api-paths.test.ts` that runs every case, plus `splitApiGatewayUrl` for the dev URL form and a URL without the trailing `/` refused
     - _Requirements: 5.1, 5.2, 5.3_
-  - [ ]* 3.7 Write property test for Property 6
+  - [x]* 3.7 Write property test for Property 6
     - Create `api-paths.property.test.ts` with generated path segments, query strings and non-API paths, and assert the mapping or `null`
     - **Property 6: The dev proxy maps every API path and only API paths**
     - **Validates: Requirements 5.1, 5.2, 5.3**
-  - [ ] 3.8 Add the response parsers and the response classification
+  - [x] 3.8 Add the response parsers and the response classification
     - Create `packages/web/src/lib/response-parsers.ts` with the parsers of design Component 6. `FleetAgentSchema` uses `GrantRecordSchema` from core
     - Create `packages/web/src/lib/api-outcome.ts` with `ApiOutcome` and `classifyResponse` and the rules of design Component 4
     - Create tests for both:
       - each parser with a valid example, a missing required field, and an extra field accepted;
       - `classifyResponse` for 401 and 403 with an authorizer body, an error Envelope with 409 `BREAKER_TRIPPED`, a success Envelope with a 500 status, a non-JSON body, and a parser failure
     - _Requirements: 4.2, 4.3, 4.4, 4.5, 4.6_
-  - [ ]* 3.9 Write property test for Property 5
+  - [x]* 3.9 Write property test for Property 5
     - Create `api-outcome.property.test.ts` with generated statuses and bodies (success and error Envelopes, authorizer bodies, random text), and assert the single outcome of each case
     - **Property 5: Every response gets exactly one outcome**
     - **Validates: Requirements 4.2, 4.3, 4.4, 4.5, 4.6**
-  - [ ] 3.10 Add the OIDC settings, logout URL and return path
+  - [x] 3.10 Add the OIDC settings, logout URL and return path
     - Create `packages/web/src/lib/oidc-settings.ts` with `UI_SCOPES`, `oidcSettings`, `logoutUrl` and `safeReturnPath` as in design Component 3. Build `UI_SCOPES` from `API_SCOPES` in core
     - Create `oidc-settings.test.ts`:
       - the authority URL;
@@ -95,11 +95,11 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - the logout URL for `http://localhost:5173`;
       - `safeReturnPath` for `/configs/a`, `//evil.example`, `https://evil.example`, `undefined` and `{}`
     - _Requirements: 3.1, 3.2, 3.4, 3.5, 3.6_
-  - [ ]* 3.11 Write property test for Property 4
+  - [x]* 3.11 Write property test for Property 4
     - Create `oidc-settings.property.test.ts` with generated configs, origins and return values, and assert the logout URL form and the return path rule
     - **Property 4: The logout URL is well-formed and leaks nothing**
     - **Validates: Requirements 3.4, 3.5, 3.6**
-  - [ ] 3.12 Add the request builders
+  - [x] 3.12 Add the request builders
     - Create `packages/web/src/lib/request-builders.ts` with `GRANT_EXPIRY_PRESETS`, `buildGrantShapeBody`, `buildRevokeShapeBody` and `buildInvocationWindowQuery` as in design Component 8. Throw `ValidationError` from core
     - Create `request-builders.test.ts`:
       - `core-invocation` with `parameters: {}`;
@@ -110,19 +110,19 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - no `grantedBy` key;
       - a window with `from` after `to` refused
     - _Requirements: 9.2, 9.3, 9.4, 10.1, 10.5_
-  - [ ]* 3.13 Write property test for Property 9
+  - [x]* 3.13 Write property test for Property 9
     - Create `request-builders.grant.property.test.ts` with generated catalog shapes, parameter values, agent IDs and presets, and assert the key set, the parameter keys and the absence of `grantedBy`, plus the throw for bad input
     - **Property 9: A grant body has exactly the API's fields**
     - **Validates: Requirements 9.2, 9.4**
-  - [ ]* 3.14 Write property test for Property 10
+  - [x]* 3.14 Write property test for Property 10
     - Create `request-builders.expiry.property.test.ts` with generated `now` values and presets, and assert `expiresAt` equals `now + ms`, or is absent for `none`
     - **Property 10: Expiry is computed from the submit time**
     - **Validates: Requirements 9.3**
-  - [ ]* 3.15 Write property test for Property 11
+  - [x]* 3.15 Write property test for Property 11
     - Create `request-builders.window.property.test.ts` with generated config names and date pairs, and assert the ISO round trip or the throw
     - **Property 11: Invocation window queries are valid or refused**
     - **Validates: Requirements 10.1, 10.5**
-  - [ ] 3.16 Add the breaker notices
+  - [x] 3.16 Add the breaker notices
     - Create `packages/web/src/lib/breaker-notices.ts` with `breakerNotices(row)` returning `lookup-not-found`, `lookup-failed`, `state-mismatch` and `rearm-by-runbook` as in design Component 7
     - Create `breaker-notices.test.ts`:
       - an armed `ok` row with no notices;
@@ -131,20 +131,20 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - `not-found` and `failed`;
       - `stateMismatch`
     - _Requirements: 7.2, 7.3_
-  - [ ]* 3.17 Write property test for Property 7
+  - [x]* 3.17 Write property test for Property 7
     - Create `breaker-notices.property.test.ts` with generated breaker rows, and assert each notice appears exactly under its condition
     - **Property 7: Breaker notices follow the row**
     - **Validates: Requirements 7.2, 7.3**
-  - [ ] 3.18 Export the lib from the web barrel
+  - [x] 3.18 Export the lib from the web barrel
     - Replace `packages/web/src/public-api.ts` with exports of `src/lib/*` only: no `state/` or `ui/` module and no React import
     - Add a test that imports `@hecaton/web`'s `public-api.ts` and asserts it exports the builders, parsers, `classifyResponse`, `mapApiPath`, the case table and `parseRuntimeConfig`
     - _Requirements: 11.1_
 
-- [ ] 4. Checkpoint: lib complete
+- [x] 4. Checkpoint: lib complete
   - Run `pnpm build`, the core, api, cdk and web tests, `pnpm lint` and `pnpm format:check`. Ask the user if questions arise.
 
-- [ ] 5. Web state layer
-  - [ ] 5.1 Load the Runtime_Config before anything else
+- [x] 5. Web state layer
+  - [x] 5.1 Load the Runtime_Config before anything else
     - Create `packages/web/src/state/runtime-config-loader.ts` (fetch `/config.json` with `cache: 'no-store'`, then `parseRuntimeConfig`) and `src/ui/config-error-screen.tsx`
     - In `src/main.tsx` render the error screen for any failure and build the providers only for a valid config
     - Create `src/main.test.tsx` (or a test of the extracted bootstrap function):
@@ -152,7 +152,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - a 404, a non-JSON body and an invalid field each render the error screen naming the field;
       - the auth provider is never built for an invalid config
     - _Requirements: 2.1, 2.3_
-  - [ ] 5.2 Add the auth provider
+  - [x] 5.2 Add the auth provider
     - Create `packages/web/src/state/auth.tsx`:
       - wrap `react-oidc-context`'s `AuthProvider` with `oidcSettings(config, window.location.origin)`;
       - in `onSigninCallback`, call `history.replaceState` with `safeReturnPath(user.state)`;
@@ -165,7 +165,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - `endSession` shows the notice;
       - a console spy shows no token in any output
     - _Requirements: 3.1, 3.3, 3.4, 3.5, 3.6, 3.7_
-  - [ ] 5.3 Add the API client and the query hook
+  - [x] 5.3 Add the API client and the query hook
     - Create `packages/web/src/state/api-client.ts`:
       - the `API_OPERATIONS` table and `createApiClient(config, session)` with the six operations of design Component 4;
       - the `Authorization: Bearer` header and `encodeURIComponent` on path parameters;
@@ -179,8 +179,8 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - the hook ignores a response that arrives after a newer request
     - _Requirements: 4.1, 4.3, 4.7, 4.8_
 
-- [ ] 6. Dev server and Config_Writer
-  - [ ] 6.1 Serve the local config and proxy `/api/*`
+- [x] 6. Dev server and Config_Writer
+  - [x] 6.1 Serve the local config and proxy `/api/*`
     - In `packages/web/vite.config.ts`, for the `serve` command only:
       - add a plugin that serves `GET /config.json` from `local/config.json`, or returns 404 when it is missing;
       - read `local/dev-target.json`, split it with `splitApiGatewayUrl`, and set `server.proxy['/api']` with `changeOrigin: true` and `rewrite` through `mapApiPath`;
@@ -188,7 +188,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
     - `vite build` and the tests must not read `local/`
     - Run `pnpm --filter @hecaton/web build` with no `local/` folder and confirm `dist/app` holds no `config.json`
     - _Requirements: 2.6, 5.1, 5.2, 5.4_
-  - [ ] 6.2 Add the Config_Writer script
+  - [x] 6.2 Add the Config_Writer script
     - Create `packages/web/scripts/write-local-config.ts`, taking `--stage`, `--profile` and `--region`:
       - call `assertLocalStage` first;
       - get the stack name from `new NamingGenerator(stage).stackName('SharedInfra')`;
@@ -199,8 +199,8 @@ SharedInfra is not changed by this spec, so no deploy is needed.
     - Run it with `--stage prod` and confirm it refuses before any AWS call. Do not run it against AWS in this task
     - _Requirements: 2.4, 2.5, 2.6_
 
-- [ ] 7. Screens
-  - [ ] 7.1 Add the app shell, routes and shared notices
+- [x] 7. Screens
+  - [x] 7.1 Add the app shell, routes and shared notices
     - Create `packages/web/src/ui/app.tsx`:
       - Cloudscape `AppLayout`, with `TopNavigation` showing the stage and sign-out, and `SideNavigation` with Fleet and Invocations;
       - `react-router` routes for `/`, `/configs/:configName`, `/invocations` and a not-found route.
@@ -210,7 +210,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - each error outcome renders its text;
       - the not-found route links to `/`
     - _Requirements: 3.3, 4.4, 4.5, 4.6_
-  - [ ] 7.2 Add the Fleet_View
+  - [x] 7.2 Add the Fleet_View
     - Create `packages/web/src/ui/fleet-view.tsx`:
       - a Cloudscape `Table` over `listFleet()` with the columns of Requirement 6.1;
       - a `StatusIndicator` for the breaker state;
@@ -222,7 +222,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - the link target;
       - loading, error with Retry calling the API again, and empty fleet
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
-  - [ ] 7.3 Add the Config_View with breaker detail, dashboard link and revoke
+  - [x] 7.3 Add the Config_View with breaker detail, dashboard link and revoke
     - Create `packages/web/src/ui/config-view.tsx` and `grants-table.tsx`:
       - load `listFleet()`, then `listBreakers(agentId)`;
       - a `KeyValuePairs` breaker panel, with `Alert`s from `breakerNotices`;
@@ -244,7 +244,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - a reload after success;
       - an unknown config
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
-  - [ ] 7.4 Add the Grant_Form
+  - [x] 7.4 Add the Grant_Form
     - Create `packages/web/src/ui/grant-form.tsx` inside the Config_View:
       - a shape `Select` from `SHAPE_CATALOG` with risk tier;
       - one required `Input` per required parameter;
@@ -263,7 +263,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - the form disabled on a tripped agent;
       - a reload after success
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8_
-  - [ ] 7.5 Add the Invocation_View
+  - [x] 7.5 Add the Invocation_View
     - Create `packages/web/src/ui/invocation-view.tsx`:
       - a window tab with a config `Select` and a relative `DateRangePicker` defaulting to the last hour, then `buildInvocationWindowQuery`, the results `Table` with the columns of Requirement 10.2, and "Load more" with `nextCursor`;
       - a lookup tab with a request-ID `Input`, `getInvocation()` and the not-found message for 404 `INVOCATION_NOT_FOUND`
@@ -276,8 +276,8 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - a lookup 404
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
 
-- [ ] 8. Contract test
-  - [ ] 8.1 Add the contract project and test
+- [x] 8. Contract test
+  - [x] 8.1 Add the contract project and test
     - Add `"@hecaton/web": "workspace:*"` to the root `package.json` dev dependencies and `{ "path": "../packages/web" }` to `test/tsconfig.json` references
     - Add a `contract` project to `vitest.workspace.ts` with `root: '.'`, `include: ['test/contract/**/*.test.ts']` and the node environment
     - Create `test/contract/ui-api.contract.test.ts`:
@@ -287,21 +287,21 @@ SharedInfra is not changed by this spec, so no deploy is needed.
       - a grant body with `grantedBy` added is rejected by `GrantShapeRequestSchema`
     - Run `pnpm build`, then `pnpm test` and `pnpm typecheck:test`
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5_
-  - [ ]* 8.2 Write property test for Property 12
+  - [x]* 8.2 Write property test for Property 12
     - Create `test/contract/ui-api.contract.property.test.ts`. Generate builder inputs and generate `GrantRecord` and `EnrichedInvocation` values with the core test generators, then assert that the api schemas accept the requests and the web parsers accept the mapped responses
     - **Property 12: The UI and the API agree on every request and response**
     - **Validates: Requirements 11.2, 11.3**
 
-- [ ] 9. Checkpoint: code complete
+- [x] 9. Checkpoint: code complete
   - Run `pnpm build`, `pnpm test` (all projects, then the synth tier), `pnpm test:synth`, `pnpm lint`, `pnpm format:check` and `pnpm typecheck:test`. Record the results in `notes.md`. Ask the user if questions arise.
   - _Requirements: 1.3, 1.4, 11.5, 12.1, 12.2, 12.3, 12.4_
 
-- [ ] 10. Records
-  - [ ] 10.1 Append the decisions
+- [x] 10. Records
+  - [x] 10.1 Append the decisions
     - Append D74 to D77 from the design's "Decisions this spec makes" to `.initial-planning/decisions.md`, each with its Alternatives line, and a Bundler resolution decision if task 1.1 needed it
     - Update the `Code:` line of D69, D71 and D73 to the delivered files
     - _Requirements: 14.1_
-  - [ ] 10.2 Update the Planning_Docs and steering
+  - [x] 10.2 Update the Planning_Docs and steering
     - Mark DEF-P3-30 closed in `.initial-planning/architecture.md` (Config_View links through `dashboardConsoleUrl`)
     - Add a deferral for the SPA fallback that path routing needs on the hosted default behavior (D76), with trigger 3.1-2b-2. Add each known gap found during the spec with a reason and a trigger
     - Update the 3.1-2b-1 row of `.phase3-planning/phase3-plan.md` and the Phase 3.1 status in `README.md`
@@ -316,7 +316,7 @@ SharedInfra is not changed by this spec, so no deploy is needed.
   - Record the result in `notes.md` without the address, the password, the `sub` or any token. When it passed, mark DEF-P3-34 closed in `.initial-planning/architecture.md`. Otherwise leave it open with the reason
   - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6_
 
-- [ ] 12. Final check
+- [x] 12. Final check
   - Run `pnpm test:synth` (the Hygiene_Check) and the package suites. Confirm each Definition-of-done item: decisions appended, Planning_Docs, README and steering updated, each deferral recorded with a reason and a trigger, each known gap recorded. Confirm `git status` shows no file under `packages/web/local/`. Write the check in `notes.md`.
   - _Requirements: 14.3, 14.5_
 

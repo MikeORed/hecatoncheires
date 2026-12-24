@@ -20,6 +20,14 @@
 | constructs ^10.0 | cdk | CDK peer dependency |
 | @aws-sdk/* ^3 | api | DynamoDB, IAM, EventBridge, CloudWatch clients |
 | esbuild ^0.28 | api, cdk | Lambda handler bundling |
+| react, react-dom ^19.3 | web | UI runtime |
+| @cloudscape-design/components ^3.0, global-styles ^1.0 | web | UI components |
+| react-oidc-context ^3.3, oidc-client-ts ^3.5 | web | Sign-in (authorization code with PKCE) |
+| react-router ^8.5 | web | Client routes |
+| vite ^8.4, @vitejs/plugin-react ^6.4 | web | Dev server and static build |
+| jsdom ^31, @testing-library/react ^16 | web | Component tests |
+| tsx ^4.23 | web | Runs `scripts/write-local-config.ts` |
+| eslint-plugin-react-hooks ^7.1 | root | Hooks rules for `packages/web/**/*.tsx` |
 
 ## Dev Dependencies (root)
 
@@ -79,7 +87,8 @@ pnpm --filter @hecaton/cdk deploy --all
 
 Shared base config (`tsconfig.base.json`):
 - Target: ES2022
-- Module: Node16 / Node16 resolution
+- Module: Node16 / Node16 resolution (`packages/web` uses ESNext / Bundler, D78)
+- Lint and format cover `.ts` and `.tsx` (`packages/` and `test/`)
 - Composite project references for incremental builds
 - Declaration maps and source maps enabled
 
