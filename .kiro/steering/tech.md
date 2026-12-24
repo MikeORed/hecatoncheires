@@ -16,7 +16,7 @@
 | Package | Used In | Purpose |
 |---|---|---|
 | zod ^3.23 | core | Schema validation (core's only external dep) |
-| aws-cdk-lib ^2.258.0 | cdk | Infrastructure as code |
+| aws-cdk-lib ^2.258.0 | cdk, examples | Infrastructure as code |
 | constructs ^10.0 | cdk | CDK peer dependency |
 | @aws-sdk/* ^3 | api | DynamoDB, IAM, EventBridge, CloudWatch clients |
 | esbuild ^0.28 | api, cdk | Lambda handler bundling |
@@ -26,7 +26,7 @@
 | react-router ^8.5 | web | Client routes |
 | vite ^8.4, @vitejs/plugin-react ^6.4 | web | Dev server and static build |
 | jsdom ^31, @testing-library/react ^16 | web | Component tests |
-| tsx ^4.23 | web | Runs `scripts/write-local-config.ts` |
+| tsx ^4.23 | web, examples | Runs `scripts/write-local-config.ts` (web) and the CDK app entry (examples) |
 | eslint-plugin-react-hooks ^7.1 | root | Hooks rules for `packages/web/**/*.tsx` |
 
 ## Dev Dependencies (root)
@@ -76,12 +76,14 @@ pnpm --filter @hecaton/core build
 # Test a single package
 pnpm --filter @hecaton/api test
 
-# CDK synth
-pnpm --filter @hecaton/cdk synth
+# CDK synth (app entry and seeds live in @hecaton/examples)
+pnpm --filter @hecaton/examples synth
 
 # CDK deploy
-pnpm --filter @hecaton/cdk deploy --all
+pnpm --filter @hecaton/examples deploy --all
 ```
+
+`@hecaton/cdk` has no app entry. `packages/examples/cdk.json` runs `pnpm exec tsx --conditions=hecaton-source bin/app.ts`. The `hecaton-source` export condition makes `@hecaton/cdk` load from `packages/cdk/lib/public-api.ts`, so every Platform_Asset path (Lambda entries, edge sources, default Telemetry_Config) resolves from the source tree (D100). Without the condition Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` (GAP-P3-61). `aws-cdk`, `tsx` and `esbuild` are dev dependencies of `@hecaton/examples`.
 
 ## CDK Context and Live Switches
 

@@ -25,7 +25,7 @@ const PACKAGES = readdirSync(join(REPO_ROOT, 'packages'), { withFileTypes: true 
 const WORKFLOW_DIR = join(REPO_ROOT, '.github', 'workflows');
 const workflow = (name: string): string => readFileSync(join(WORKFLOW_DIR, name), 'utf-8');
 const WORKFLOWS = readdirSync(WORKFLOW_DIR).filter((f) => /\.ya?ml$/.test(f));
-const PER_PACKAGE_WORKFLOWS = ['core.yml', 'api.yml', 'cdk.yml', 'web.yml'];
+const PER_PACKAGE_WORKFLOWS = ['core.yml', 'api.yml', 'cdk.yml', 'web.yml', 'examples.yml'];
 
 const nodeMajor = read('.nvmrc').trim().replace(/^v/, '').split('.')[0] as string;
 
@@ -167,8 +167,8 @@ describe('dependency alignment', () => {
     expect({ ...core.dependencies, ...core.devDependencies }).not.toHaveProperty('@types/uuid');
   });
 
-  it('declares tsx as a cdk dev dependency', () => {
-    expect(readJson('packages', 'cdk', 'package.json').devDependencies).toHaveProperty('tsx');
+  it('declares tsx as an examples dev dependency', () => {
+    expect(readJson('packages', 'examples', 'package.json').devDependencies).toHaveProperty('tsx');
   });
 
   it('pins packageManager between pnpm 9.15.9 and 10.x', () => {

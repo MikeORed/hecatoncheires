@@ -86,7 +86,7 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    */
   manageConfigRecorder?: boolean;
   /**
-   * Subscriber_Config: one Notification_Topic subscription per entry. `bin/app.ts` reads it from
+   * Subscriber_Config: one Notification_Topic subscription per entry. `composeStage` reads it from
    * the `notificationSubscribers` context value. An invalid entry fails synthesis.
    * @default - no subscription
    */

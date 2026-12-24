@@ -27,7 +27,7 @@ import {
   resolveLiveStage,
   type LiveEnv,
 } from '../support/live-guard.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { EXAMPLES_PACKAGE_DIR } from '../support/synth.js';
 
 /** Stack outputs as written by `cdk deploy --outputs-file`: stack name to output key to value. */
 export type LiveStackOutputs = Record<string, Record<string, string>>;
@@ -68,7 +68,7 @@ function runCdk(args: string): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     // shell is required on Windows, where pnpm is a .cmd shim.
     const child = spawn(`pnpm exec cdk ${args}`, {
-      cwd: CDK_PACKAGE_DIR,
+      cwd: EXAMPLES_PACKAGE_DIR,
       env: process.env,
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],

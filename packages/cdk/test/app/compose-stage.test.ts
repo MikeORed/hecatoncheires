@@ -1,0 +1,62 @@
+import { join } from 'node:path';
+import { App } from 'aws-cdk-lib';
+import { describe, expect, it } from 'vitest';
+import { composeStage } from '../../lib/app/compose-stage.js';
+import type { Seed } from '../../lib/app/load-seeds.js';
+
+const managedSeed: Seed = {
+  configName: 'test-managed',
+  agentType: 'agentcore-managed',
+  modelBindings: [{ modelId: 'us.anthropic.claude-sonnet-4-6', label: 'default' }],
+  thresholds: {
+    outputTokensPerHour: 500,
+    guardrailBlocksPer10Min: 3,
+    guardrailObservationsPerHour: 20,
+  },
+  harnessConfig: {
+    systemPrompt: 'You are a test agent.',
+    maxIterations: 10,
+    maxTokens: 4096,
+    timeoutSeconds: 120,
+  },
+};
+const openclawSeed: Seed = { configName: 'other', agentType: 'openclaw' };
+const missingSiteBuild = join('nowhere', 'dist', 'app');
+
+function newApp(context: Record<string, unknown>): App {
+  return new App({ context: { adminEmail: 'admin@example.com', ...context } });
+}
+
+describe('composeStage', () => {
+  it('builds SharedInfra and one stack per managed seed only', () => {
+    const app = newApp({ stage: 'test' });
+    const composed = composeStage(app, {
+      seeds: [managedSeed, openclawSeed],
+      siteBuildDir: missingSiteBuild,
+    });
+    const ids = app.node.children.map((c) => c.node.id).sort();
+    expect(ids).toEqual(['Hecaton-Test-AgentConfig-TestManaged', 'Hecaton-Test-SharedInfra']);
+    expect(composed.stage).toBe('test');
+    expect(composed.agentStacks).toHaveLength(1);
+  });
+
+  it('builds no Web stack without the flag', () => {
+    const app = newApp({ stage: 'test' });
+    const composed = composeStage(app, { seeds: [managedSeed], siteBuildDir: missingSiteBuild });
+    expect(composed.web).toBeUndefined();
+  });
+
+  it('throws the site build message when deployWeb is on and the build is missing', () => {
+    const app = newApp({ stage: 'test', deployWeb: 'true' });
+    expect(() =>
+      composeStage(app, { seeds: [managedSeed], siteBuildDir: missingSiteBuild }),
+    ).toThrow(/No SPA build at/);
+  });
+
+  it('refuses the Web stack on prod', () => {
+    const app = newApp({ stage: 'prod', deployWeb: 'true' });
+    expect(() =>
+      composeStage(app, { seeds: [managedSeed], siteBuildDir: missingSiteBuild }),
+    ).toThrow(/not available on stage prod/);
+  });
+});

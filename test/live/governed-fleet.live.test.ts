@@ -9,7 +9,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { AppConfigDataClient } from '@aws-sdk/client-appconfigdata';
 import { BedrockAgentCoreClient, InvokeHarnessCommand } from '@aws-sdk/client-bedrock-agentcore';
 import { CloudWatchClient, SetAlarmStateCommand } from '@aws-sdk/client-cloudwatch';
@@ -18,7 +17,7 @@ import { AppConfigRuntimeTunablesAdapter, CloudWatchMetricEmitterAdapter } from 
 import { METRIC_NAMESPACE, NamingGenerator } from '@hecaton/core';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { MAX_HARNESS_INVOCATIONS, MAX_OUTPUT_TOKENS_PER_INVOCATION } from './budget.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
@@ -52,12 +51,7 @@ const ctx = inject('liveContext');
 const { stage, region } = ctx;
 const naming = new NamingGenerator(stage);
 
-const seed = JSON.parse(
-  readFileSync(
-    join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', 'example-agentcore-managed.json'),
-    'utf-8',
-  ),
-) as Seed;
+const seed = JSON.parse(readFileSync(MANAGED_SEED_PATH, 'utf-8')) as Seed;
 const configName = seed.configName;
 const roleName = naming.roleName(configName);
 

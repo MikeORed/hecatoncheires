@@ -175,7 +175,7 @@ The bus rules (`BUS_RULE_CONTRACT` in core) match on source and detail type, plu
 
 ### Logging ownership rule
 
-Bedrock model invocation logging is one configuration per account and Region. Only the stage that owns it, the Logging_Owner_Stage, receives real invocation log records. The dev stage owns it by default (`manageBedrockLogging` is true in `SharedInfraStack` and `bin/app.ts`). Any other stage deploys with `-c manageBedrockLogging=false`, so its log group stays empty and it never overwrites the owner's configuration. The live tier passes that flag and does not call the logging configuration APIs. It invokes the deployed Enrichment_Lambda directly with a payload built from fixtures in the same encoding that CloudWatch Logs uses, and does not rely on a real subscription delivery. The synth tier asserts the subscription filter exists in both the `default` and the `nologging` scenario.
+Bedrock model invocation logging is one configuration per account and Region. Only the stage that owns it, the Logging_Owner_Stage, receives real invocation log records. The dev stage owns it by default (`manageBedrockLogging` is true in `SharedInfraStack` and `composeStage`). Any other stage deploys with `-c manageBedrockLogging=false`, so its log group stays empty and it never overwrites the owner's configuration. The live tier passes that flag and does not call the logging configuration APIs. It invokes the deployed Enrichment_Lambda directly with a payload built from fixtures in the same encoding that CloudWatch Logs uses, and does not rely on a real subscription delivery. The synth tier asserts the subscription filter exists in both the `default` and the `nologging` scenario.
 
 ### Replay paths
 
@@ -627,17 +627,17 @@ Tags on all resources:
 
 ```
 pnpm --filter @hecaton/core build
-pnpm --filter @hecaton/cdk deploy Hecaton-Dev-SharedInfra
-pnpm --filter @hecaton/cdk deploy Hecaton-Dev-TestManaged Hecaton-Dev-SreOps ...
+pnpm --filter @hecaton/examples deploy Hecaton-Dev-SharedInfra
+pnpm --filter @hecaton/examples deploy Hecaton-Dev-TestManaged Hecaton-Dev-SreOps ...
 ```
 
-Or: `pnpm --filter @hecaton/cdk deploy --all`
+Or: `pnpm --filter @hecaton/examples deploy --all`
 
 CDK's `NodejsFunction` handles per-handler bundling from `packages/api/src/handlers/` entry points.
 
 ### Adding a new agent configuration
 
-Phase 1-3 (manual): add a seed config in `packages/cdk/lib/config/seeds/`, instantiate a new `AgentConfigStack` in `bin/app.ts`, deploy.
+Phase 1-3 (manual): add a seed config in `packages/examples/seeds/`. `composeStage` (`packages/cdk/lib/app/compose-stage.ts`) builds a stack for each `agentcore-managed` seed, so the entry `packages/examples/bin/app.ts` needs no change. Deploy.
 
 Phase 4 (self-service): API/CLI creates the seed, triggers CDK Pipeline. See the Phase 4 task list in [Hecatoncheires.md](./Hecatoncheires.md).
 
@@ -967,6 +967,8 @@ One row per Phase 3 deferral (`DEF-P3-nn`) or known gap (`GAP-P3-nn`). `Status` 
 | DEF-P3-43 | JWT inbound auth on the Runtime endpoint | The Runtime accepts IAM-signed calls only (D96). No caller needs a Cognito token on the agent | A caller without AWS credentials needs to invoke the agent, or the operator UI gains an invoke screen | 3.1-3 planning, 2026-12-24 (D96) | open |
 | GAP-P3-59 | The permission boundary and the base policy allow CloudWatch Logs actions only on `arn:aws:logs:*:*:log-group:/aws/bedrock/*` (`agent-identity.construct.ts`). A Runtime agent writes its logs under `/aws/bedrock-agentcore/runtimes/`, so its role cannot log, and the X-Ray and workload-token actions a Runtime agent usually needs are absent too | The boundary and floor were written for the managed harness | Spec 3.1-3b: add per-type entries for `agentcore-runtime` to the boundary and floor, with `iam-scope` and construct tests. Confirm the actions against the AgentCore Runtime execution role guide | 3.1-3 planning, 2026-12-24 | open, blocks 3.1-3b |
 | GAP-P3-60 | The agent role trust policy trusts `bedrock-agentcore.amazonaws.com` with no `aws:SourceAccount` or `aws:SourceArn` condition, so any AgentCore resource in any account could ask the service to assume the role (confused deputy) | The trust policy was written for the managed harness in Phase 1 | Spec 3.1-3b: add the conditions for `agentcore-runtime`, and decide in its design whether `agentcore-managed` gets them too (a trust change on a deployed role) | 3.1-3 planning, 2026-12-24 | open |
+| GAP-P3-61 | `@hecaton/cdk` loads only in a runner that passes `--conditions=hecaton-source` and transpiles TypeScript (tsx). Plain Node, a bundler or a consumer without that flag gets `ERR_PACKAGE_PATH_NOT_EXPORTED` | D100: the constructs find Platform_Assets (Lambda entries in `packages/api/src`, edge sources, the default Telemetry_Config) by paths relative to their source files, so the barrel loads from source and has no `import` entry for `dist/` | DEF-P3-41 (publishing) or a consumer that cannot use tsx. Fix: prebuilt Lambda bundles, package-root asset resolution, then an `import` entry for `dist/` | examples-package-split, 2026-12-24 (D100) | open |
+| DEF-P3-44 | Dev `cdk diff` and the itest live run for 3.1-3a (tasks 8 and 9 of `examples-package-split`) | Both call AWS, and the itest run costs money (about 40 minutes with the Web flag). The offline work was done without AWS | The user approves the AWS profile and the cost. Run before the shared-branch PR merges, and before 3.1-3b adds resources, so the layout is proven against AWS on its own | examples-package-split, 2026-12-24 | open, task 9 also closes GAP-P3-57 |
 
 ### Register groups
 
@@ -1001,8 +1003,8 @@ Questions that have closed, with what was decided and where the answer lives in 
 
 Phases 1 and 2 are delivered, with the two open items named in [Hecatoncheires.md](./Hecatoncheires.md). Phase 3 core (specs A to F) is delivered and was verified on dev and `itest` on 2026-12-22. The exit criteria check is in section 2 of `.phase3-planning/phase3-plan.md`. Phase 3.1 has delivered 3.1-0, 3.1-1 (per-config dashboards), 3.1-2a (the Cognito authorizer), 3.1-2b-1 (the local operator UI) and 3.1-2b-2 (operator UI hosting, D84 to D89). The work not done:
 
-1. Close GAP-P3-57 with the itest live run of spec 3.1-3a (`examples-package-split`, task 9). The 3.1 operator surface work merged to `main` as PR #13. 3.1-3a, 3.1-3b and 3.1-4 run on `feat/phase-3-1-runtime-keystone-and-hardening` and land as one PR.
-2. Spec 3.1-3a, the package split ([D91](./decisions.md#d91-spec-31-3-splits-into-31-3a-package-split-and-31-3b-runtime-keystone), [D92](./decisions.md#d92-example-agents-seeds-and-the-cdk-app-entry-move-to-a-new-hecatonexamples-package)). The seeds and the CDK app entry move to `@hecaton/examples`, and `@hecaton/cdk` gets a barrel. Synth templates for dev and itest must not change. Publishing the platform package is DEF-P3-41.
+1. Close GAP-P3-57 with the itest live run of spec 3.1-3a (`examples-package-split`, task 9), after the dev `cdk diff` (task 8). Both wait for approval (DEF-P3-44). The 3.1 operator surface work merged to `main` as PR #13. 3.1-3a, 3.1-3b and 3.1-4 run on `feat/phase-3-1-runtime-keystone-and-hardening` and land as one PR (D102).
+2. Spec 3.1-3a, the package split ([D91](./decisions.md#d91-spec-31-3-splits-into-31-3a-package-split-and-31-3b-runtime-keystone), [D92](./decisions.md#d92-example-agents-seeds-and-the-cdk-app-entry-move-to-a-new-hecatonexamples-package)), is delivered offline (2026-12-24). The seeds and the CDK app entry are in `@hecaton/examples`, and `@hecaton/cdk` has a barrel loaded from source (D100, D101, GAP-P3-61). The templates of six scenarios are unchanged. Publishing the platform package is DEF-P3-41.
 3. Spec 3.1-3b, the AgentCore Runtime keystone (D93 to D98): a zip-deployed Strands TypeScript agent with its own `test-runtime` config on dev and itest. It starts with a dev spike that checks the zip deploy, and it must fix GAP-P3-59 (Runtime logging under the boundary) and GAP-P3-60 (trust policy conditions). The design re-checks the preview services listed under "Open questions for Phase 3" that bear on Runtime (IAM for agents, AgentCore cost visibility, Strands Box, Greenlight). Review DEF-P3-01 when 3.1-3b closes. GAP-P3-54 (the SharedInfra comparison in the synth check) touches the Runtime stack work, so look at it when that stack changes.
 4. Spec 3.1-4, the hardening documents. Decide S18, the live-tier spend ceiling, first ([D45](./decisions.md#d45-s18-stays-open-as-an-accepted-risk)). The runbook rows are group G-01.
 5. Phase 4, after Phase 3.1.

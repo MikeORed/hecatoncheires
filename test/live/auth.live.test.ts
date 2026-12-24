@@ -15,7 +15,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { DynamoDBClient, GetItemCommand } from '@aws-sdk/client-dynamodb';
 import {
   DeleteRuleCommand,
@@ -35,7 +34,7 @@ import {
 import { API_SCOPES, BUS_RULE_CONTRACT, NamingGenerator } from '@hecaton/core';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { runCleanupSteps, type CleanupStep } from '../support/cleanup-steps.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 const SHAPE_NAME = 'core-invocation';
@@ -44,12 +43,7 @@ const EVENT_TIMEOUT_MS = 3 * 60_000;
 const ctx = inject('liveContext');
 const { stage, region } = ctx;
 const naming = new NamingGenerator(stage);
-const seed = JSON.parse(
-  readFileSync(
-    join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', 'example-agentcore-managed.json'),
-    'utf-8',
-  ),
-) as { configName: string };
+const seed = JSON.parse(readFileSync(MANAGED_SEED_PATH, 'utf-8')) as { configName: string };
 const configName = seed.configName;
 
 const auth = createLiveAuth(ctx);

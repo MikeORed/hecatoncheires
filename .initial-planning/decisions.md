@@ -884,3 +884,27 @@ Alternatives: leave the rows until 3.1-3 closes (the plan and the register would
 Decided: 2026-12-24
 Code: `.initial-planning/architecture.md`, `README.md`.
 Supersedes: None.
+
+### D100: The platform barrel loads from source through the `hecaton-source` export condition
+Question: How does `@hecaton/examples` import `@hecaton/cdk` when the constructs find Platform_Assets by paths relative to their own source files?
+Decision: `@hecaton/cdk` declares `exports["."]` with a `types` entry (`./dist/lib/public-api.d.ts`) and a `hecaton-source` entry (`./lib/public-api.ts`). It has no `import` or `default` entry. The examples app runs `tsx --conditions=hecaton-source`, so Node loads `packages/cdk/lib/**/*.ts` and every `import.meta.url` path (Lambda entries in `packages/api/src/handlers/`, `lib/lambda/registry-seed.handler.ts`, `lib/edge/`, `lib/config/telemetry-config.default.json`) resolves to the same file as before the move. TypeScript reads the `types` entry through project references. Without the condition Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` (checked on 2026-12-24), so no build output with wrong asset paths is loaded. No construct changed. The templates of six scenarios (default, nologging, recorder, web, dev, itest) are equal before and after, with bundling on.
+Alternatives: resolve every Platform_Asset from a package-root anchor and run from `dist/` (about ten constructs and the build change, and publishing still needs prebuilt Lambda bundles); point `import` at the `.ts` file (breaks any loader without TypeScript support and hides the tsx dependency); keep an `import` entry for `dist/` next to the condition (a consumer without the flag would load `dist/` and fail later on wrong Lambda entry paths).
+Decided: 2026-12-24
+Code: `packages/cdk/package.json`, `packages/cdk/lib/public-api.ts`, `packages/examples/cdk.json`, `test/synth/package-layout.test.ts`. Limit recorded as GAP-P3-61.
+Supersedes: None.
+
+### D101: `composeStage` and `loadSeeds` live in the platform, and the examples entry only calls them
+Question: Where does the stack composition that `bin/app.ts` held live after the move?
+Decision: `packages/cdk/lib/app/compose-stage.ts` holds `composeStage(app, { seeds, siteBuildDir })`, which is the old entry from stage resolution to the end of the per-agent loop, moved and not rewritten. `packages/cdk/lib/app/load-seeds.ts` holds `loadSeeds(dir)`, which reads the `.json` files of a directory sorted by file name and keeps the old error text naming the file path. The examples entry (`packages/examples/bin/app.ts`, about 15 lines) loads seeds, calls `composeStage` and synthesizes. Another team's deployment is a seeds folder and that entry, and 3.1-3b adds the Runtime harness to `composeStage` without touching the examples entry. The file-name sort is new. Stack IDs and templates do not depend on seed order.
+Alternatives: keep the composition inline in the examples entry (every consumer copies 190 lines and 3.1-3b edits the examples entry for each harness); keep an entry in `packages/cdk` that reads a seeds directory from context (the platform would still own an app entry).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/app/compose-stage.ts`, `packages/cdk/lib/app/load-seeds.ts`, `packages/cdk/test/app/`, `packages/examples/bin/app.ts`.
+Supersedes: None.
+
+### D102: 3.1-3a, 3.1-3b and 3.1-4 share one branch and land as one PR
+Question: Does each spec of the keystone get its own branch and PR?
+Decision: No. They run on `feat/phase-3-1-runtime-keystone-and-hardening`, branched from `main` after PR #13, and land as one PR, because the platform has no consumers yet. Each spec still runs its own Definition of done. The template identity result of 3.1-3a is recorded before any 3.1-3b resource lands.
+Alternatives: one branch and PR per spec (three reviews of changes that only make sense together).
+Decided: 2026-12-24
+Code: None (process).
+Supersedes: The branching part of D91.

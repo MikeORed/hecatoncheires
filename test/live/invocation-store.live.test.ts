@@ -31,7 +31,7 @@ import {
 import type { EnrichedInvocation } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
 import { cfnOutputKey } from '../support/output-key.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { CDK_PACKAGE_DIR, MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 interface Seed {
@@ -68,12 +68,7 @@ const CONTENT_SENTINELS = [
 const ctx = inject('liveContext');
 const { stage, region, account } = ctx;
 const naming = new NamingGenerator(stage);
-const seed = JSON.parse(
-  readFileSync(
-    join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', 'example-agentcore-managed.json'),
-    'utf-8',
-  ),
-) as Seed;
+const seed = JSON.parse(readFileSync(MANAGED_SEED_PATH, 'utf-8')) as Seed;
 const configName = seed.configName;
 const binding = seed.modelBindings[0];
 

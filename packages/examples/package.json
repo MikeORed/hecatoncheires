@@ -1,0 +1,28 @@
+{
+  "name": "@hecaton/examples",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --build",
+    "lint": "eslint --no-error-on-unmatched-pattern bin/ agents/",
+    "test": "vitest run --passWithNoTests",
+    "clean": "rm -rf dist cdk.out *.tsbuildinfo",
+    "synth": "cdk synth",
+    "diff": "cdk diff",
+    "deploy": "cdk deploy"
+  },
+  "dependencies": {
+    "@hecaton/cdk": "workspace:*",
+    "@hecaton/core": "workspace:*",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "aws-cdk": "^2.1151.0",
+    "esbuild": "^0.28",
+    "tsx": "^4.23.16"
+  }
+}

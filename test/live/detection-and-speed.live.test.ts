@@ -49,7 +49,7 @@ import {
   MAX_OUTPUT_TOKENS_PER_INVOCATION,
   MAX_SYNTHETIC_RECORDS,
 } from './budget.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { CDK_PACKAGE_DIR, MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
@@ -111,12 +111,7 @@ const FIXTURE_DIR = join(
 const ctx = inject('liveContext');
 const { stage, region, account } = ctx;
 const naming = new NamingGenerator(stage);
-const seed = JSON.parse(
-  readFileSync(
-    join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', 'example-agentcore-managed.json'),
-    'utf-8',
-  ),
-) as Seed;
+const seed = JSON.parse(readFileSync(MANAGED_SEED_PATH, 'utf-8')) as Seed;
 const configName = seed.configName;
 const binding = seed.modelBindings[0];
 const roleName = naming.roleName(configName);

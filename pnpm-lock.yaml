@@ -160,18 +160,12 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
-      aws-cdk:
-        specifier: ^2.1151.0
-        version: 2.1151.0
       esbuild:
         specifier: ^0.28
         version: 0.28.2
       fast-check:
         specifier: ^3.22.0
         version: 3.23.2
-      tsx:
-        specifier: ^4.23.16
-        version: 4.23.16
 
   packages/core:
     dependencies:
@@ -200,6 +194,34 @@ importers:
       astro:
         specifier: ^5.9
         version: 5.18.2(@types/node@26.6.12)(lightningcss@1.33.0)(rollup@4.63.0)(tsx@4.23.16)(typescript@5.9.3)
+
+  packages/examples:
+    dependencies:
+      '@hecaton/cdk':
+        specifier: workspace:*
+        version: link:../cdk
+      '@hecaton/core':
+        specifier: workspace:*
+        version: link:../core
+      aws-cdk-lib:
+        specifier: ^2.279.0
+        version: 2.279.0(constructs@10.8.1)
+      constructs:
+        specifier: ^10.8.1
+        version: 10.8.1
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      aws-cdk:
+        specifier: ^2.1151.0
+        version: 2.1151.0
+      esbuild:
+        specifier: ^0.28
+        version: 0.28.2
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
 
   packages/web:
     dependencies:

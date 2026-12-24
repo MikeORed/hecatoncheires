@@ -17,7 +17,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { BedrockClient, ListGuardrailsCommand } from '@aws-sdk/client-bedrock';
 import { BedrockAgentCoreClient, InvokeHarnessCommand } from '@aws-sdk/client-bedrock-agentcore';
 import {
@@ -34,7 +33,7 @@ import {
   MAX_UNASSIGNED_PROFILE_ATTEMPTS,
 } from './budget.js';
 import { cfnOutputKey } from '../support/output-key.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
@@ -71,12 +70,7 @@ const GRANT_LIFETIME_MS = 90_000;
 const ctx = inject('liveContext');
 const { stage, region, account } = ctx;
 const naming = new NamingGenerator(stage);
-const seed = JSON.parse(
-  readFileSync(
-    join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', 'example-agentcore-managed.json'),
-    'utf-8',
-  ),
-) as Seed;
+const seed = JSON.parse(readFileSync(MANAGED_SEED_PATH, 'utf-8')) as Seed;
 const configName = seed.configName;
 const roleName = naming.roleName(configName);
 const compositeAlarmName = naming.compositeAlarmName(configName);

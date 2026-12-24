@@ -15,7 +15,7 @@ import {
 /**
  * Subscriber_Config through the CDK app entry point (Requirements 21.4, 21.5, 21.7, 21.8).
  *
- * `bin/app.ts` reads the `notificationSubscribers` context value. These tests pass it the way
+ * `composeStage` reads the `notificationSubscribers` context value. These tests pass it the way
  * `cdk synth -c notificationSubscribers=...` does: as a string that holds a JSON array.
  */
 

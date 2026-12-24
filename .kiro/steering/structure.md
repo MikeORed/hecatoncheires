@@ -2,17 +2,18 @@
 
 ## Monorepo Layout
 
-pnpm workspace with four packages following clean architecture layering.
+pnpm workspace with five packages following clean architecture layering.
 
 ```
 hecatoncheires/
 ├── packages/
 │   ├── core/          Pure domain logic (Layers 0–2). No AWS deps.
 │   ├── api/           Use-cases + adapters (Layer 3, Lambda runtime)
-│   ├── cdk/           Infrastructure constructs & stacks (Layer 3, CDK)
+│   ├── cdk/           Platform: constructs, stacks, public-api barrel (Layer 3, CDK)
+│   ├── examples/      Reference deployment: app entry, cdk.json, seeds, agents
 │   └── web/           Operator SPA (Layer 4; hosted by the opt-in Web stack, D85)
 ├── test/              Cross-package integration tests
-├── .github/workflows/ CI per package (core, api, cdk, web)
+├── .github/workflows/ CI per package (core, api, cdk, examples, web)
 └── .initial-planning/ Architecture docs and project planning
 ```
 
@@ -22,6 +23,10 @@ hecatoncheires/
 - `api` and `cdk` import only `@hecaton/core` (barrel import, no deep paths)
 - `api` and `cdk` never import each other
 - `web` imports only `@hecaton/core`
+- `examples` imports `@hecaton/cdk` and `@hecaton/core` by bare specifier only, never `@hecaton/api`, `@hecaton/web` or a subpath
+- `examples/agents/**` imports no `@hecaton/*` package
+- `core`, `api`, `cdk` and `web` never import `@hecaton/examples`
+- Relative imports in `packages/examples` never leave the package (checked by `test/synth/package-layout.test.ts`)
 - All cross-package imports use the workspace package name (`@hecaton/core`), never relative paths into another package
 
 ## packages/core — Domain Engine
@@ -71,18 +76,31 @@ Trigger suffixes: `.http`, `.alarm`, `.schedule`, `.event`, `.logs`
 ## packages/cdk — Infrastructure
 
 ```
-bin/
-└── app.ts               CDK app entry point
 lib/
+├── public-api.ts        Platform_Barrel: the only export path (composeStage, loadSeeds, stacks, config helpers)
+├── app/                 composeStage (builds the stacks of one stage) and loadSeeds
 ├── stacks/              Stack definitions (SharedInfra, AgentConfig, AgentcoreManaged, Web)
 ├── constructs/          L3 constructs (AgentIdentity, AgentPolicyModulator, AgentBusChannel, HostedSite, HostedClient)
-├── config/              Seed configuration and constants
+├── config/              Constants, context helpers, default Telemetry_Config (no seeds)
 ├── edge/                CloudFront Function sources (ES5 .js) and their loaders (D88)
 └── lambda/              Bundled handler code for deployment
 test/
 ├── constructs/          Construct-level assertion tests
 └── stacks/              Stack-level assertion tests
 ```
+
+`packages/cdk` has no `bin/`, no `cdk.json` and no seed. Its `package.json` `exports` has one path, `.`, with `types` (the built declaration) and the custom `hecaton-source` condition (`lib/public-api.ts`). It has no `import` or `default` entry, so a runner without `--conditions=hecaton-source` gets `ERR_PACKAGE_PATH_NOT_EXPORTED` (D100, GAP-P3-61).
+
+## packages/examples - Reference deployment
+
+```
+bin/app.ts             CDK app entry: loadSeeds + composeStage + app.synth (about 15 lines, D101)
+cdk.json               tsx --conditions=hecaton-source bin/app.ts, plus the two CDK context flags
+seeds/                 Seed JSON files (example-agentcore-managed.json)
+agents/                Example agent code (empty until 3.1-3b)
+```
+
+Synth, diff and deploy run from this package: `pnpm --filter @hecaton/examples synth` and `deploy --all`.
 
 ## packages/web - Operator SPA
 

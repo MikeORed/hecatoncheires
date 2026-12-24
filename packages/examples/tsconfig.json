@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "outDir": "./dist",
+    "rootDir": "."
+  },
+  "include": ["bin/**/*.ts", "agents/**/*.ts"],
+  "references": [{ "path": "../core" }, { "path": "../cdk" }]
+}

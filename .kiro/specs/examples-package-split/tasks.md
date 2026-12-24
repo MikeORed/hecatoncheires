@@ -12,29 +12,29 @@ Scratch files for the template comparison live under `$env:TEMP\hecaton-3-1-3a\`
 
 ## Tasks
 
-- [ ] 1. Start and baseline
-  - [ ] 1.1 Confirm the starting point
+- [x] 1. Start and baseline
+  - [x] 1.1 Confirm the starting point
     - Confirm the current branch is `feat/phase-3-1-runtime-keystone-and-hardening`, that it is based on `main` at or after the PR #13 merge, and that `git status` shows no uncommitted change outside this spec folder
     - Confirm that `test/live/auth.live.test.ts` has the GAP-P3-57 fix: `collectGrantEvents` keys events by action and loops until both `granted` and `revoked` are seen
     - Create `notes.md` for this spec with the starting commit hash
     - _Requirements: 9.4_
-  - [ ] 1.2 Capture the Template_Baseline
+  - [x] 1.2 Capture the Template_Baseline
     - Run `pnpm build` (it also builds the Site_Build)
     - Write `$env:TEMP\hecaton-3-1-3a\synth-all.ps1`. For each Synth_Scenario of the design's table it removes the AWS credential variables, sets `CDK_OUTDIR` to `<root>\<side>\<scenario>`, `CDK_CONTEXT_JSON` to the scenario context plus `adminEmail=admin@example.com`, `CDK_DEFAULT_ACCOUNT=123456789012`, `CDK_DEFAULT_REGION=us-east-1` and `AWS_EC2_METADATA_DISABLED=true`, and runs a given app command in a given directory. Bundling stays on (no `aws:cdk:bundling-stacks`)
     - Write `$env:TEMP\hecaton-3-1-3a\compare.mjs` as in the design's procedure: equal stack artifact ID sets per scenario, `isDeepStrictEqual` per template, the first differing JSON path on a difference, exit 0 only when all match
     - Run `synth-all.ps1` with side `baseline`, directory `packages/cdk` and command `pnpm exec tsx bin/app.ts`. Confirm six scenario folders, each with a `manifest.json`, and record the stack artifact IDs per scenario in `notes.md`
     - _Requirements: 5.1_
 
-- [ ] 2. Platform barrel and composition in `@hecaton/cdk`
-  - [ ] 2.1 Add the Seed_Loader
+- [x] 2. Platform barrel and composition in `@hecaton/cdk`
+  - [x] 2.1 Add the Seed_Loader
     - Create `packages/cdk/lib/app/load-seeds.ts` with `Seed` and `loadSeeds(dir)` as in the design: `.json` files only, sorted by file name, the existing error text `Failed to read or parse seed configuration at {path}: {cause}`
     - Create `packages/cdk/test/app/load-seeds.test.ts`: two seeds and a `.txt` file in a temp directory give two seeds in file-name order; a malformed file fails with its path in the message; an empty directory gives `[]`
     - _Requirements: 3.3, 3.9_
-  - [ ] 2.2 Move the composition into `composeStage`
+  - [x] 2.2 Move the composition into `composeStage`
     - Create `packages/cdk/lib/app/compose-stage.ts` with `ComposeStageOptions`, `ComposedStage` and `composeStage(app, options)`. Move the body of `packages/cdk/bin/app.ts` from the stage resolution to the end of the per-agent loop without rewriting it. Take the seeds from `options.seeds` and call `assertSiteBuild(options.siteBuildDir)` inside the Web_Flag branch only. Keep `capitalize` and `toStackSuffix` private. Return the stacks
     - Create `packages/cdk/test/app/compose-stage.test.ts` with the existing `NodejsFunction` mock: one managed and one `openclaw` seed give `Hecaton-Test-SharedInfra` and only `Hecaton-Test-AgentConfig-TestManaged`; no Web stack without the flag; `deployWeb=true` with a missing `siteBuildDir` throws the `assertSiteBuild` message; `stage=prod` with the flag throws the `assertWebStage` message
     - _Requirements: 3.5, 3.6, 3.7, 3.8, 3.10_
-  - [ ] 2.3 Add the Platform_Barrel and remove the app entry from `@hecaton/cdk`
+  - [x] 2.3 Add the Platform_Barrel and remove the app entry from `@hecaton/cdk`
     - Create `packages/cdk/lib/public-api.ts` with the named exports of the design (no `export *`)
     - In `packages/cdk/package.json`: set `types` and `exports["."]` to `types: ./dist/lib/public-api.d.ts` and `hecaton-source: ./lib/public-api.ts` only; remove the `synth` script; set `lint` to `lib/` only; move `aws-cdk` and `tsx` out of `devDependencies` (task 3.1 adds them to examples)
     - In `packages/cdk/tsconfig.json` remove `bin/**/*.ts` from `include`, keeping `rootDir: "."`
@@ -42,48 +42,48 @@ Scratch files for the template comparison live under `$env:TEMP\hecaton-3-1-3a\`
     - Run `pnpm --filter @hecaton/cdk build` and confirm `packages/cdk/dist/lib/public-api.d.ts` exists. Run `pnpm --filter @hecaton/cdk test`
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6_
 
-- [ ] 3. The `@hecaton/examples` package
-  - [ ] 3.1 Create the package
+- [x] 3. The `@hecaton/examples` package
+  - [x] 3.1 Create the package
     - Create `packages/examples/package.json`, `tsconfig.json`, `cdk.json` and `bin/app.ts` as in the design. Copy the `aws-cdk-lib`, `constructs`, `@types/node` and `esbuild` ranges from `@hecaton/cdk`, and the `aws-cdk` and `tsx` ranges removed in task 2.3
     - `git mv packages/cdk/lib/config/seeds/example-agentcore-managed.json packages/examples/seeds/` and confirm the content is unchanged (`git diff -M --stat` shows a pure rename)
     - Create `packages/examples/agents/README.md`: agent code goes here, it imports no `@hecaton/*` package, and 3.1-3b adds the first agent
     - Run `pnpm install`, then `pnpm build`, and confirm the examples build runs after the cdk build
     - Run `pnpm exec tsx --conditions=hecaton-source bin/app.ts` from `packages/examples` with the `default` scenario environment of task 1.2 and confirm it synthesizes `Hecaton-Synth-SharedInfra` and `Hecaton-Synth-AgentConfig-TestManaged`
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 3.1, 3.2, 3.3, 3.4, 3.11_
-  - [ ] 3.2 Confirm the barrel refuses a plain import
+  - [x] 3.2 Confirm the barrel refuses a plain import
     - From `packages/examples` run `node --input-type=module -e "import '@hecaton/cdk'"` and confirm it fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Record the output line in `notes.md`
     - Rename `packages/cdk/lib/config/telemetry-config.default.json` for one run of the `default` scenario from `packages/examples`, confirm synthesis fails with an error that names the path, and restore the file. Record it in `notes.md`
     - _Requirements: 4.3, 4.5_
 
-- [ ] 4. Import rules
+- [x] 4. Import rules
   - In `.eslintrc.js` add the `@hecaton/examples` groups to the root rule and the core, api, cdk and web overrides, and add the `packages/examples/**/*.ts` and `packages/examples/agents/**/*.ts` overrides of the design, the agents override last
   - Run `pnpm lint` and confirm it passes and covers `packages/examples/bin/app.ts`
   - _Requirements: 6.1, 6.2, 6.3, 6.5_
 
-- [ ] 5. Test tiers
-  - [ ] 5.1 Run the synth and live tiers from the Examples_Package
+- [x] 5. Test tiers
+  - [x] 5.1 Run the synth and live tiers from the Examples_Package
     - In `test/support/synth.ts` add `EXAMPLES_PACKAGE_DIR` and `MANAGED_SEED_PATH`, and make `runApp` read the `app` command from `packages/examples/cdk.json` and spawn it with `cwd: EXAMPLES_PACKAGE_DIR`. Keep `CDK_PACKAGE_DIR`
     - In `test/live/global-setup.ts` set the `runCdk` working directory to `EXAMPLES_PACKAGE_DIR`
     - In the seven live files that read the managed seed, replace the `join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', ...)` path with `MANAGED_SEED_PATH`. Leave the `.kiro/specs` fixture paths as they are
     - Run `pnpm typecheck:test` and `pnpm test:synth`, and confirm every existing synth test passes unchanged
     - _Requirements: 3.6, 3.7, 4.1, 7.1, 7.2, 7.3, 7.4_
-  - [ ] 5.2 Add the package layout test
+  - [x] 5.2 Add the package layout test
     - Create `test/synth/package-layout.test.ts` with the five checks of the design: no `bin/`, `cdk.json` or seed in `packages/cdk`; at least one seed in `packages/examples/seeds`; the `exports` shape of `@hecaton/cdk`; relative imports in `packages/examples` stay inside it, naming the file and specifier; the ESLint cases through `pnpm exec eslint --stdin --stdin-filename <path>` (three refused, one allowed)
     - Check each refusal case once by hand: break it on purpose (for example a temporary `../../cdk/lib/public-api.js` import in `bin/app.ts`), see the test fail with the file and specifier, and revert
     - _Requirements: 2.1, 2.4, 6.1, 6.2, 6.3, 6.4, 7.5, 7.6_
-  - [ ] 5.3 Update the consistency checks
+  - [x] 5.3 Update the consistency checks
     - In `test/synth/repo-consistency.test.ts` change the `tsx` check to `@hecaton/examples`, and add `examples` to the `@aws-sdk/*` pin loop only if it declares an `@aws-sdk/*` dependency (it does not in this spec)
     - Run `pnpm test:synth` and confirm the Hygiene_Check passes with the new package tracked
     - _Requirements: 7.7, 7.8_
 
-- [ ] 6. Checkpoint: template identity and offline sweep
+- [x] 6. Checkpoint: template identity and offline sweep
   - Run `pnpm build`, then `synth-all.ps1` with side `after`, directory `packages/examples` and command `pnpm exec tsx --conditions=hecaton-source bin/app.ts`
   - Run `node compare.mjs <root>\baseline <root>\after`. Record the result per scenario in `notes.md`
   - If any template differs, stop: record the stack, the JSON path and the cause in `notes.md` and ask the user. Do not continue until the user accepts the difference or it is removed and the comparison passes
   - Run `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test` and `pnpm test`, and confirm each exits 0. Ask the user if questions arise
   - _Requirements: 4.1, 4.2, 4.4, 5.2, 5.3, 5.4, 5.5_
 
-- [ ] 7. CI and documents
+- [x] 7. CI and documents
   - Add `.github/workflows/examples.yml` as in the design, with a `pnpm build` step before lint and test
   - Update the README "Common commands" and the live-tier text, `.kiro/steering/tech.md` (commands, the `hecaton-source` condition, the examples dev dependencies) and `.kiro/steering/structure.md` (package list, the `packages/examples` tree, the dependency rules, `packages/cdk` without `bin/` and seeds)
   - Search the repository for `packages/cdk/bin/app.ts`, `bin/app.ts`, `lib/config/seeds` and `--filter @hecaton/cdk synth|deploy`, and change each current-location mention outside closed specs and decision sections
@@ -101,13 +101,13 @@ Scratch files for the template comparison live under `$env:TEMP\hecaton-3-1-3a\`
   - Record per file pass or fail, the duration and the cleanup report in `notes.md`. If every file passes, close GAP-P3-57 in `.initial-planning/architecture.md` with the date and "examples-package-split, live run". If `auth.live.test.ts` fails, keep GAP-P3-57 open and record the failure in the row and in `notes.md`. For a failure in another file, record whether the move caused it
   - _Requirements: 9.3, 9.4, 9.5, 9.6_
 
-- [ ] 10. Records
+- [x] 10. Records
   - Append D100, D101 and D102 from the design's "Records this spec adds" to `.initial-planning/decisions.md`, each with Question, Decision, Alternatives, Decided, Code and Supersedes. Add any decision forced by task 6, 8 or 9
   - Add GAP-P3-61 to the Phase 3 register in `.initial-planning/architecture.md` with its reason and trigger, and each gap or deferral found during the spec
   - Mark 3.1-3a delivered in the README status table and text, `Hecatoncheires.md` (status line, milestone row, weekly log), the 3.1-3a marker row of `.phase3-planning/phase3-plan.md`, the `architecture.md` Next steps and `.kiro/steering/product.md`
   - _Requirements: 10.3, 10.4, 10.5_
 
-- [ ] 11. Final check
+- [x] 11. Final check
   - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth` (the Hygiene_Check), and confirm each exits 0
   - Confirm each Definition-of-done item: decisions appended, Planning_Docs, README and steering updated, each deferral recorded with a reason and a trigger, each known gap recorded. Confirm `git status` shows no `cdk.out` content and nothing from `$env:TEMP\hecaton-3-1-3a\`. Write the check in `notes.md`
   - _Requirements: 10.1, 10.2_

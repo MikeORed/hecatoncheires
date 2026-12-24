@@ -210,7 +210,7 @@ export class NotificationRouting extends Construct {
     );
 
     // Subscriber_Config: one subscription per entry, none for an empty list (Requirements 21.4,
-    // 21.8). Parsed here as well as in bin/app.ts, so an invalid entry fails synthesis whoever
+    // 21.8). Parsed here as well as in composeStage, so an invalid entry fails synthesis whoever
     // constructs the stack (Requirement 21.7).
     for (const entry of parseSubscriberConfig(props.subscribers ?? [])) {
       new sns.Subscription(this, subscriptionId(entry), {

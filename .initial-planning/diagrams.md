@@ -24,7 +24,7 @@ What Hecatoncheires is and what surrounds it.
 
 > [!note] Status: partly built
 > Built: the operator, the platform, the AgentCore Managed harness leg, Bedrock, and the guardrail enforcement edge. Bedrock invocation logging is enabled by `packages/cdk/lib/stacks/shared-infra.stack.ts` and writes to a log group the platform owns.
-> Specification: the OpenClaw and AgentCore Runtime legs. `AgentIdentity` builds a trust policy for both types, but neither has a stack, and `packages/cdk/bin/app.ts` skips any seed whose `agentType` is not `agentcore-managed`.
+> Specification: the OpenClaw and AgentCore Runtime legs. `AgentIdentity` builds a trust policy for both types, but neither has a stack, and `composeStage` (`packages/cdk/lib/app/compose-stage.ts`) skips any seed whose `agentType` is not `agentcore-managed`.
 > Gap: two edges run one way in practice. "Reads invocation logs" does not happen; the log group exists and Bedrock writes to it, and nothing consumes it. "Stores/retrieves agent configs & tunables" stores only at runtime: `AppConfigRuntimeTunablesAdapter` exists in `packages/api`, and nothing consumes it.
 
 ```mermaid
@@ -313,7 +313,7 @@ How agents become bus-native signal processors.
 > [!note] Status: specification
 > Built: the per-agent leg only. `AgentBusChannel` creates the FIFO queue, the dead-letter queue, and the rule, with `MessageGroupId` taken from the event's `correlationId`.
 > Specification: the shared signals bus, its archive, the non-agent peers, and the observability edge to the ops bus. None of it is deployed.
-> Gap: `AgentBusChannel` is unreachable from `packages/cdk/bin/app.ts`. It is instantiated only when a seed supplies a signals bus ARN, and the one seed in `packages/cdk/lib/config/seeds/` supplies none. The per-agent leg is written and never synthesised.
+> Gap: `AgentBusChannel` is unreachable from the app entry (`packages/examples/bin/app.ts` through `composeStage`). It is instantiated only when a seed supplies a signals bus ARN, and the one seed in `packages/examples/seeds/` supplies none. The per-agent leg is written and never synthesised.
 
 ```mermaid
 flowchart TB
@@ -425,8 +425,8 @@ Every component and edge that a `cdk deploy --all` currently creates.
 ```mermaid
 flowchart TB
     subgraph "Synth time"
-        Seed["Seed JSON<br/>packages/cdk/lib/config/seeds/"]
-        AppTs["bin/app.ts<br/>(skips non-managed seeds)"]
+        Seed["Seed JSON<br/>packages/examples/seeds/"]
+        AppTs["composeStage<br/>(skips non-managed seeds)"]
         Seed --> AppTs
     end
 
