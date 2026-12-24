@@ -149,6 +149,7 @@ Out of scope: the `Hecaton-{Stage}-Web` stack, S3, CloudFront, the CloudFront Fu
 4. WHEN the operator starts a revoke, THE Web_App SHALL ask for confirmation, naming the shape and the config, before it sends `DELETE /grants`.
 5. WHEN the revoke succeeds, THE Config_View SHALL read `GET /fleet` again and show the new grant list.
 6. WHILE a revoke is in flight, THE Web_App SHALL disable a second submit of the same revoke.
+7. WHERE a grant's `expiresAt` is at or before the current time, as decided by `isGrantExpired` in core, THE Config_View SHALL mark the grant as expired and waiting for the expiry sweep.
 
 ### Requirement 9: The operator grants a shape
 
