@@ -1,6 +1,6 @@
-# Phase 3 plan (draft, untracked)
+# Phase 3 plan (tracked in the repo, state as of 2026-12-24)
 
-Repo `c:\Users\flana\source\hecatoncheires`, branch `main`, HEAD `2693007`. Built from `.agents/tasks/phase3-scoping-report.md` and the user's answers Q1..Q13. This file is excluded from git (`.git/info/exclude:7:.agents/`, checked with `git check-ignore -v`). The user will move it. No other file was edited.
+This plan is tracked in the repo and reflects the state as of 2026-12-24. It was built from the Phase 3 scoping report and the user's answers Q1..Q13.
 
 ## 1. Purpose, status, how to read
 
@@ -16,7 +16,7 @@ Status labels used throughout:
 | **Open**       | Not answered. Listed in section 9.                                                                     |
 | **Unverified** | Not checked against the repo or AWS. Marked inline.                                                    |
 
-Verification done for this plan (read-only): file and line references below were re-checked against HEAD `2693007` unless marked Unverified. No build, test, synth or AWS call was run.
+Verification done for this plan (read-only): the original file and line references were checked when the plan was written, and the status text was refreshed on 2026-12-24 against the README table and the git log. Line references may have moved. No build, test, synth or AWS call was run for the refresh.
 
 ## 2. Goals, non-goals, exit criteria
 
@@ -233,7 +233,7 @@ Common rules for every spec (from repo rules): `core` pure tests with no mocks; 
 - **Tests:** synth; live opt-in (cost).
 - **MRs:** F1 Config Rule; F2 end-to-end live; F3 close-out docs.
 
-### Phase 3.1 marker specs (deferred, not to be started)
+### Phase 3.1 marker specs (3.1-0 to 3.1-2b-2 delivered, 3.1-3 and 3.1-4 not started)
 
 | Marker                           | Contents                                                                                                                                             | Notes                                                                                 |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -242,8 +242,8 @@ Common rules for every spec (from repo rules): `core` pure tests with no mocks; 
 | 3.1-2a Cognito auth migration    | D49 and D50, corrected by D63 and D64: user pool, scopes, authorizer on every method, machine client, `test/live/auth.ts`, actor from `sub` as `{kind}:{sub}`, API key and usage plan removed, stage throttling | Delivered 2026-12-24 (spec `cognito-auth-migration`, D59 to D66). Deployed to dev (smoke check 200 with a machine token) and live-verified on itest: `auth.live.test.ts` passed 6 of 6, with a read token refused on `POST /grants` with 401, and the four migrated live files passed 13 of 13. DEF-P3-10 and DEF-P3-18 closed. The user token path (browser sign-in) is not live-tested: DEF-P3-34 stays open for 3.1-2b. Breaking for `x-api-key` callers (DEF-P3-33), accepted on dev. New: DEF-P3-31 to DEF-P3-34, GAP-P3-39 to GAP-P3-43. |
 | 3.1-2b-1 Operator UI (local)     | `packages/web` (today `public-api.ts` is `export {};`): Vite, React and Cloudscape (D48), sign-in with react-oidc-context (D71), read views, grant and revoke (D51), dev proxy for `/api/*` (D72), contract test (D69), dashboard links from core (D73). Runs locally against dev | Spec `operator-ui-local`, delivered 2026-12-24 (D68, D74 to D79): all code tasks pass. Closes DEF-P3-30. Closes DEF-P3-34: the manual dev sign-in (task 11) passed on 2026-12-24 (UI grant recorded a `user:` actor, UI revoke removed the row and policy statement). Re-arm screen deferred (D51). No browser e2e (D50, GAP-P3-46). |
 | 3.1-2b-2 Operator UI (hosting)   | `Hecaton-{Stage}-Web` stack (D48): private S3, CloudFront with OAC, CloudFront Function for `/api/*` (D72), `config.json`, headers policy, hosted client in the Web stack (D67), Regional API (D70) | Spec `operator-ui-hosting` (D84 to D89): delivered and verified on dev 2026-12-24 (tasks 1 to 9, 11 and 12): Web stack, CloudFront Functions, Headers_Policy, hosted client, Regional API (D70), synth and live-tier harness. Task 9 passed (dev deploy, smoke check, hosted sign-in, grant and revoke with a `user:` actor, no CSP violation). Task 10 (itest live run) ran: the web live test passed and the teardown deleted the Web stack first; one unrelated auth live test failed on event capture (GAP-P3-57). DEF-P3-32 and DEF-P3-35 closed; GAP-P3-44 has the load measurement. New: DEF-P3-37 to DEF-P3-40, GAP-P3-51 to GAP-P3-58. |
-| 3.1-3 AgentCore Runtime keystone | P3-12: new stack subclass of `AgentConfigStack` (pattern `agentcore-managed.stack.ts`), `app.ts` seed filter, seed, container/ECR                    | Live validation needs a container and agent framework.                                |
-| 3.1-4 Hardening docs             | P3-9, P3-10, P3-11                                                                                                                                   | Load testing costs money; no hard spend cap (S18).                                    |
+| 3.1-3 AgentCore Runtime keystone | P3-12: new stack subclass of `AgentConfigStack` (pattern `agentcore-managed.stack.ts`), `app.ts` seed filter, seed, container/ECR                    | Not started, no spec yet. Live validation needs a container and agent framework. Next: write the spec. Review DEF-P3-01 (OpenClaw) when it closes. GAP-P3-54 touches the Runtime stack work. |
+| 3.1-4 Hardening docs             | P3-9, P3-10, P3-11                                                                                                                                   | Not started, no spec yet. Load testing costs money; no hard spend cap (S18). Next: take the S18 spend decision (D45) first, then write the spec. |
 
 Each marker records: status "deferred", reason (Q6/Q7/Q11), target "before Phase 4".
 
@@ -288,7 +288,7 @@ Assignments use three outcomes: **fix in 3.1-0** (small, cheap, and better done 
 
 #### Order
 
-3.1-0, then 3.1-2a, then 3.1-2b (as 2b-1, then 2b-2, D68) and 3.1-1 (2b first, since the dashboards are links the UI hosts), with 3.1-3 independent and able to start after 3.1-0. 3.1-4 comes last, since load testing needs the spend decision.
+3.1-0, then 3.1-2a, then 3.1-2b (as 2b-1, then 2b-2, D68) and 3.1-1 (2b first, since the dashboards are links the UI hosts), with 3.1-3 independent and able to start after 3.1-0. 3.1-4 comes last, since load testing needs the spend decision. As of 2026-12-24, 3.1-0, 3.1-1, 3.1-2a, 3.1-2b-1 and 3.1-2b-2 are delivered, so 3.1-3 and then 3.1-4 remain.
 
 ## 6. Dependency and ordering graph
 
@@ -342,12 +342,12 @@ The rule applies to specs created after it landed. These new specs qualify.
 | 2   | ~~S5 SQS consumer queues: depends on Q5 feed path (direct write vs SQS).~~ Answered by Spec D: direct write from the enrichment Lambda ([D24 to D30](../.initial-planning/decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope)). SQS consumer queues stay deferred.                                                                                           | D              |
 | 3   | ~~S12 guardrail condition on managed roles: doc close-out in A proposed.~~ Answered by Spec A: [D16](../.initial-planning/decisions.md#d16-the-guardrail-condition-applies-only-to-openclaw-agents) (the guardrail condition applies only to `openclaw` agents).                                                                                                                               | A              |
 | 4   | ~~S17 detect-only guardrail alarm verification on dev.~~ Answered by Spec F: verified on dev on 2026-12-22, [D46](../.initial-planning/decisions.md#d46-s17-is-verified-by-a-temporary-out-of-band-detect-mode-change-restored-with-update-guardrail).                                                                                                                                         | F or later     |
-| 5   | S10 `onboard-agent` API route: assumed Phase 4.                                                                                                                                                                                                                                                                                                                                                | Phase 4        |
-| 6   | P3-6 per-config dashboards: assumed 3.1 with the operator web UI.                                                                                                                                                                                                                                                                                                                              | 3.1            |
+| 5   | S10 `onboard-agent` API route: stays Phase 4.                                                                                                                                                                                                                                                                                                                                                  | Phase 4        |
+| 6   | ~~P3-6 per-config dashboards: assumed 3.1 with the operator web UI.~~ Answered by 3.1-1: delivered and live-verified on itest on 2026-12-23 (D53 to D58).                                                                                                                                                                                                                                       | 3.1            |
 | 7   | ~~Q4 extension rule (O8) and the 12 legacy duplicate rows on dev; backfill of the numeric attribute.~~ Answered by Spec C: grant extension is deferred (DEF-P3-06) and the ledger is not backfilled (DEF-P3-05). Spec F measured 0 of 12 dev rows with `expiresAt` and no `expiryAt`. See [architecture.md](../.initial-planning/architecture.md).                                             | C              |
 | 8   | ~~Q5 access-pattern list and feed path; final store decision.~~ Answered by Spec D ([D24 to D30](../.initial-planning/decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope)).                                                                                                                                                                                  | D              |
 | 9   | ~~Q10 final decision and its timing (per consumer).~~ Decided by Spec E: deploy-time config.                                                                                                                                                                                                                                                                                                   | E              |
-| 10  | S15 SNS subscribers.                                                                                                                                                                                                                                                                                                                                                                           | none yet       |
+| 10  | S15 SNS subscribers. Stays open: no consumer yet.                                                                                                                                                                                                                                                                                                                                              | none yet       |
 | 11  | ~~S18 live-tier hard spend enforcement.~~ Decided by Spec F: accepted as a documented risk and still open, with P3-11 as the next review point ([D45](../.initial-planning/decisions.md#d45-s18-stays-open-as-an-accepted-risk)).                                                                                                                                                              | F or 3.1       |
 | 12  | ~~S8/S9 AppConfig items (tied to Q10).~~ Closed as not planned by Spec E.                                                                                                                                                                                                                                                                                                                      | E              |
 | 13  | ~~Phase 3 and Phase 3.1 target dates (current 2026-08-24 is stale).~~ Answered by Spec F on 2026-12-22: Phase 3 core is dated 2026-12-22 in the milestone table, and Phase 3.1 has a dated reason for no date (see [Hecatoncheires.md](../.initial-planning/Hecatoncheires.md)).                                                                                                               | A              |
@@ -369,5 +369,14 @@ The rule applies to specs created after it landed. These new specs qualify.
 | C9  | AppConfig tunables doc consistent                                                                                                           | No conflict. Note Q10.                                                |
 | C10 | `Hecatoncheires.md` progress 20%, weekly log last 2026-07-19                                                                                | Refresh.                                                              |
 | C11 | `architecture.md` "Next steps" lists done work                                                                                              | Refresh.                                                              |
+
+Status of the spot-checked conflicts on 2026-12-24 (against the README table, `product.md`, `Hecatoncheires.md`, `architecture.md` and the Phase 1 spec):
+
+- C1 resolved: the README table and `product.md` say "Delivered" with the Phase 2 keystone deferred, and the milestone table follows.
+- C4 resolved: the Runtime keystone reads "Phase 3.1, planned, not delivered" in the README and `product.md`.
+- C5 resolved: `product.md`, `architecture.md` and the README say the construct exists and no signals bus is deployed.
+- C8 resolved: the `phase-1-api-package-setup` task list carries a superseded banner.
+- C10 resolved: `Hecatoncheires.md` shows 60% and a weekly log through 2026-12-24.
+- C11 resolved (2026-12-24): the `architecture.md` "Next steps" now lists only 3.1-3, 3.1-4 and later work.
 
 Not checked: `.initial-planning/diagrams.md`, per-spec `requirements.md`/`design.md`, `packages/docs`, Phase 2 spec task notes. Paths for `ops-event.schema.ts`, `BUS_RULE_CONTRACT`, `replay-telemetry.mjs`, and core policy-assembly files come from the report and were not re-read.

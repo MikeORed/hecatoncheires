@@ -806,3 +806,10 @@ Alternatives: `'unsafe-inline'` from the start (weaker, with no observed need).
 Decided: 2026-12-24
 Code: `packages/cdk/lib/config/web.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/test/config/web.test.ts`.
 Supersedes: None.
+### D90: Register consolidation after 3.1-2b-2
+Question: How is the gap and deferral register in `architecture.md` kept readable when it has more than 100 rows, many of them with the same trigger or target?
+Decision: Every row ID stays, because specs, decisions, the phase plan and tests cite them. Six group rows (G-01 to G-06) are added in a new Register groups section after the Phase 3 table, and each member row's Status ends with grouped: G-nn. Nothing else in a member row changes. Stale rows were corrected in place: DEF-P2-09 (the P3-7 store delivered queryability, Athena and Glue are not built), DEF-P3-13 (new trigger, same as DEF-P3-23), GAP-P3-49 (new trigger), GAP-P3-44 (measured and accepted on 2026-12-24), DEF-P3-33 (the dev-deploy trigger text removed). GAP-P3-37 is closed as won't fix: spec 3.1-1 is closed, and the code and tests use 6 and 9 alarms. The Next steps section now points at the groups and no longer lists triggers.
+Alternatives: delete or merge rows (breaks the references to the IDs and loses each row's history); leave the register as it was (the same trigger is repeated in many rows, and several triggers name specs that are already delivered).
+Decided: 2026-12-24
+Code: `.initial-planning/architecture.md`.
+Supersedes: None.

@@ -1,3 +1,11 @@
+﻿## Final status (2026-12-24)
+
+- Tasks 1 to 12 are done, including the optional task 10.
+- Task 9 passed on dev.
+- Task 10 passed (web part) on itest. The web live test passed and the teardown deleted the Web stack first.
+- GAP-P3-57 (auth live test event capture failure) is fixed in code. It is pending a live re-run on AWS.
+- Earlier statements below that say task 10 was not run are superseded by this block. The history below is unchanged.
+
 ## Tasks 7.1 and 7.2 (live harness web switch, Web stack teardown)
 
 - Added `LIVE_WEB_VARIABLE` and `isLiveWebEnabled` to `test/support/live-guard.ts`. `contextArgs` in `test/live/global-setup.ts` is now exported, takes an env argument (default `process.env`) and appends `-c deployWeb=true` only when `HECATON_LIVE_WEB=1`.
