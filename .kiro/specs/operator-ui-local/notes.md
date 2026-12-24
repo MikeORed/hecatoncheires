@@ -42,7 +42,7 @@ The owner used the SPA on dev after task 11 and reported three problems. The rev
 2. **Duplicate grants.** The 12 legacy `core-invocation` rows for `test-managed` (D4) showed as 12 rows, and revoking any one deleted all 12 and the agent's model access without saying so. The table now groups by Grant_Identity, and the revoke dialog states the rows deleted, the loss of model access and the return to deny by default (D80).
 3. **The Invocation_View was unusable.** No `I18nProvider` was loaded, so the `DateRangePicker` had no labels (D81). The dev store holds one record (2026-12-22), so the default last hour was always empty. Results were lost on a tab switch, and a request ID could not be opened. The tabs now stay mounted, a request ID opens the lookup, and windows are checked with the API's rules (D82).
 Also fixed: "Review grant" gives its reason when disabled; parameterless shapes already held are tagged; a grant the API already held says nothing changed; times show as UTC to the second; actors show shortened; Refresh buttons on the Fleet and Config views; breadcrumbs; the side navigation marks Fleet on a Config_View; the top bar title navigates without a reload.
-Open: GAP-P3-48 (oldest first), GAP-P3-49 (fields not shown), GAP-P3-50 (actor name), GAP-P3-51 (bundle size). GAP-P3-46 is updated.
+Open: GAP-P3-48 (oldest first), GAP-P3-49 (fields not shown), GAP-P3-50 (actor name). GAP-P3-44 (bundle size) and GAP-P3-46 are updated, and GAP-P3-45 (the spinner on reload) is closed.
 Checks: `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm format:check` and `pnpm typecheck:test` pass. Web: 31 files, 192 tests.
 
 ## Ledger repair on dev (2026-12-24)
