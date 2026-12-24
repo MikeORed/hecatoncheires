@@ -813,3 +813,74 @@ Alternatives: delete or merge rows (breaks the references to the IDs and loses e
 Decided: 2026-12-24
 Code: `.initial-planning/architecture.md`.
 Supersedes: None.
+### D91: Spec 3.1-3 splits into 3.1-3a (package split) and 3.1-3b (Runtime keystone)
+Question: Is the AgentCore Runtime keystone (P3-12) one spec, given that the seeds and the example agent code should leave `packages/cdk` first (D92)?
+Decision: Two specs, in order. 3.1-3a moves the seeds and the CDK app entry into a new package and gives `@hecaton/cdk` a barrel. It adds no AWS resource. Its acceptance check is that `cdk synth` for dev and for itest gives the same templates before and after the move, with the same stack IDs and construct IDs, so CloudFormation replaces nothing (the user pool is retained, GAP-P3-40). 3.1-3b then adds the Runtime harness stack, the example agent and its live test in the new layout. Each spec runs the Definition of done on its own. Both branch from `main` after the 3.1 operator surface branch is merged.
+Alternatives: one spec (a template diff could not tell the move apart from the new resources); Runtime first and the split later (the agent code would be written into `packages/cdk` and moved again).
+Decided: 2026-12-24
+Code: None yet (specs 3.1-3a and 3.1-3b).
+Supersedes: The single 3.1-3 marker row in `.phase3-planning/phase3-plan.md`, section 5.
+
+### D92: Example agents, seeds and the CDK app entry move to a new `@hecaton/examples` package
+Question: Where do the seed configs and example agent code live, given that the platform should be easy to deploy into another team's account with their own agents?
+Decision: `packages/examples` (`@hecaton/examples`) becomes the reference deployment. It owns `bin/app.ts`, `cdk.json` and its context, the seed files (both move from `packages/cdk/lib/config/seeds/`) and the example agent code under `agents/`. `@hecaton/cdk` becomes the platform: the stacks (SharedInfra, Web, `AgentConfigStack` and the harness stacks), the constructs, and the seed loader and validators, exported through a new `public-api.ts` barrel. It holds no seed and no agent code. A harness type that needs no user code, such as AgentCore Managed, is a platform stack. Agent code is an example. ESLint enforces the imports: app code in `examples` may import the `@hecaton/cdk` and `@hecaton/core` barrels, code under `examples/agents/` imports neither, and `cdk` never imports `examples`. The deploy commands, the live-tier harness (the seed path in seven live files), CI, the README and the `structure.md` and `tech.md` steering files move with the entry. The split works inside this workspace only: the platform constructs point their Lambda entries at `packages/api/src` by file path and run from source through `tsx`, so `@hecaton/cdk` cannot be installed from npm yet (DEF-P3-41).
+Alternatives: keep the entry in `packages/cdk` and read seeds from a directory given by context (a new harness type or agent would still edit the platform package, and nothing would show how an outside consumer composes the stacks); put agent code under `packages/cdk` (ties the platform to one example agent and its framework dependency).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3a).
+Supersedes: None.
+
+### D93: The Runtime example agent deploys as a zip, not a container
+Question: Does the AgentCore Runtime agent ship as a container image in ECR or as a code zip?
+Decision: A zip, through direct code deployment: `CfnRuntime` `codeConfiguration` with the `NODE_22` runtime. aws-cdk-lib 2.279 has both `codeConfiguration` and `containerConfiguration`, and the AgentCore guide lists `NODE_22` as the one Node.js runtime for zip deploys, deprecated 2027-04-30 ([supported runtimes](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-code-deploy-supported-runtimes.html), read 2026-12-24). A zip needs no Docker, no ECR repository and no ARM64 image build on a Windows machine, and esbuild bundles it the way it bundles the Lambdas. The agent must target Node 22, not the repo's Node 26. P3-12 now reads "custom agent code" instead of "container-based custom agent code". Unverified: whether a bundled Strands TypeScript agent meets the Runtime HTTP contract from a zip (the Strands guide for TypeScript uses Express and Docker). 3.1-3b checks this with a spike on dev before its tasks are written. If the spike fails, the container path is the fallback and needs a new decision.
+Alternatives: a container image in ECR (Docker buildx with ARM64 emulation, an ECR repository, and image cleanup after each live run).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: The container part of the premise in D11 and in the keystone sequencing section ("Runtime needs a container, ECR and an agent framework"). The agent framework part stands.
+
+### D94: The Runtime example agent uses the Strands Agents TypeScript SDK and knows nothing of the platform
+Question: Which language and framework does the example Runtime agent use, and what does it know about Hecatoncheires?
+Decision: TypeScript with the Strands Agents TypeScript SDK, which reached 1.0 in April 2026 ([announcement](https://strandsagents.com/blog/strands-agents-typescript-v1/)). The agent imports neither `@hecaton/core` nor `@hecaton/cdk`. The Runtime stack passes it what it needs as environment variables: the inference profile ARN of each model binding by label, the guardrail ID and version, and the config name. That variable set is the documented agent contract, so another team's agent needs those variables and nothing from this repo. Governance comes from the role, not from the agent code. The exact variable names are set in the 3.1-3b design.
+Alternatives: a hand-written Converse loop (less code, but less like an agent someone would deploy); Python Strands (a second language toolchain in the repo).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D95: The guardrail condition also applies to `agentcore-runtime` agents
+Question: Does the Runtime agent role carry the IAM guardrail condition that D16 limits to `openclaw` agents?
+Decision: Yes. D16's reason is that the condition breaks the managed harness, whose own loop makes the model calls. A Runtime agent runs custom code that could call Bedrock without the guardrail, so its role is treated like the `openclaw` role. `agentcore-managed` keeps no condition. 3.1-3b must show that the Strands agent sends the guardrail on every model call, because the condition otherwise denies it. Synth tests assert the condition on the Runtime role, and the live test proves a guarded call succeeds.
+Alternatives: keep D16 for Runtime (the guardrail would depend on the agent code choosing to use it).
+Decided: 2026-12-24
+Code: None yet (`packages/cdk/lib/constructs/agent-identity.construct.ts`, `enforceGuardrailCondition`, in spec 3.1-3b).
+Supersedes: D16, for `agentcore-runtime` agents only.
+
+### D96: The Runtime endpoint accepts IAM-signed calls only
+Question: How are calls to the Runtime agent authenticated?
+Decision: With IAM (SigV4) on `InvokeAgentRuntime`. The live test signs with the operator's credentials. No JWT authorizer from the Cognito user pool is configured on the Runtime (DEF-P3-43).
+Alternatives: a `customJwtAuthorizer` on the Cognito pool (a new client and token flow that no caller needs yet).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D97: The Runtime seed is its own config and deploys on dev and itest
+Question: Which stages run the Runtime agent, and does it share a config with the managed agent?
+Decision: One Runtime seed with its own `configName` (proposed `test-runtime`), deployed on dev and on itest. Seeds keep no stage filter. Every seed deploys on every stage, and only dev and itest are deployed today (DEF-P3-42). The Runtime live file uses only the Runtime config, so it shares no breaker, alarm or grant state with `test-managed`. That state leak between live files is the GAP-P3-07 evidence of 2026-12-22.
+Alternatives: itest only (the Runtime agent would not be on the dev fleet the operator UI shows); reuse `test-managed` (one harness per config, and the leak above).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D98: The Runtime live test proves only what can differ for custom agent code
+Question: What does the 3.1-3b live test check?
+Decision: The breaker, grants, expiry and the store act on the IAM role and the pipeline, and the managed live files already prove them. The Runtime file checks what custom code could change: (1) the Runtime service runs under the governed role, its logs are written, a call through an assigned profile succeeds and a call through an unassigned profile is denied; (2) the invocation is in the Invocation_Store under the Runtime config; (3) a trip makes the agent's next call fail, re-arm restores it, and the agent invokes again, which shows the deny-all reaches a running Runtime session; (4) the fleet view lists the agent with type `agentcore-runtime`; (5) one grant and one revoke on the Runtime config rewrite its role's operating policy. Not repeated live: grant expiry, speed and tool detection, and role drift (the role name pattern is shared, so a synth assertion covers it).
+Alternatives: run the whole managed suite against the Runtime agent (cost and time for paths the harness does not touch); invoke only (does not show that deny-all reaches a running session).
+Decided: 2026-12-24
+Code: None yet (spec 3.1-3b).
+Supersedes: None.
+
+### D99: Register wrap-up before 3.1-3a
+Question: Which open rows can close or need correcting before 3.1-3a starts?
+Decision: DEF-P2-14 closes as not planned. D41 closed S9 as not planned on 2026-12-22 and this row was not updated then. GAP-P3-58 closes: the README now says to pass a live file with no `--`, and `vitest list` showed the plain form selects one file while `--` selects all eight. The triggers of DEF-P2-11 and DEF-P3-14 are corrected, because the 3.1 operator UI shipped and reads the API only (D51). New rows record what the 3.1-3 planning found: DEF-P3-41 (the platform package is not publishable), DEF-P3-42 (no seed stage filter), DEF-P3-43 (no JWT inbound auth on the Runtime), GAP-P3-59 (the boundary and floor allow logs only on `/aws/bedrock/*`) and GAP-P3-60 (the agent role trust policy has no source account or source ARN condition). GAP-P3-57 stays open until a live run of `auth.live.test.ts` passes.
+Alternatives: leave the rows until 3.1-3 closes (the plan and the register would disagree while 3.1-3a is written).
+Decided: 2026-12-24
+Code: `.initial-planning/architecture.md`, `README.md`.
+Supersedes: None.

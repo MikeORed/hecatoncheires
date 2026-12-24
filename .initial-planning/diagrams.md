@@ -37,7 +37,7 @@ C4Context
 
     System_Ext(openclaw, "OpenClaw Agent", "External autonomous agent (local/Docker)")
     System_Ext(agentcore_managed, "AgentCore Managed Harness", "AWS-hosted agent loop (config-driven)")
-    System_Ext(agentcore_runtime, "AgentCore Runtime", "AWS-hosted agent (custom container)")
+    System_Ext(agentcore_runtime, "AgentCore Runtime", "AWS-hosted agent (custom code, zip deploy)")
     System_Ext(bedrock, "AWS Bedrock", "Foundation model inference")
     System_Ext(appconfig, "AWS AppConfig", "Runtime configuration & tunables")
 
