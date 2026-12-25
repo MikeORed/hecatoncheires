@@ -127,7 +127,7 @@ Hosting is no longer local only. `packages/cdk` builds the `Hecaton-{Stage}-Web`
 ```
 README.md              Operations_Index: links every document
 service-limits.md      Limits_Doc: Quota_Inventory, Headroom_Table, first binding quota, guards, Log_Tap bound
-load-test-results.md   Load_Results_Doc: one section per live load run (no run yet)
+load-test-results.md   Load_Results_Doc: one section per live load run (one run, 2026-12-25)
 runbooks/              Ten runbooks, each with the seven level-2 sections and a Last_Verified_Line
 ```
 

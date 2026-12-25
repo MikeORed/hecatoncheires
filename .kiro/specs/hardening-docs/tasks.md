@@ -99,7 +99,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-4\` and are never committed.
     - **Validates: Requirements 13.2**
     - Add `test/support/budget.load-bound.property.test.ts`
 
-- [ ] 6. Read the quotas (AWS, read-only)
+- [x] 6. Read the quotas (AWS, read-only)
   - With approval, run the read-only `service-quotas` queries of the design for each listed service code, and read the limits that Service Quotas does not list from each service's quota page
   - Save the raw output under `$env:TEMP\hecaton-3-1-4\quotas\` and record in `notes.md` the queries, the date and whether each read succeeded, without the account ID
   - Re-check GAP-P3-24 (account metric alarm and composite alarm counts) against Service Quotas and the CloudWatch quotas page, and record the result in `notes.md`
@@ -156,31 +156,31 @@ Scratch files live under `$env:TEMP\hecaton-3-1-4\` and are never committed.
   - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth`. All must pass
   - Ask the user if anything is unclear before the AWS run
 
-- [ ] 11. Run the Load_Test on itest (AWS, cost)
+- [x] 11. Run the Load_Test on itest (AWS, cost)
   - With approval of the cost, run `HECATON_LIVE=1 HECATON_LIVE_LOAD=1 pnpm test:live test/live/pipeline-load.live.test.ts`, so that the global setup deploys and tears down the stage around the Load_Test only
   - Save the printed step lines, trip lines and Observed_Limit under `$env:TEMP\hecaton-3-1-4\` and in `notes.md`
   - After teardown, confirm with the AWS CLI that no `Hecaton-Itest-*` stack, itest runtime, itest budget, itest runtime log group or itest AppConfig application remains, and record it
   - If the run fails, stop and ask the user before changing the profile, the cap or a stop condition
   - _Requirements: 12.2, 12.5, 13.6, 13.7, 16.1, 16.2, 16.4, 16.5_
 
-- [ ] 12. Record the load results
+- [x] 12. Record the load results
   - Add the run section to `docs/operations/load-test-results.md`: date, stage, commit, Load_Profile, the Step_Measurements of each step, the Observed_Limit and every Breaker trip with its step and time to trip
   - Compare the highest sustained rate with the Quota_Inventory rows the pipeline uses (Lambda concurrency, `PutMetricData`, `PutEvents`, DynamoDB writes per partition key) and name the one closest to its limit
   - Review DEF-P3-21 against the results and record whether its trigger fired
   - Update the `Last verified` line of `live-tier-run.md` with this run, and run `pnpm test:synth`
   - _Requirements: 14.1, 14.2, 14.3, 14.4_
 
-- [ ] 13. Definition of done
+- [x] 13. Definition of done
   - [x] 13.1 Record the decisions
     - Append a section per K1 to K12 of the design to `.initial-planning/decisions.md` with the next free Decision_IDs (from D119), and one for any decision taken at a stop gate in tasks 10 or 11
     - _Requirements: 17.2_
-  - [ ] 13.2 Update the register
+  - [x] 13.2 Update the register
     - Close G-01 and add, to each member row's Status (GAP-P3-07, GAP-P3-30, GAP-P3-40, GAP-P3-27, DEF-P3-31), the runbook that now covers it. The member rows keep their own status and triggers
     - Record the GAP-P3-24 result of task 6 and the DEF-P3-21 review of task 12
     - Add an open gap row for the synthetic fixtures under `.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/`, which `detection-and-speed`, `invocation-store`, `telemetry-pipeline` and the Load_Test read and which 3.1-5 would delete (trigger: spec 3.1-5)
     - Record any other deferral with its reason and target, and any other gap found during this spec
     - _Requirements: 17.3, 17.4, 17.5_
-  - [ ] 13.3 Update the status documents and steering
+  - [x] 13.3 Update the status documents and steering
     - Mark P3-9, P3-10 and P3-11 delivered in `.initial-planning/Hecatoncheires.md`, and 3.1-4 delivered in the README status table, `.phase3-planning/phase3-plan.md` (section 2 summary, marker row) and the `architecture.md` Next steps
     - Update `.kiro/steering/product.md` (3.1-4 delivered), `.kiro/steering/structure.md` (`docs/operations/`, the Load_Test, the Doc_Reference_Check) and `.kiro/steering/tech.md` (the `HECATON_LIVE_LOAD` switch)
     - _Requirements: 17.6, 17.7_
@@ -190,7 +190,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-4\` and are never committed.
 
 ## Notes
 
-- Status 2026-12-25 (worker D): tasks 6, 11 and 12 are NOT done. They need AWS and the user's approval (task 11 also cost). 13.2 and 13.3 stay unticked: their offline parts are done (decisions D119 to D130; register rows GAP-P3-72 to GAP-P3-78, DEF-P3-47 to DEF-P3-49; G-01 closed with the runbook added to each member row; status docs and steering say delivered except live proof), but the GAP-P3-24 result of task 6, the DEF-P3-21 review of task 12 and the plain delivered marks need the load results. Task 10 and 13.4 ran offline only; the user question of task 10 was not asked.
+- Status 2026-12-25: every task is done. Tasks 6, 11 and 12 ran on AWS with the user's approval (profile `default`, `us-east-1`); outcomes are in `notes.md`. GAP-P3-24 stays open (no alarm count is published) and DEF-P3-49 stays open (five runbooks not run end to end).
 
 - Tasks 6 and 11 call AWS and need the user's approval and profile each time. Task 6 is read-only.
 - The property tests map one to one to design Properties 1 to 13.

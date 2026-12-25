@@ -1,6 +1,6 @@
 # Run the live tier
 
-Last verified: 2026-12-25, `.kiro/specs/agentcore-runtime-keystone/notes.md` (task 12)
+Last verified: 2026-12-25, `.kiro/specs/hardening-docs/notes.md` (task 11)
 
 ## Purpose
 
@@ -87,7 +87,7 @@ A teardown that ends with a stack in `DELETE_FAILED`:
    aws cloudformation delete-stack --stack-name Hecaton-Itest-SharedInfra
    ```
 
-3. For any other resource, delete it by hand and delete the stack again. Delete the leftover budgets and runtime log groups the verify step shows.
+3. For any other resource, delete it by hand and delete the stack again. Delete the leftover budgets and runtime log groups the verify step shows. A teardown can also leave the log groups of the CDK custom-resource Lambdas (`/aws/lambda/Hecaton-{Stage}-SharedInfra-AWS...` and `/aws/lambda/Hecaton-{Stage}-Web-Custom...`), which the cleanup report does not list. They are safe to delete.
 4. If the run failed in a test, the stage is gone but the failure stays. Read the logs before the next run, because the teardown deletes the Lambda log groups.
 
 ## Related

@@ -1131,3 +1131,10 @@ Alternatives: refactor the detection test to share the builder (needs a live run
 Decided: 2026-12-25
 Code: `test/support/synthetic-records.ts`.
 Supersedes: None.
+### D131: The load run proceeds under a single approval, and a local synth fault is retried once
+Question: How was the first live Load_Test run approved and handled when its first attempt failed? (stop gates of tasks 6, 10 and 11)
+Decision: The user approved the read-only quota read (task 6), then the live run (task 11) with its cost: the Load_Bound of 0.123 USD under the Spend_Bound of 2.85 USD and the 3 USD ceiling, profile `default`, region `us-east-1`. Attempt 1 failed in `cdk synth` with `EPERM` on a `cdk.out` rename before any deploy (no stack, no cost, GAP-P3-80), and attempt 2 ran unchanged because the failure was local and changed no profile, cap or stop condition. The `list-aws-default-service-quotas` call was dropped after it ended the shell twice (GAP-P3-81), since the applied list carries the default where nothing is overridden. After the run the user approved deleting the 13 custom-resource Lambda log groups it left (GAP-P3-79).
+Alternatives: stop and ask after attempt 1 (rejected: nothing was deployed and nothing the user bounded had changed); delete the log groups without asking (rejected: deletion is not reversible).
+Decided: 2026-12-25
+Code: `.kiro/specs/hardening-docs/notes.md` (tasks 6 and 11).
+Supersedes: None.
