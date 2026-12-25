@@ -21,9 +21,13 @@ import type { TestProject } from 'vitest/node';
 import { cleanupRetainedResources } from '../support/cleanup.js';
 import { cliSecrets, cliStacks, cliUserPools } from '../support/cleanup-cli.js';
 import { deleteWebStackIfPresent } from '../support/cleanup-steps.js';
+import { NamingGenerator } from '@hecaton/core';
 import {
   assertLiveEnabled,
+  assertLoggingNotOwnedByLiveStage,
+  isLiveLogTapEnabled,
   isLiveWebEnabled,
+  resolveLiveLogTap,
   resolveLiveStage,
   type LiveEnv,
 } from '../support/live-guard.js';
@@ -91,19 +95,44 @@ export const LIVE_TELEMETRY_CONFIG_PATH = resolve(
   'itest-telemetry-config.json',
 );
 
-/** Context for deploy and destroy. A low speed threshold keeps the burst within the budget. */
-export function contextArgs(stage: string, env: LiveEnv = process.env): string {
-  const base =
+/** Log group names as CloudWatch Logs accepts them; anything else is refused before the shell. */
+const LOG_GROUP_NAME = /^[A-Za-z0-9_\-/.#]{1,512}$/;
+
+/**
+ * Context for deploy and destroy. A low speed threshold keeps the burst within the budget.
+ * `logTapGroup` adds the Log_Tap (GAP-P3-63); destroy does not need it.
+ */
+export function contextArgs(
+  stage: string,
+  env: LiveEnv = process.env,
+  logTapGroup?: string,
+): string {
+  let args =
     `-c stage=${stage} -c manageBedrockLogging=false ` +
     `-c telemetryConfig="${LIVE_TELEMETRY_CONFIG_PATH}" ` +
     `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60`;
-  return isLiveWebEnabled(env) ? `${base} -c deployWeb=true` : base;
+  if (isLiveWebEnabled(env)) args += ' -c deployWeb=true';
+  if (logTapGroup !== undefined) {
+    if (!LOG_GROUP_NAME.test(logTapGroup)) {
+      throw new Error('The Log_Tap value is not a CloudWatch Logs log group name.');
+    }
+    args += ` -c bedrockLogTapGroup=${logTapGroup}`;
+  }
+  return args;
 }
 
-async function isAccountLoggingEnabled(bedrock: BedrockClient): Promise<boolean> {
+interface AccountLogging {
+  readonly enabled: boolean;
+  readonly logGroupName: string | undefined;
+}
+
+async function readAccountLogging(bedrock: BedrockClient): Promise<AccountLogging> {
   const response = await bedrock.send(new GetModelInvocationLoggingConfigurationCommand({}));
   const config = response.loggingConfig;
-  return Boolean(config?.cloudWatchConfig ?? config?.s3Config);
+  return {
+    enabled: Boolean(config?.cloudWatchConfig ?? config?.s3Config),
+    logGroupName: config?.cloudWatchConfig?.logGroupName,
+  };
 }
 
 async function destroyAndClean(stage: string, account: string, region: string): Promise<void> {
@@ -154,12 +183,19 @@ export default async function setup(project: TestProject): Promise<() => Promise
   console.log(`[live] account=${account} region=${region} stage=${stage}`);
 
   const bedrock = new BedrockClient({ region });
-  if (!(await isAccountLoggingEnabled(bedrock))) {
+  const logging = await readAccountLogging(bedrock);
+  if (!logging.enabled) {
     throw new Error(
       'Account-level Bedrock invocation logging is not enabled. The live stage does not manage ' +
         'logging (manageBedrockLogging=false), so enable it on the account first, then rerun.',
     );
   }
+  const ownLogGroup = new NamingGenerator(stage).bedrockLogGroupName();
+  assertLoggingNotOwnedByLiveStage(logging.logGroupName, ownLogGroup);
+  const logTapGroup = isLiveLogTapEnabled(process.env)
+    ? resolveLiveLogTap(logging.logGroupName, ownLogGroup)
+    : undefined;
+  if (logTapGroup !== undefined) console.log(`[live] Log_Tap on ${logTapGroup}`);
 
   // Outside the repository, so the outputs file can never be committed.
   const tempDir = await mkdtemp(join(tmpdir(), 'hecaton-live-'));
@@ -175,7 +211,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   try {
     await runCdk(
-      `deploy --all ${contextArgs(stage)} --require-approval never --outputs-file "${outputsFile}"`,
+      `deploy --all ${contextArgs(stage, process.env, logTapGroup)} --require-approval never ` +
+        `--outputs-file "${outputsFile}"`,
     );
     const outputs = JSON.parse(await readFile(outputsFile, 'utf-8')) as LiveStackOutputs;
     project.provide('liveContext', { stage, account, region, outputs });

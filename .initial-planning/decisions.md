@@ -908,3 +908,11 @@ Alternatives: one branch and PR per spec (three reviews of changes that only mak
 Decided: 2026-12-24
 Code: None (process).
 Supersedes: The branching part of D91.
+
+### D103: Only dev owns account Bedrock logging; other stages read it through a Log_Tap
+Question: How does the live tier get real invocation records when the account has one Bedrock logging configuration and dev owns it?
+Decision: `composeStage` throws when an `itest*` stage would own logging. A stage that does not own logging can add a Log_Tap with `-c bedrockLogTapGroup=<owner's log group>`: a second subscription filter, owned by that stage's stack, from the owner's log group to its Enrichment_Lambda, with a Lambda permission scoped to that group. Records of the owner's profiles are skipped as `unknown-profile`. The live tier turns it on with `HECATON_LIVE_LOG_TAP=1`, reads the owner's log group from the account configuration, and always stops when the configuration names the live stage's own group. The real-invocation step of `detection-and-speed.live.test.ts` runs only with the Log_Tap.
+Alternatives: the live stage takes ownership for the run and restores it on teardown (a crashed run leaves dev without records, as on 2026-12-23); a separate itest account (waits for multi-account); drop the real-invocation step.
+Decided: 2026-12-24
+Code: `packages/cdk/lib/config/bedrock-logging.ts`, `packages/cdk/lib/app/compose-stage.ts`, `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts`, `packages/cdk/lib/stacks/shared-infra.stack.ts`, `test/support/live-guard.ts`, `test/live/global-setup.ts`, `test/live/detection-and-speed.live.test.ts`. Live-verified on itest 2026-12-25 (examples-package-split notes).
+Supersedes: None. Narrows the Logging_Owner_Stage text of `architecture.md`.

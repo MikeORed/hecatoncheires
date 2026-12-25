@@ -15,7 +15,8 @@
  * The time from send to deny and the lag are printed and never asserted.
  *
  * One real harness invocation at the end (1 of MAX_HARNESS_INVOCATIONS) reads the real
- * LogDeliveryLagMs datum. It is the only model spend of this file.
+ * LogDeliveryLagMs datum. It is the only model spend of this file. It runs only with
+ * `HECATON_LIVE_LOG_TAP=1`, which subscribes the live stage to the owner's log group (GAP-P3-63).
  *
  * Budget (./budget.ts): records are counted when sent (25 + 1 + 1 = 27 of MAX_SYNTHETIC_RECORDS).
  * Waits for an alarm to change state are counted when they start (enter ALARM, leave ALARM, enter
@@ -49,6 +50,7 @@ import {
   MAX_OUTPUT_TOKENS_PER_INVOCATION,
   MAX_SYNTHETIC_RECORDS,
 } from './budget.js';
+import { LIVE_LOG_TAP_VARIABLE, isLiveLogTapEnabled } from '../support/live-guard.js';
 import { CDK_PACKAGE_DIR, MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
@@ -562,21 +564,29 @@ describe('detection and speed (live)', () => {
         expect(allowsInvoke(await readOperatingPolicy())).toBe(true);
 
         // Step 6. One real harness invocation. Its log record reaches the pipeline through the
-        // CloudWatch subscription, so the LogDeliveryLagMs datum is the real delivery lag.
-        const invokeStartedAtMs = Date.now();
-        await invokeHarnessOnce();
-        const realLag = await pollUntil(
-          'the LogDeliveryLagMs datum of the real invocation',
-          () => readLagDatum(invokeStartedAtMs),
-          (reading) => reading.count > 0,
-          LAG_TIMEOUT_MS,
-          15_000,
-        );
-        expect(realLag.count).toBeGreaterThan(0);
-        console.log(
-          `[live] real invocation: LogDeliveryLagMs maximum ${String(realLag.maxMs)} ms, ` +
-            `${String(Date.now() - invokeStartedAtMs)} ms from invoke to datum (not asserted)`,
-        );
+        // Log_Tap on the Logging_Owner_Stage's log group, so the LogDeliveryLagMs datum is the real
+        // delivery lag. The live stage does not own account logging, so without the Log_Tap its
+        // own log group gets no record and the step is skipped (GAP-P3-63).
+        if (isLiveLogTapEnabled(process.env)) {
+          const invokeStartedAtMs = Date.now();
+          await invokeHarnessOnce();
+          const realLag = await pollUntil(
+            'the LogDeliveryLagMs datum of the real invocation',
+            () => readLagDatum(invokeStartedAtMs),
+            (reading) => reading.count > 0,
+            LAG_TIMEOUT_MS,
+            15_000,
+          );
+          expect(realLag.count).toBeGreaterThan(0);
+          console.log(
+            `[live] real invocation: LogDeliveryLagMs maximum ${String(realLag.maxMs)} ms, ` +
+              `${String(Date.now() - invokeStartedAtMs)} ms from invoke to datum (not asserted)`,
+          );
+        } else {
+          console.log(
+            `[live] real invocation step skipped: set ${LIVE_LOG_TAP_VARIABLE}=1 for the Log_Tap`,
+          );
+        }
       } finally {
         // Best effort: leave the agent without grants. Global teardown destroys the stage.
         try {

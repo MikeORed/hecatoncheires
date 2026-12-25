@@ -8,6 +8,14 @@ describe('live deploy context', () => {
     expect(contextArgs('itest', { HECATON_LIVE_WEB: '0' })).not.toContain('deployWeb');
   });
 
+  it('appends the Log_Tap only when a group is given', () => {
+    expect(contextArgs('itest', {})).not.toContain('bedrockLogTapGroup');
+    expect(contextArgs('itest', {}, '/aws/bedrock/invocations/dev')).toContain(
+      '-c bedrockLogTapGroup=/aws/bedrock/invocations/dev',
+    );
+    expect(() => contextArgs('itest', {}, 'bad name; rm')).toThrow('not a CloudWatch Logs');
+  });
+
   it('appends -c deployWeb=true when the web switch is on', () => {
     const args = contextArgs('itest', { HECATON_LIVE_WEB: '1' });
     expect(args).toContain('-c deployWeb=true');

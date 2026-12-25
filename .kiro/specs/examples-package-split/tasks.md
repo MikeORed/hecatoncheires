@@ -89,12 +89,12 @@ Scratch files for the template comparison live under `$env:TEMP\hecaton-3-1-3a\`
   - Search the repository for `packages/cdk/bin/app.ts`, `bin/app.ts`, `lib/config/seeds` and `--filter @hecaton/cdk synth|deploy`, and change each current-location mention outside closed specs and decision sections
   - _Requirements: 8.1, 8.2, 8.3, 8.4_
 
-- [ ] 8. Dev diff (read-only, needs approval)
+- [x] 8. Dev diff (read-only, needs approval)
   - Ask the user for approval and the profile. Run `pnpm build`, then from `packages/examples` run `pnpm exec cdk diff --all` with the dev context of the Overview. Read the admin address from `.env.local` into the command without printing it
   - Confirm "There were no differences" for `Hecaton-Dev-SharedInfra`, `Hecaton-Dev-Web` and `Hecaton-Dev-AgentConfig-TestManaged`. If any stack shows a change, stop, record it in `notes.md` and ask the user. Do not deploy
   - _Requirements: 9.1, 9.2_
 
-- [ ] 9. Itest live run from the new layout (needs approval, costs money)
+- [x] 9. Itest live run from the new layout (needs approval, costs money)
   - Ask the user for approval and the profile. Tell the user that it deploys and tears down every itest stack including the Web stack, and that the last web run took about 40 minutes
   - Run `pnpm build`, then `$env:HECATON_LIVE = '1'; $env:HECATON_LIVE_WEB = '1'; pnpm test:live` (all eight live files, no file filter)
   - After the teardown, run `aws cloudformation list-stacks` and confirm no `Hecaton-Itest-*` stack is in a state other than `DELETE_COMPLETE`

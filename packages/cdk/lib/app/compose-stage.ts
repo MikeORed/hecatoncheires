@@ -2,6 +2,13 @@ import type { App } from 'aws-cdk-lib';
 import { NamingGenerator } from '@hecaton/core';
 import { ADMIN_EMAIL_CONTEXT_KEY, resolveAdminEmail } from '../config/admin-email.js';
 import {
+  BEDROCK_LOG_TAP_CONTEXT_KEY,
+  MANAGE_BEDROCK_LOGGING_CONTEXT_KEY,
+  assertLoggingOwner,
+  resolveLogTap,
+  resolveManageBedrockLogging,
+} from '../config/bedrock-logging.js';
+import {
   SUBSCRIBER_CONFIG_CONTEXT_KEY,
   parseSubscriberConfig,
 } from '../config/subscriber-config.js';
@@ -70,10 +77,20 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
   const stage = (app.node.tryGetContext('stage') as string) ?? 'dev';
 
   // --- Bedrock logging management switch (defaults to managed) ---
-  // CLI `-c manageBedrockLogging=false` arrives as the string 'false'.
-  const manageBedrockLoggingContext: unknown = app.node.tryGetContext('manageBedrockLogging');
-  const manageBedrockLogging =
-    manageBedrockLoggingContext !== false && manageBedrockLoggingContext !== 'false';
+  // CLI `-c manageBedrockLogging=false` arrives as the string 'false'. An itest* stage must pass
+  // it, because the configuration is one per account and Region (GAP-P3-63).
+  const manageBedrockLogging = resolveManageBedrockLogging(
+    app.node.tryGetContext(MANAGE_BEDROCK_LOGGING_CONTEXT_KEY),
+  );
+  assertLoggingOwner(stage, manageBedrockLogging);
+
+  // --- Log_Tap: `-c bedrockLogTapGroup=<owner's log group>` (defaults to none) ---
+  const bedrockLogTapGroupName = resolveLogTap(
+    app.node.tryGetContext(BEDROCK_LOG_TAP_CONTEXT_KEY),
+    stage,
+    manageBedrockLogging,
+    new NamingGenerator(stage).bedrockLogGroupName(),
+  );
 
   // --- Config recorder management switch (defaults to not managed) ---
   // A Config recorder is one per account and Region. Dev owns it once with
@@ -146,6 +163,7 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
   const sharedInfra = new SharedInfraStack(app, `Hecaton-${capitalize(stage)}-SharedInfra`, {
     stage,
     manageBedrockLogging,
+    ...(bedrockLogTapGroupName === undefined ? {} : { bedrockLogTapGroupName }),
     manageConfigRecorder,
     notificationSubscribers,
     telemetryConfig,

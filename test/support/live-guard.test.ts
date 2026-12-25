@@ -2,11 +2,39 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   assertLiveEnabled,
+  assertLoggingNotOwnedByLiveStage,
+  isLiveLogTapEnabled,
   isLiveWebEnabled,
   LIVE_STAGE_PATTERN,
   LIVE_WEB_VARIABLE,
+  resolveLiveLogTap,
   resolveLiveStage,
 } from './live-guard.js';
+
+describe('Log_Tap guards (GAP-P3-63)', () => {
+  const DEV = '/aws/bedrock/invocations/dev';
+  const OWN = '/aws/bedrock/invocations/itest';
+
+  it('enables the Log_Tap only for exactly 1', () => {
+    expect(isLiveLogTapEnabled({ HECATON_LIVE_LOG_TAP: '1' })).toBe(true);
+    expect(isLiveLogTapEnabled({})).toBe(false);
+    expect(isLiveLogTapEnabled({ HECATON_LIVE_LOG_TAP: 'true' })).toBe(false);
+  });
+
+  it('refuses account logging that points at the live stage', () => {
+    expect(() => assertLoggingNotOwnedByLiveStage(OWN, OWN)).toThrow(
+      `points at the live stage's own log group ${OWN}`,
+    );
+    expect(() => assertLoggingNotOwnedByLiveStage(DEV, OWN)).not.toThrow();
+    expect(() => assertLoggingNotOwnedByLiveStage(undefined, OWN)).not.toThrow();
+  });
+
+  it('resolves the owner log group as the Log_Tap', () => {
+    expect(resolveLiveLogTap(DEV, OWN)).toBe(DEV);
+    expect(() => resolveLiveLogTap(undefined, OWN)).toThrow('needs account Bedrock logging');
+    expect(() => resolveLiveLogTap(OWN, OWN)).toThrow('own log group');
+  });
+});
 
 describe('resolveLiveStage examples', () => {
   it('defaults to itest when unset', () => {

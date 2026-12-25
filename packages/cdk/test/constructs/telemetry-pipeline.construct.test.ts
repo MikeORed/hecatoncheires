@@ -23,7 +23,12 @@ const STAGE = 'test';
 const naming = new NamingGenerator(STAGE);
 const CONFIG_JSON = '{"configVersion":1}';
 
-function synth(withArchive: boolean, storeDays?: number, configJson = CONFIG_JSON): Template {
+function synth(
+  withArchive: boolean,
+  storeDays?: number,
+  configJson = CONFIG_JSON,
+  tapLogGroupName?: string,
+): Template {
   const stack = new Stack(new App(), 'TestStack');
   const bus = new events.EventBus(stack, 'OpsBus', { eventBusName: naming.busName() });
   const registry = new dynamodb.Table(stack, 'Registry', {
@@ -47,6 +52,7 @@ function synth(withArchive: boolean, storeDays?: number, configJson = CONFIG_JSO
     invocationLogGroup: logGroup,
     telemetryConfigJson: configJson,
     archiveBucket: withArchive ? bucket : undefined,
+    ...(tapLogGroupName === undefined ? {} : { tapLogGroupName }),
     ...(storeDays === undefined
       ? {}
       : { invocationStoreTable: store, invocationStoreRetentionDays: storeDays }),
@@ -205,6 +211,34 @@ describe('TelemetryPipeline construct', () => {
       SourceArn: Match.objectLike({ 'Fn::GetAtt': Match.anyValue() }),
       SourceAccount: Match.objectLike({ Ref: 'AWS::AccountId' }),
     });
+  });
+});
+
+describe('TelemetryPipeline Log_Tap (GAP-P3-63)', () => {
+  const TAP = '/aws/bedrock/invocations/dev';
+  const tapped = synth(false, undefined, CONFIG_JSON, TAP);
+
+  it('adds a second all-events filter on the tapped log group', () => {
+    tapped.resourceCountIs('AWS::Logs::SubscriptionFilter', 2);
+    tapped.hasResourceProperties('AWS::Logs::SubscriptionFilter', {
+      FilterName: naming.enrichmentSubscriptionFilterName(),
+      FilterPattern: '',
+      LogGroupName: TAP,
+      DestinationArn: Match.objectLike({ 'Fn::GetAtt': Match.anyValue() }),
+    });
+  });
+
+  it('lets logs.amazonaws.com invoke the Lambda for the tapped log group only', () => {
+    const permissions = Object.values(tapped.findResources('AWS::Lambda::Permission'));
+    expect(permissions).toHaveLength(2);
+    const tapSources = permissions
+      .map((p) => JSON.stringify(p.Properties.SourceArn))
+      .filter((source) => source.includes(`log-group:${TAP}:*`));
+    expect(tapSources).toHaveLength(1);
+  });
+
+  it('adds no IAM grant to the Lambda role', () => {
+    expect(roleStatements(tapped)).toEqual(roleStatements(synth(false)));
   });
 });
 

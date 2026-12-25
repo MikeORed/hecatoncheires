@@ -53,6 +53,30 @@ describe('composeStage', () => {
     ).toThrow(/No SPA build at/);
   });
 
+  it('refuses logging ownership on an itest stage', () => {
+    const app = newApp({ stage: 'itest' });
+    expect(() =>
+      composeStage(app, { seeds: [managedSeed], siteBuildDir: missingSiteBuild }),
+    ).toThrow(/Stage itest must not own the account Bedrock logging configuration/);
+  });
+
+  it('builds an itest stage with the logging switch off and a Log_Tap', () => {
+    const app = newApp({
+      stage: 'itest',
+      manageBedrockLogging: 'false',
+      bedrockLogTapGroup: '/aws/bedrock/invocations/dev',
+    });
+    const composed = composeStage(app, { seeds: [managedSeed], siteBuildDir: missingSiteBuild });
+    expect(composed.stage).toBe('itest');
+  });
+
+  it('refuses a Log_Tap on a stage that owns logging', () => {
+    const app = newApp({ stage: 'test', bedrockLogTapGroup: '/aws/bedrock/invocations/dev' });
+    expect(() =>
+      composeStage(app, { seeds: [managedSeed], siteBuildDir: missingSiteBuild }),
+    ).toThrow(/bedrockLogTapGroup needs -c manageBedrockLogging=false/);
+  });
+
   it('refuses the Web stack on prod', () => {
     const app = newApp({ stage: 'prod', deployWeb: 'true' });
     expect(() =>

@@ -79,6 +79,14 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    */
   manageBedrockLogging?: boolean;
   /**
+   * Log_Tap: the name of another stage's Invocation_Log_Group, already validated by
+   * `resolveLogTap`. The Enrichment_Lambda is subscribed to it as well, so a stage that does not
+   * own logging still receives real invocation records. Records of other stages' profiles are
+   * skipped as `unknown-profile` (GAP-P3-63).
+   * @default - no Log_Tap
+   */
+  bedrockLogTapGroupName?: string;
+  /**
    * Whether to create the AWS Config recorder (AWS::IAM::Role only), its role, delivery channel
    * and delivery bucket. A recorder is one per account and Region, so only the stage that owns
    * it sets this.
@@ -92,7 +100,7 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    */
   notificationSubscribers?: readonly SubscriberEntry[];
   /**
-   * Validated Telemetry_Config. in/app.ts loads it from the 	elemetryConfig context value or
+   * Validated Telemetry_Config. `composeStage` loads it from the `telemetryConfig` context value or
    * the default file.
    * @default - the default Telemetry_Config file
    */
@@ -780,6 +788,9 @@ export class SharedInfraStack extends cdk.Stack {
       opsBus: bus,
       registryTable,
       invocationLogGroup: bedrockLogGroup,
+      ...(props.bedrockLogTapGroupName === undefined
+        ? {}
+        : { tapLogGroupName: props.bedrockLogTapGroupName }),
       telemetryConfigJson: telemetryConfig.json,
       archiveBucket: resolveSinkPolicy(telemetryConfig.value).canonicalArchive.enabled
         ? bedrockOverflowBucket

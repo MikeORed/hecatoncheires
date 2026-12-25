@@ -92,6 +92,9 @@ pnpm --filter @hecaton/examples deploy --all
 | `-c deployWeb=true` | cdk context | Synthesizes `Hecaton-{Stage}-Web` (S3, CloudFront, hosted client). Off by default, refused on `prod` (D85). Needs `pnpm --filter @hecaton/web build` first |
 | `-c manageConfigRecorder=true` | cdk context | Required on every dev deploy, or the dev Config recorder is deleted |
 | `HECATON_LIVE_WEB=1` | env, with `HECATON_LIVE=1` | Adds `deployWeb=true` to the live deploy and runs `test/live/web-hosting.live.test.ts`. The live teardown deletes the Web stack before SharedInfra |
+| `-c manageBedrockLogging=false` | cdk context | The stage does not write the account Bedrock logging configuration. Required on `itest*` stages: `composeStage` throws without it (D103) |
+| `-c bedrockLogTapGroup=<log group>` | cdk context | Log_Tap: subscribes the stage's Enrichment_Lambda to another stage's invocation log group as well. Needs `manageBedrockLogging=false` (D103) |
+| `HECATON_LIVE_LOG_TAP=1` | env, with `HECATON_LIVE=1` | Adds the Log_Tap on the account logging owner's log group (dev) to the live deploy and runs the real-invocation step of `detection-and-speed.live.test.ts` |
 
 ## TypeScript Configuration
 
