@@ -9,7 +9,7 @@ import {
   type ProfileResolution,
 } from './derive-enriched-invocation.js';
 
-const FIXTURES = '../../../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/';
+const FIXTURES = '../../../../../test/fixtures/invocation-logs/';
 function fixture(name: string) {
   const path = fileURLToPath(new URL(`${FIXTURES}${name}.json`, import.meta.url));
   return RawInvocationRecordSchema.parse(JSON.parse(readFileSync(path, 'utf8')));

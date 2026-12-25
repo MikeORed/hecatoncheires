@@ -11,9 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * `@hecaton/core`, so `pnpm build` must run first.
  */
 const SCRIPT = fileURLToPath(new URL('./replay-telemetry.mjs', import.meta.url));
-const FIXTURES = fileURLToPath(
-  new URL('../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/', import.meta.url),
-);
+const FIXTURES = fileURLToPath(new URL('../../../test/fixtures/invocation-logs/', import.meta.url));
 const GOLDEN = fileURLToPath(
   new URL('../../core/src/domain/telemetry/__golden__/', import.meta.url),
 );

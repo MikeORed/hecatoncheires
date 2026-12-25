@@ -8,7 +8,7 @@ import { arbRawInvocationRecord } from '../test-generators/raw-invocation-record
 import { RawInvocationRecordSchema } from './raw-invocation-record.schema.js';
 
 const FIXTURE_DIR = fileURLToPath(
-  new URL('../../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/', import.meta.url),
+  new URL('../../../../test/fixtures/invocation-logs/', import.meta.url),
 );
 
 function readFixture(name: string): unknown {

@@ -32,24 +32,15 @@ import {
 import { encodeSubscriptionPayload } from '@hecaton/api';
 import { BUS_RULE_CONTRACT, NamingGenerator } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
-import { CDK_PACKAGE_DIR, MANAGED_SEED_PATH } from '../support/synth.js';
+import { INVOCATION_LOG_FIXTURES } from '../support/fixtures.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 
 interface Seed {
   configName: string;
 }
 
 const RECEIVE_TIMEOUT_MS = 90_000;
-const FIXTURE_PATH = join(
-  CDK_PACKAGE_DIR,
-  '..',
-  '..',
-  '.kiro',
-  'specs',
-  'phase-2-telemetry-pipeline',
-  'spike',
-  'fixtures',
-  'plain-invocation.json',
-);
+const FIXTURE_PATH = join(INVOCATION_LOG_FIXTURES, 'plain-invocation.json');
 /** Content_Fields text in the fixture; none may reach the captured event. */
 const CONTENT_SENTINELS = [
   'synthetic user prompt',

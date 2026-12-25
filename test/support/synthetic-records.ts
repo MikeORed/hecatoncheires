@@ -4,28 +4,13 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { encodeSubscriptionPayload } from '@hecaton/api';
+import { INVOCATION_LOG_FIXTURES } from './fixtures.js';
 
 export type JsonObject = Record<string, unknown>;
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-/**
- * shortcut: the fixtures live in a spec folder that spec 3.1-5 deletes; move them then
- * (recorded as a known gap, hardening-docs task 13).
- */
-export const SYNTHETIC_FIXTURE_DIR = resolve(
-  here,
-  '..',
-  '..',
-  '.kiro',
-  'specs',
-  'phase-2-telemetry-pipeline',
-  'spike',
-  'fixtures',
-);
+export const SYNTHETIC_FIXTURE_DIR = INVOCATION_LOG_FIXTURES;
 
 export function readBaseRecord(dir: string, name: string): JsonObject {
   return JSON.parse(readFileSync(join(dir, name), 'utf-8')) as JsonObject;

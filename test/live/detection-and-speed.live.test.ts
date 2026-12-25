@@ -50,9 +50,10 @@ import {
   MAX_OUTPUT_TOKENS_PER_INVOCATION,
   MAX_SYNTHETIC_RECORDS,
 } from './budget.js';
+import { INVOCATION_LOG_FIXTURES } from '../support/fixtures.js';
 import { LIVE_LOG_TAP_VARIABLE, isLiveLogTapEnabled } from '../support/live-guard.js';
 import { reserveInvocation } from '../support/spend-ledger.js';
-import { CDK_PACKAGE_DIR, MANAGED_SEED_PATH } from '../support/synth.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
@@ -99,17 +100,6 @@ const LOOKUP_TIMEOUT_MS = 60_000;
 const POLICY_TIMEOUT_MS = 5 * 60_000;
 const TEST_TIMEOUT_MS = 90 * 60_000;
 const TOOL_PERIOD_MARGIN_MS = 30_000;
-
-const FIXTURE_DIR = join(
-  CDK_PACKAGE_DIR,
-  '..',
-  '..',
-  '.kiro',
-  'specs',
-  'phase-2-telemetry-pipeline',
-  'spike',
-  'fixtures',
-);
 
 const ctx = inject('liveContext');
 const { stage, region, account } = ctx;
@@ -351,7 +341,7 @@ function countAlarmWait(): void {
 
 type JsonObject = Record<string, unknown>;
 function readFixture(name: string): JsonObject {
-  return JSON.parse(readFileSync(join(FIXTURE_DIR, name), 'utf-8')) as JsonObject;
+  return JSON.parse(readFileSync(join(INVOCATION_LOG_FIXTURES, name), 'utf-8')) as JsonObject;
 }
 
 /** One synthetic record: a fresh request id, the current time, and the itest profile. */

@@ -30,8 +30,9 @@ import {
 } from '@hecaton/core';
 import type { EnrichedInvocation } from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
+import { INVOCATION_LOG_FIXTURES } from '../support/fixtures.js';
 import { cfnOutputKey } from '../support/output-key.js';
-import { CDK_PACKAGE_DIR, MANAGED_SEED_PATH } from '../support/synth.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 interface Seed {
@@ -47,17 +48,7 @@ const LOOKUP_TIMEOUT_MS = 30_000;
 const LOOKUP_INTERVAL_MS = 2_000;
 const WINDOW_MARGIN_MS = 60_000;
 const SECONDS_PER_DAY = 86_400;
-const FIXTURE_PATH = join(
-  CDK_PACKAGE_DIR,
-  '..',
-  '..',
-  '.kiro',
-  'specs',
-  'phase-2-telemetry-pipeline',
-  'spike',
-  'fixtures',
-  'plain-invocation.json',
-);
+const FIXTURE_PATH = join(INVOCATION_LOG_FIXTURES, 'plain-invocation.json');
 /** Content_Fields text in the fixture; none may reach the store or the API bodies. */
 const CONTENT_SENTINELS = [
   'synthetic user prompt',

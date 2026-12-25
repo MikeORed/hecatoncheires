@@ -5,7 +5,7 @@ import type { TelemetryConfig } from '../../schemas/index.js';
 import type { ProfileResolution } from './derive-enriched-invocation.js';
 import { runTelemetryBatch } from './run-telemetry-batch.js';
 
-const FIXTURES = '../../../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/';
+const FIXTURES = '../../../../../test/fixtures/invocation-logs/';
 function raw(name: string): unknown {
   const path = fileURLToPath(new URL(`${FIXTURES}${name}.json`, import.meta.url));
   return JSON.parse(readFileSync(path, 'utf8'));

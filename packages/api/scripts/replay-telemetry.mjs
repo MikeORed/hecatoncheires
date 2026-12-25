@@ -37,7 +37,7 @@
  * Exit code: 0 on success, 1 for an unreadable input or invalid config, 2 for a usage error.
  *
  * Example: node packages/api/scripts/replay-telemetry.mjs \
- *   .kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/plain-invocation.json \
+ *   test/fixtures/invocation-logs/plain-invocation.json \
  *   --assume-config test-managed --format metrics
  */
 import { readFileSync } from 'node:fs';
