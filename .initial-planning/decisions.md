@@ -1028,3 +1028,10 @@ Alternatives: a pnpm override of the Strands SDK's pin to 3.1194.0 (runs the SDK
 Decided: 2026-12-25
 Code: `packages/examples/package.json`, `package.json`, `packages/api/package.json`, `packages/cdk/package.json`, `test/synth/repo-consistency.test.ts`.
 Supersedes: None.
+### D118: Phase 3.1 ends with a closeout spec (3.1-5) that collapses the tracking record
+Question: What happens to the specs, planning documents and code comments built up over Phases 1 to 3.1 once 3.1-3b and 3.1-4 are done?
+Decision: A final spec, 3.1-5, turns the record into current state. It tags the repository first, culls `.initial-planning/` and `.phase3-planning/` into product documents (architecture, key decisions, open and future items, limits) and renames the folder, deletes the closed specs, rewrites the steering files and the definition-of-done rule, and makes one comment pass that cuts tautological and history comments and dead spec links. It regroups the synth, contract, cross-package and live tests by feature instead of by spec, with a check-by-check map so no coverage is lost and one live run at the end. It also scans tracked files for the account ID, admin email and tokens, audits dependencies, and lists unused exports without deleting them. The spec removes itself in its last task. Reason: the specs, tracking tables and comments are now context that distracts agents and readers more than it informs them, and git history keeps them.
+Alternatives: keep everything and add a summary (the noise stays); delete without a tag (no way back); an `archive/` folder (the noise stays in the tree).
+Decided: 2026-12-25
+Code: None yet. Plan row 3.1-5 in `.phase3-planning/phase3-plan.md`.
+Supersedes: None.

@@ -86,25 +86,28 @@ export interface ModelPrice {
 
 const ANTHROPIC_PRICING_URL = 'https://platform.claude.com/docs/en/about-claude/pricing';
 const DATE_READ = '2026-12-25';
+const MODEL_PRICES_DATE_READ = '2026-12-26';
 
 /**
  * Prices per million tokens for every model of the example Seeds, keyed by model ID.
- * Base list prices read on 2026-12-25 from the Anthropic pricing page: Sonnet 4.6 3 and 15 USD,
- * Haiku 4.5 1 and 5 USD; times the regional premium of 1.1.
+ * Base list prices read on 2026-12-26 from the Anthropic pricing page: Sonnet 5.6 2 and 10 USD,
+ * Haiku 5.5 0.10 and 0.50 USD (prompts up to 100,000 tokens; the live prompts are far below it);
+ * times the regional premium of 1.1. Claude 4.7 and later models use a tokenizer that makes about
+ * 30 percent more tokens for the same text, so `INPUT_TOKEN_ESTIMATE` is re-measured in task 12.
  */
 export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = {
-  'us.anthropic.claude-sonnet-4-6': {
-    inputPerMTok: 3 * REGIONAL_ENDPOINT_PREMIUM,
-    outputPerMTok: 15 * REGIONAL_ENDPOINT_PREMIUM,
+  'us.anthropic.claude-sonnet-5-6': {
+    inputPerMTok: 2 * REGIONAL_ENDPOINT_PREMIUM,
+    outputPerMTok: 10 * REGIONAL_ENDPOINT_PREMIUM,
     source: ANTHROPIC_PRICING_URL,
-    dateRead: DATE_READ,
+    dateRead: MODEL_PRICES_DATE_READ,
     provenance: 'third-party-first-party-vendor',
   },
-  'us.anthropic.claude-haiku-4-5-20251001-v1:0': {
-    inputPerMTok: 1 * REGIONAL_ENDPOINT_PREMIUM,
-    outputPerMTok: 5 * REGIONAL_ENDPOINT_PREMIUM,
+  'us.anthropic.claude-haiku-5-5': {
+    inputPerMTok: 0.1 * REGIONAL_ENDPOINT_PREMIUM,
+    outputPerMTok: 0.5 * REGIONAL_ENDPOINT_PREMIUM,
     source: ANTHROPIC_PRICING_URL,
-    dateRead: DATE_READ,
+    dateRead: MODEL_PRICES_DATE_READ,
     provenance: 'third-party-first-party-vendor',
   },
 };
