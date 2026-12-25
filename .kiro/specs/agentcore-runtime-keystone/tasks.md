@@ -242,18 +242,18 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
   - Record the results in `notes.md`
   - _Requirements: 5.4, 11.1, 11.2, 11.3_
 
-- [ ] 12. Itest live run
+- [x] 12. Itest live run
   - With approval of the cost, run `HECATON_LIVE=1 HECATON_LIVE_LOG_TAP=1 pnpm test:live`, with `HECATON_LIVE_WEB=1` if the user wants the web file too
   - All live files must pass, including `runtime-agent` and `spend-backstop`. Record the Spend_Ledger totals, the measured input tokens against `INPUT_TOKEN_ESTIMATE`, and the Spend_Bound in `notes.md`. If the measured input exceeds the estimate, raise it in `budget.ts` and run `pnpm test:synth` again
   - After teardown, confirm with the AWS CLI that no `Hecaton-Itest-*` stack, itest runtime, itest budget or itest runtime log group remains
   - _Requirements: 5.4, 7.1, 9.11, 9.12, 9.13, 11.4, 11.5, 11.6, 11.7_
 
-- [ ] 13. Definition of done
+- [x] 13. Definition of done
   - [x] 13.1 Record the decisions
     - Append a section per K1 to K14 to `.initial-planning/decisions.md` with the next free D numbers. K1 supersedes D45 and K2 amends the timing in D93. Add a section for any decision taken at a stop gate in tasks 10 or 11 (the task 1.3 gate is K14)
     - _Requirements: 12.3_
-  - [ ] 13.2 Update the register
-    - Done 2026-12-25: K4 closed gap (GAP-P3-67), K8 and K14 open gaps (GAP-P3-65, GAP-P3-66), per-principal filter deferral (DEF-P3-45), GAP-P3-68 (prices), the re-evaluation rows, the DEF-P3-01 review, the S18 note. Remaining (pending live proof of tasks 11 and 12): close GAP-P3-59 and GAP-P3-60, close S18 in its section and in the Phase 3 plan stragglers table
+  - [x] 13.2 Update the register
+    - Done 2026-12-25: K4 closed gap (GAP-P3-67), K8 and K14 open gaps (GAP-P3-65, GAP-P3-66), per-principal filter deferral (DEF-P3-45), GAP-P3-68 (prices), the re-evaluation rows, the DEF-P3-01 review, the S18 note. After tasks 11 and 12 (2026-12-25): GAP-P3-59 and GAP-P3-60 closed with the live evidence, S18 closed in its section and in the Phase 3 plan stragglers table, and the gaps found during the AWS tasks recorded (GAP-P3-69, DEF-P3-46, GAP-P3-70 and GAP-P3-71, the last two closed)
     - In `architecture.md`, close GAP-P3-59 and GAP-P3-60 with the date and the evidence from tasks 11 and 12
     - Add a closed gap row for the guardrail condition that compared the bare ID (K4)
     - Add an open gap row for re-arm after a budget trip while spend is still over budget (K8), with its trigger
@@ -264,8 +264,9 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Review DEF-P3-01 and record whether its second-pattern trigger fired
     - Record any other deferral with its reason and target, and any other gap found during this spec
     - _Requirements: 12.4, 12.5, 12.6, 12.7, 12.8, 12.10_
-  - [ ] 13.3 Update the status documents and steering
-    - Done 2026-12-25: structure.md, 	ech.md. Remaining (pending live proof of tasks 11 and 12): mark 3.1-3b delivered in the README status table, Hecatoncheires.md, phase3-plan.md and the rchitecture.md Next steps, and update product.md`n    - Update the README status table, `Hecatoncheires.md`, the 3.1-3b marker row and section 2 of `phase3-plan.md`, and the `architecture.md` Next steps, to mark 3.1-3b delivered
+  - [x] 13.3 Update the status documents and steering
+    - Done 2026-12-25: `structure.md` and `tech.md` before the AWS tasks; after tasks 11 and 12, 3.1-3b marked delivered in the README status table and prose, `Hecatoncheires.md` (status, milestone, P3-12, log), `phase3-plan.md` (section 2 summary, marker heading and row, S18 rows, risk row) and the `architecture.md` Next steps, and `product.md` updated (harness table, Runtime delivered, S18 closed)
+    - Update the README status table, `Hecatoncheires.md`, the 3.1-3b marker row and section 2 of `phase3-plan.md`, and the `architecture.md` Next steps, to mark 3.1-3b delivered
     - Update `.kiro/steering/structure.md` (the Runtime stack, `agents/runtime-strands`, the spend backstop construct, the `budget-trip.event` handler), `.kiro/steering/tech.md` (`@strands-agents/sdk`, the `spendBudgetUsd` context key) and `.kiro/steering/product.md` (the Runtime harness delivered, S18 closed)
     - _Requirements: 12.9_
   - [x] 13.4 Run the final checks
