@@ -75,13 +75,13 @@ function buildFacts(paths: readonly string[]): RepoFacts {
     if (manifest === 'package.json') rootScripts = scripts;
     else if (json.name) packageScripts.set(json.name, scripts);
   }
-  const architecture = read('.initial-planning/architecture.md');
+  const architecture = read('docs/product/architecture.md');
   const registerIds = new Set(
     [...architecture.matchAll(/^\| ((?:DEF|GAP)-P[23]-\d{2}|G-\d{2}) \|/gm)].map(
       (m) => m[1] as string,
     ),
   );
-  const decisions = read('.initial-planning/decisions.md');
+  const decisions = read('docs/product/decisions.md');
   const decisionIds = new Set(
     [...decisions.matchAll(/^### (D\d{2,3}):/gm)].map((m) => m[1] as string),
   );
@@ -420,18 +420,18 @@ describe('Doc_Reference_Check (operations documents)', () => {
     }
 
     // Architecture: no table under "Verified limits", and a link to the Limits_Doc.
-    const architecture = read('.initial-planning/architecture.md');
+    const architecture = read('docs/product/architecture.md');
     if (parseMarkdownTable(architecture, 'Verified limits').length > 0) {
       failures.push({
-        file: '.initial-planning/architecture.md',
+        file: 'docs/product/architecture.md',
         line: 0,
         kind: 'link',
         reference: 'Verified limits still holds a table',
       });
     }
-    if (!linkedPaths('.initial-planning/architecture.md', architecture).has(LIMITS)) {
+    if (!linkedPaths('docs/product/architecture.md', architecture).has(LIMITS)) {
       failures.push({
-        file: '.initial-planning/architecture.md',
+        file: 'docs/product/architecture.md',
         line: 0,
         kind: 'link',
         reference: `missing link to ${LIMITS}`,

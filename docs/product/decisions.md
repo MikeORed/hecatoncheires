@@ -16,7 +16,7 @@ status: Active
 
 Decisions that have closed, with the question each one answered and where the answer now lives in code. The three sibling documents in this folder describe the design; this one records what was settled and when.
 
-Related: [Hecatoncheires.md](./Hecatoncheires.md), [architecture.md](./architecture.md), [diagrams.md](./diagrams.md).
+Related: [Hecatoncheires.md](../../.initial-planning/Hecatoncheires.md), [architecture.md](./architecture.md), [diagrams.md](./diagrams.md).
 
 ### The capability shape catalog is four frozen shapes carrying risk tiers
 

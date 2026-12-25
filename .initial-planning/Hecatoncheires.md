@@ -12,7 +12,7 @@ status: Active
 >
 > Review this document at each milestone date in the milestone table, and again whenever a milestone moves. Update the status line, the progress figure, and the weekly log in the same pass, or the three drift apart.
 >
-> Task and success-criteria checkboxes below record the plan as it stood when each list was written. Some items were superseded rather than completed. Closed decisions live in [decisions.md](./decisions.md).
+> Task and success-criteria checkboxes below record the plan as it stood when each list was written. Some items were superseded rather than completed. Closed decisions live in [decisions.md](../docs/product/decisions.md).
 
 > [!info] Definition  
 > A Project exists to ship a **finite outcome** inside 3–12 weeks.
@@ -82,7 +82,7 @@ Two workstreams under one project:
 
 ## Tasks
 
-Decisions that closed after these lists were written are recorded in [decisions.md](./decisions.md). Some items below were superseded rather than completed.
+Decisions that closed after these lists were written are recorded in [decisions.md](../docs/product/decisions.md). Some items below were superseded rather than completed.
 
 **Immediate (Requirements Phase):**
 
@@ -91,24 +91,24 @@ Decisions that closed after these lists were written are recorded in [decisions.
 - [x] Identify and resolve architectural decisions
 - [x] Confirm invocation log ToolUse emission across APIs
 - [x] Derive formal requirements from exploration findings
-- [x] Sketch component diagrams (see [diagrams.md](./diagrams.md) -- mermaid, 9 diagrams)
+- [x] Sketch component diagrams (see [diagrams.md](../docs/product/diagrams.md) -- mermaid, 9 diagrams)
 - [ ] Define CDK construct interfaces (props, methods, outputs per L3)
 - [ ] Define AppConfig schemas (agent configs + runtime tunables)
 - [ ] Identify AWS service limits that could constrain the design
 
 **Phase 1: Identity + Boundaries + Basic Safety**
 
-> Harness types are distributed as per-phase keystones, not built as a block in Phase 1. The managed harness is Phase 1's keystone. As revised on 2026-12-21 (D11 in [decisions.md](./decisions.md)), the AgentCore Runtime keystone moves to Phase 3.1 and lands before Phase 4, and the OpenClaw keystone is deferred with no phase assigned, so it no longer closes Phase 2. What each keystone gates is the live validation against external infra, not the harness code: the stack subclass and seed for OpenClaw and Runtime are cheap and in-project and can be written ahead of their keystone. See the keystone-sequencing decision in [decisions.md](./decisions.md), which D11 supersedes in part.
+> Harness types are distributed as per-phase keystones, not built as a block in Phase 1. The managed harness is Phase 1's keystone. As revised on 2026-12-21 (D11 in [decisions.md](../docs/product/decisions.md)), the AgentCore Runtime keystone moves to Phase 3.1 and lands before Phase 4, and the OpenClaw keystone is deferred with no phase assigned, so it no longer closes Phase 2. What each keystone gates is the live validation against external infra, not the harness code: the stack subclass and seed for OpenClaw and Runtime are cheap and in-project and can be written ahead of their keystone. See the keystone-sequencing decision in [decisions.md](../docs/product/decisions.md), which D11 supersedes in part.
 
 > [!note] Verified against the repository only
-> On 2026-12-19 this checklist was verified against the repository at commit `6910777`, not against a deployed stage. An item is checked only when source code, automated tests, or synth-tier tests hold evidence for it, and the paths under each item are that evidence. A superseded item is checked when the replacement named in [decisions.md](./decisions.md) exists. The deployed state of any stage, AWS API responses, and live-tier results were not used as evidence. Each unchecked item states whether its evidence is missing from the repository or can only be established by a deployed run.
+> On 2026-12-19 this checklist was verified against the repository at commit `6910777`, not against a deployed stage. An item is checked only when source code, automated tests, or synth-tier tests hold evidence for it, and the paths under each item are that evidence. A superseded item is checked when the replacement named in [decisions.md](../docs/product/decisions.md) exists. The deployed state of any stage, AWS API responses, and live-tier results were not used as evidence. Each unchecked item states whether its evidence is missing from the repository or can only be established by a deployed run.
 
 - [x] `AgentTypeHarness` base construct (must generalize past the managed case; the OpenClaw external-principal trust policy is the real test of this)
-  - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](./decisions.md). Replacement: the abstract `AgentConfigStack` in `packages/cdk/lib/stacks/agent-config.stack.ts`. `packages/cdk/test/stacks/agent-config.stack.test.ts` synthesizes it for all three agent types, including the OpenClaw external-principal trust policy. No OpenClaw stack subclass exists yet (keystone decision of 2026-09-21).
+  - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](../docs/product/decisions.md). Replacement: the abstract `AgentConfigStack` in `packages/cdk/lib/stacks/agent-config.stack.ts`. `packages/cdk/test/stacks/agent-config.stack.test.ts` synthesizes it for all three agent types, including the OpenClaw external-principal trust policy. No OpenClaw stack subclass exists yet (keystone decision of 2026-09-21).
 - [x] `AgentCoreManagedHarness` extension (primary test rig -- built first)
-  - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](./decisions.md). Replacement: `AgentCoreManagedStack` in `packages/cdk/lib/stacks/agentcore-managed.stack.ts`, which extends `AgentConfigStack` and adds the `CfnHarness`. Test: `packages/cdk/test/stacks/agentcore-managed.stack.test.ts`.
+  - Superseded by "The harness abstraction is CDK stack inheritance, not an L3 construct" (decided 2026-07-22) in [decisions.md](../docs/product/decisions.md). Replacement: `AgentCoreManagedStack` in `packages/cdk/lib/stacks/agentcore-managed.stack.ts`, which extends `AgentConfigStack` and adds the `CfnHarness`. Test: `packages/cdk/test/stacks/agentcore-managed.stack.test.ts`.
 - [x] IAM roles with condition keys (must use assigned profile + guardrail)
-  - Closed out by D16, "The guardrail condition applies only to `openclaw` agents" (decided 2026-12-21) in [decisions.md](./decisions.md). The item is checked as reconciled: the profile condition applies to every agent type and the guardrail condition to `openclaw` roles only. The evidence below is unchanged.
+  - Closed out by D16, "The guardrail condition applies only to `openclaw` agents" (decided 2026-12-21) in [decisions.md](../docs/product/decisions.md). The item is checked as reconciled: the profile condition applies to every agent type and the guardrail condition to `openclaw` roles only. The evidence below is unchanged.
   - Evidence: the guardrail condition on managed-harness roles is absent by design. The profile condition exists for every agent type. The permission boundary in `packages/cdk/lib/constructs/agent-identity.construct.ts` allows invocation only on the assigned profile ARNs and gates foundation models on `bedrock:InferenceProfileArn`. The `bedrock:GuardrailIdentifier` condition is applied only when `agentType` is `openclaw`; both conditions are tested in `packages/cdk/test/constructs/agent-identity.property.test.ts`. Managed and runtime roles omit the guardrail condition by design, because the harness makes internal model calls without a guardrail identifier and the condition would deny them. `packages/cdk/test/stacks/agent-config.stack.test.ts` asserts its absence. The managed harness attaches the guardrail in its model configuration instead (`packages/cdk/lib/stacks/agentcore-managed.stack.ts`), which is not an IAM condition.
   - Earlier close-out (2026-12-19, superseded by D16): unchecked, because the item required both conditions on every role and no decision recorded the narrower rule.
 - [x] Permission Boundaries on all agent roles
@@ -120,26 +120,26 @@ Decisions that closed after these lists were written are recorded in [decisions.
 - [x] Three-layer role model (boundary / base config / operating policy)
   - Evidence: `packages/cdk/lib/constructs/agent-identity.construct.ts` creates the boundary, the `BasePolicy` inline policy, and the `OperatingPolicy` inline policy, whose resting state is the `DenyByDefault` statement. Test: the deny-by-default property in `packages/cdk/test/constructs/agent-identity.property.test.ts`.
 - [x] AppConfig: config store + tunables (thresholds, feature flags)
-  - Evidence: the AppConfig application and environment in `packages/cdk/lib/stacks/shared-infra.stack.ts`, and the per-config configuration profile, hosted version (thresholds and feature flags), and deployment in `packages/cdk/lib/stacks/agent-config.stack.ts`. Tests: `packages/cdk/test/stacks/agent-config.stack.test.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`. The tunables are written at deploy time only, and no handler reads them yet (see [architecture.md](./architecture.md)).
-- [x] Grant ledger for live capability-shape state (schema recorded in [decisions.md](./decisions.md))
+  - Evidence: the AppConfig application and environment in `packages/cdk/lib/stacks/shared-infra.stack.ts`, and the per-config configuration profile, hosted version (thresholds and feature flags), and deployment in `packages/cdk/lib/stacks/agent-config.stack.ts`. Tests: `packages/cdk/test/stacks/agent-config.stack.test.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`. The tunables are written at deploy time only, and no handler reads them yet (see [architecture.md](../docs/product/architecture.md)).
+- [x] Grant ledger for live capability-shape state (schema recorded in [decisions.md](../docs/product/decisions.md))
   - Evidence: `GrantLedgerTable` in `packages/cdk/lib/stacks/shared-infra.stack.ts` and `packages/api/src/adapters/dynamo/grant-ledger.adapter.ts`. Tests: `packages/api/src/adapters/dynamo/grant-ledger.adapter.test.ts`, `packages/cdk/test/stacks/shared-infra.stack.test.ts`.
 - [x] Capability shape catalog (risk-tier bundles) + core invocation shape
   - Evidence: `SHAPE_CATALOG` in `packages/core/src/config/shape-catalog.ts`, four frozen shapes with risk tiers, including `core-invocation`. Test: `packages/core/src/config/shape-catalog.test.ts`.
 - [x] `AgentPolicyModulator`: operating-policy grant/revoke engine (a breaker trip writes a deny-all operating policy)
-  - Closed out by D12, "A breaker trip stays deny-all, re-arm rewrites from the ledger, and state is readable through the API" (decided 2026-12-21) in [decisions.md](./decisions.md). The breaker writes a deny-all operating policy instead of revoking `core-invocation`, and the item is checked as reconciled to that behavior. Re-arm and the breaker state read are not built; they belong to Spec B.
+  - Closed out by D12, "A breaker trip stays deny-all, re-arm rewrites from the ledger, and state is readable through the API" (decided 2026-12-21) in [decisions.md](../docs/product/decisions.md). The breaker writes a deny-all operating policy instead of revoking `core-invocation`, and the item is checked as reconciled to that behavior. Re-arm and the breaker state read are not built; they belong to Spec B.
   - Evidence: grant and revoke exist in `packages/api/src/use-cases/grant-shape.ts` and `packages/api/src/use-cases/revoke-shape.ts`, deployed as Lambdas in `packages/cdk/lib/stacks/shared-infra.stack.ts`. The construct in `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts` holds the alarms and the registry seed. The breaker in `packages/api/src/use-cases/trip-breaker.ts` writes a deny-all operating policy instead of revoking `core-invocation`, and `packages/api/src/use-cases/trip-breaker.test.ts` asserts the deny-all document.
 - [x] Seed initial configurations via CDK
   - Evidence: `packages/examples/seeds/example-agentcore-managed.json`, and `packages/cdk/lib/app/compose-stage.ts` (called by `packages/examples/bin/app.ts`), which creates one stack per `agentcore-managed` seed. `test/synth/cross-stack.test.ts` synthesizes the app and asserts that at least one agent stack exists.
 - [x] SNS notification topic + email subscription
-  - Evidence: the topic is `NotificationTopic` in `packages/cdk/lib/stacks/shared-infra.stack.ts`, and subscribers come from the opt-in `notificationSubscribers` prop of the same stack (tests: `packages/cdk/test/stacks/shared-infra.stack.test.ts`). DEF-P2-01 in the "Phase 2 deferrals (tracked)" table of [architecture.md](./architecture.md) closed on 2026-12-20 (Task 9.4): dev was redeployed with one confirmed email subscriber, and a real token-alarm trip published one SNS message that was delivered and confirmed by email.
+  - Evidence: the topic is `NotificationTopic` in `packages/cdk/lib/stacks/shared-infra.stack.ts`, and subscribers come from the opt-in `notificationSubscribers` prop of the same stack (tests: `packages/cdk/test/stacks/shared-infra.stack.test.ts`). DEF-P2-01 in the "Phase 2 deferrals (tracked)" table of [architecture.md](../docs/product/architecture.md) closed on 2026-12-20 (Task 9.4): dev was redeployed with one confirmed email subscriber, and a real token-alarm trip published one SNS message that was delivered and confirmed by email.
 - [x] Drift detection Lambda (CloudTrail -> tag check -> alert)
-  - Resolved on 2026-12-22 by P3-8 (Spec F, D42). The tag check is the Config Rule `hecaton-{stage}-agent-role-drift`, which finds a missing or wrong tag or a missing permissions boundary on an agent role. The CloudTrail path and the Config Rule are complementary, and the "Drift detection" section of [architecture.md](./architecture.md#drift-detection) states what each misses. Live-verified on itest, 82 s and 92 s from tag removal to `NON_COMPLIANT`. The rest of this item is the state before that close-out.
+  - Resolved on 2026-12-22 by P3-8 (Spec F, D42). The tag check is the Config Rule `hecaton-{stage}-agent-role-drift`, which finds a missing or wrong tag or a missing permissions boundary on an agent role. The CloudTrail path and the Config Rule are complementary, and the "Drift detection" section of [architecture.md](../docs/product/architecture.md#drift-detection) states what each misses. Live-verified on itest, 82 s and 92 s from tag removal to `NON_COMPLIANT`. The rest of this item is the state before that close-out.
   - Before 2026-12-22, missing from the repository: the tag check. The CloudTrail rule (`DriftDetectionRule` in `packages/cdk/lib/stacks/shared-infra.stack.ts`) matches role-policy and boundary changes on roles named `hecaton-{stage}-*`. `packages/api/src/handlers/drift-detect.event.ts` alerts through the ops bus and SNS when the modifying principal is not in `KNOWN_PRINCIPALS`. Neither reads a role tag.
   - Close-out decision: unchecked, because the item names a tag check, and the repository filters by role-name prefix and modifying principal instead. The tag check moves to P3-8 (Config Rule supplement for drift detection), scheduled in Spec F.
 - [x] Enable Bedrock Invocation Logs (account-level)
   - Evidence: the `BedrockLoggingConfig` custom resource in `packages/cdk/lib/stacks/shared-infra.stack.ts` calls `PutModelInvocationLoggingConfiguration` with the stage log group and overflow bucket when `manageBedrockLogging` is enabled, which is the default. Test: `test/synth/logging-switch.test.ts`. The effect on the account was not verified, because that needs a deployed run.
 - [x] Deploy to test account, invoke managed harness, verify governance + grant/revoke fires
-  - Evidence: the live tier ran on 2026-12-20 and passed 7 of 7 tests on an isolated `itest` stage (see the Phase 2 note below and the "Live tier" entry in [architecture.md](./architecture.md)). `test/live/governed-fleet.live.test.ts` covers deny-at-rest, a grant through the API, a governed harness invoke, and the breaker trip that removes invocation permission. The result is a dated run record, not repository-checked evidence.
+  - Evidence: the live tier ran on 2026-12-20 and passed 7 of 7 tests on an isolated `itest` stage (see the Phase 2 note below and the "Live tier" entry in [architecture.md](../docs/product/architecture.md)). `test/live/governed-fleet.live.test.ts` covers deny-at-rest, a grant through the API, a governed harness invoke, and the breaker trip that removes invocation permission. The result is a dated run record, not repository-checked evidence.
 
 **Phase 2: Telemetry Pipeline + Ops Bus + Dashboard**
 
@@ -165,13 +165,13 @@ Not delivered, or delivered in part:
 - [ ] SQS routing from enrichment to downstream consumers
   - Deferred. No consumer queue exists. Enriched events are on the ops bus and its archive. The Failure_Destination queue and the Routing_DLQ exist for failures only.
 - [ ] S3 log partitioning for Athena query (by date and config)
-  - Deferred, with Athena, Glue, and Bedrock native S3 full-log delivery. The intended key layout is recorded as a design note in [architecture.md](./architecture.md).
+  - Deferred, with Athena, Glue, and Bedrock native S3 full-log delivery. The intended key layout is recorded as a design note in [architecture.md](../docs/product/architecture.md).
 - [ ] Additional SNS subscriptions (Slack, PagerDuty, webhook) on the ops-bus delivery rule
   - Partly delivered. The `https` protocol covers a plain webhook. No Slack or PagerDuty integration was built or tested.
 - [x] Re-arm of a tripped breaker in the registry
   - Defect found on 2026-12-20. Closed by the Phase 3 re-arm path (P3-2, Spec B), delivered and live-verified on itest on 2026-12-21.
 
-Other deferrals are listed with their reasons in the Deferred_Items_Record in [architecture.md](./architecture.md): sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config.
+Other deferrals are listed with their reasons in the Deferred_Items_Record in [architecture.md](../docs/product/architecture.md): sensitive-tool flagging, the breaker trigger, the pipeline-speed breaker, per-config drill-down dashboards, the armed or tripped state widget, and AppConfig hot reload of the Telemetry_Config.
 
 Keystone:
 
@@ -182,13 +182,13 @@ Keystone:
 **Phase 3: Advanced Control + Hardening**
 
 > [!note] Phase 3 is split into a core and Phase 3.1
-> Scoped on 2026-12-21 (see D10, D11 and D14 in [decisions.md](./decisions.md)). Phase 3 core is Specs A to F. Phase 3.1 holds the items that need an operator UI, an external container, or spend, and it lands before Phase 4. Status values: `delivered`, `planned`, `deferred`.
+> Scoped on 2026-12-21 (see D10, D11 and D14 in [decisions.md](../docs/product/decisions.md)). Phase 3 core is Specs A to F. Phase 3.1 holds the items that need an operator UI, an external container, or spend, and it lands before Phase 4. Status values: `delivered`, `planned`, `deferred`.
 
 Phase 3 items:
 
 | ID    | Item                                                           | Placement | Status                                                                                                                         |
 | ----- | -------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| P3-1  | Adjacent AWS services evaluation                               | Spec A    | delivered (research only; section "Adjacent AWS services evaluation" in [architecture.md](./architecture.md), verdicts in D14) |
+| P3-1  | Adjacent AWS services evaluation                               | Spec A    | delivered (research only; section "Adjacent AWS services evaluation" in [architecture.md](../docs/product/architecture.md), verdicts in D14) |
 | P3-2  | Breaker re-arm path                                            | Spec B    | delivered (live-verified on itest, 2026-12-21)                                                                                 |
 | P3-3  | Time-boxed capability grants with auto-revocation              | Spec C    | delivered (live-verified on itest, 2026-12-21)                                                                                 |
 | P3-4  | Sensitive-tool detection in the enrichment Lambda              | Spec E    | delivered (live-verified on itest, 2026-12-22)                                                                                 |
@@ -206,7 +206,7 @@ Spec A also holds the multi-profile Profile_Condition fix (closes DEF-P2-08), th
 Core Phase 3 (Specs A to F):
 
 - [x] P3-1: Evaluate adjacent AWS services before design (Spec A)
-  - Delivered as research only. The evaluation section in [architecture.md](./architecture.md) narrows decision D8 and feeds the designs of P3-2, P3-4 and P3-7. The snapshot section it evaluates is dated 2026-12-20.
+  - Delivered as research only. The evaluation section in [architecture.md](../docs/product/architecture.md) narrows decision D8 and feeds the designs of P3-2, P3-4 and P3-7. The snapshot section it evaluates is dated 2026-12-20.
 - [x] P3-2: Breaker re-arm path (Spec B)
   - Closes the Phase 2 defect where nothing writes `breakerState='armed'` after a trip.
   - Delivered: `POST /breakers/rearm` rewrites the operating policy from the ledger, refuses with 409 while the alarm is in ALARM, and publishes a `BreakerRearmed` notification. `GET /breakers` reads the breaker state. Direction from D12.
@@ -217,20 +217,20 @@ Core Phase 3 (Specs A to F):
   - Delivered. A catalog in the Telemetry_Config marks tool names as `notify` or `trip`. The record carries `notifyToolCount` and `tripToolCount` (additive fields). A `trip` entry feeds a Tool_Alarm in the Composite_Alarm, and a `notify` entry fires an SNS message through a fourth bus rule. Detection is detective: a tool request in the log is not proof the tool ran, and a trip removes capability for later calls only.
 - [x] P3-5: Pipeline-speed circuit breaker, supplements the Phase 1 alarms (Spec E)
   - Delivered with the log delivery floor documented (D13). A Speed_Alarm on the `Invocations` projection joins the Composite_Alarm, and a `LogDeliveryLagMs` metric makes the delay observable. The default threshold is 300 records per 60 s, overridable per stage or per config.
-  - Live-verified on the itest stage on 2026-12-22 (`detection-and-speed.live.test.ts` passed, teardown removed the stage). Measured: 49 s from send to deny for a 25-record burst, and a Detection_Floor of about 110 s. Limits are in the Detection limitations section of [architecture.md](./architecture.md#detection-limitations).
+  - Live-verified on the itest stage on 2026-12-22 (`detection-and-speed.live.test.ts` passed, teardown removed the stage). Measured: 49 s from send to deny for a 25-record burst, and a Detection_Floor of about 110 s. Limits are in the Detection limitations section of [architecture.md](../docs/product/architecture.md#detection-limitations).
   - Spec E closed S7 and S19, decided Q9 and Q10 (deploy-time config, no AppConfig), closed S8 and S9 as not planned, and left S18 open (revisit trigger: Phase 3.1 load testing, P3-11).
 - [x] P3-7: Persistence and queryability of the Phase 2 output, as a delivered component (Spec D)
   - Spec D is done. Delivered: a DynamoDB invocation store (`hecaton-{stage}-invocation-store`) fed by a required sink in the enrichment Lambda, a time-window read per config, a lookup by request ID, and `GET /invocations` and `GET /invocations/{requestId}` behind the API key. Records expire on a `ttl` after the retention window (30 days by default). Content_Fields stay out of the store.
   - Live-verified on the itest stage on 2026-12-21 (`invocation-store.live.test.ts` passed, teardown removed the table).
   - Next consumer: Spec E (P3-4, P3-5), which reads this store and adds the guardrail and tool access paths it needs.
   - Phase 2 puts Enriched_Events on the ops bus and its archive, and nothing can browse or query them as records. The CloudWatch dashboard shows aggregate metrics only. The controls in this phase (sensitive-tool detection, the breaker trigger, the pipeline-speed breaker) need durable, queryable storage of the enriched records.
-  - Scope: a durable store with a partitioned layout and a query path, with a defined retention and access rule. The store technology is not chosen here. Athena and Glue over the `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` layout (DEF-P2-09, [architecture.md](./architecture.md)) is one candidate. A consumer path from the ops bus (DEF-P2-11) is expected to feed it.
+  - Scope: a durable store with a partitioned layout and a query path, with a defined retention and access rule. The store technology is not chosen here. Athena and Glue over the `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` layout (DEF-P2-09, [architecture.md](../docs/product/architecture.md)) is one candidate. A consumer path from the ops bus (DEF-P2-11) is expected to feed it.
   - Content_Fields stay out of the store unless the data-handling decision in DEF-P2-10 is taken.
 - [x] P3-8: Config Rule supplement for drift detection, hardens the CloudTrail-based approach and carries the Phase 1 tag check (Spec F)
   - Delivered. A custom Config rule (`hecaton-{stage}-agent-role-drift`) runs the `evaluate-role-drift` Lambda. The pure core function `evaluateRoleCompliance` checks the four Required_Tag_Set tags and the permissions boundary of agent roles. The Lambda reports to AWS Config, and for a `NON_COMPLIANT` role it emits `drift.state-detected`, which a fifth bus rule routes to the Notification_Topic. The CloudTrail path stays, and the two are complementary (D42). The recorder is a switch, `manageConfigRecorder`, default off, with dev as the owner (D43).
   - Live-verified on the itest stage on 2026-12-22 (close-out run, 15 of 15 tests passed): `NON_COMPLIANT` 82 s and 92 s after a tag removal (two runs), `COMPLIANT` 132 s after the restore. Both figures include the recorder delay.
   - Also closed in Spec F: DEF-P3-02 (the per-profile scenario now runs with two bindings), DEF-P3-04 (S17, a `GuardrailObservedCount` datapoint on dev, D46), GAP-P3-02 (event mapper dropped, D44), GAP-P3-04, GAP-P3-05, GAP-P3-06, GAP-P3-12, GAP-P3-13 and GAP-P3-25. GAP-P3-14 stays open. S18 stays open as an accepted risk (D45, revisit at P3-11).
-  - Limits: inline policy changes are not evaluated (the CloudTrail path covers them), repeated findings are not deduplicated (DEF-P3-28), an oversized configuration item is unprocessable (GAP-P3-26), and the `itest` drift scenario depends on the dev recorder (GAP-P3-29). Details are in the "Drift detection" section of [architecture.md](./architecture.md#drift-detection).
+  - Limits: inline policy changes are not evaluated (the CloudTrail path covers them), repeated findings are not deduplicated (DEF-P3-28), an oversized configuration item is unprocessable (GAP-P3-26), and the `itest` drift scenario depends on the dev recorder (GAP-P3-29). Details are in the "Drift detection" section of [architecture.md](../docs/product/architecture.md#drift-detection).
 
 Spec series and dependency order:
 
@@ -251,12 +251,12 @@ Undecided questions:
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
 | Grant expiry design (sweep, numeric TTL attribute, active-grant index)                                                                                                         | Spec C |
 | Extension rule for time-boxed grants                                                                                                                                           | Spec C |
-| ~~Telemetry store technology and feed path from the ops bus~~ Closed, see [D24 to D30](./decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope) | Spec D |
+| ~~Telemetry store technology and feed path from the ops bus~~ Closed, see [D24 to D30](../docs/product/decisions.md#d24-the-telemetry-store-is-a-new-dynamodb-table-with-a-generic-envelope) | Spec D |
 | ~~AppConfig runtime tunables consumer (no handler reads them today)~~ Closed by Spec E: deploy-time config, no AppConfig                                                       | Spec E |
 | Re-arm hardening details (actor identity, handling of expired grants)                                                                                                          | Spec B |
-| ~~Placement of P3-8 (Spec F is proposed)~~ Closed, see [D42](./decisions.md#d42-the-config-rule-is-a-custom-lambda-rule-with-its-own-event-type)                               | Spec F |
+| ~~Placement of P3-8 (Spec F is proposed)~~ Closed, see [D42](../docs/product/decisions.md#d42-the-config-rule-is-a-custom-lambda-rule-with-its-own-event-type)                               | Spec F |
 
-None of these is recorded as a decision in [decisions.md](./decisions.md). Each owning spec decides and records it.
+None of these is recorded as a decision in [decisions.md](../docs/product/decisions.md). Each owning spec decides and records it.
 
 **Phase 3.1: Operator Surface + Hardening Documents (lands before Phase 4)**
 
@@ -324,9 +324,9 @@ Items that don't fit neatly into Phases 1-4 but are known future needs. Collecte
 
 ### In this repository
 
-- [architecture.md](./architecture.md) -- CDK + monorepo project layout, clean-arch layering, construct interfaces (v2)
-- [diagrams.md](./diagrams.md) -- architecture diagrams (mermaid, 9 diagrams)
-- [decisions.md](./decisions.md) -- decisions record: closed questions, what was decided, where the code lives
+- [architecture.md](../docs/product/architecture.md) -- CDK + monorepo project layout, clean-arch layering, construct interfaces (v2)
+- [diagrams.md](../docs/product/diagrams.md) -- architecture diagrams (mermaid, 9 diagrams)
+- [decisions.md](../docs/product/decisions.md) -- decisions record: closed questions, what was decided, where the code lives
 
 ### Planning notes (private Obsidian vault, not published here)
 
