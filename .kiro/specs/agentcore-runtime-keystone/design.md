@@ -7,9 +7,9 @@ Spec 3.1-3b puts a custom-code agent under the governance plane and settles S18.
 1. A platform stack, `AgentCoreRuntimeStack`, that deploys one AgentCore Runtime per `agentcore-runtime` Seed from a zip that esbuild builds at synth time.
 2. A Strands Agents TypeScript example agent in `@hecaton/examples`. It knows only the Agent_Contract.
 3. Identity fixes that the Runtime needs: the Runtime_Floor (GAP-P3-59), the trust source conditions (GAP-P3-60) and the guardrail condition compared against the guardrail ARN.
-4. Two S18 controls: a run-wide invocation cap in the live harness with a computed Spend_Bound, and an opt-in Spend_Budget whose notification trips every Breaker of the stage.
+4. Two S18 controls: a run-wide invocation cap in the live harness with a computed Spend_Bound, and an opt-in, account-wide Spend_Budget whose notification trips every Breaker of the stage.
 
-The work starts with the Zip_Spike (Requirement 1). It ran on dev on 2026-12-24 (`notes.md`, "Task 1.2 Zip_Spike results"), and task 1.3 folded its results into this design. Values the spike confirmed are marked **Spike: confirmed**. One check is still open: no real Spend_Budget notification has arrived yet, so the notification message format is marked **Spike: pending**.
+The work starts with the Zip_Spike (Requirement 1). It ran on dev on 2026-12-24 (`notes.md`, "Task 1.2 Zip_Spike results"), and task 1.3 folded its results into this design. Values the spike confirmed are marked **Spike: confirmed**. The notification message format is confirmed by a diagnosis budget without a principal filter (2026-12-25). The `IAM_PRINCIPAL` filter did not match the runtime role's spend, so by the user's Requirement 1.10 decision (2026-12-25, K14) the Spend_Budget is account-wide with no principal filter.
 
 ### Key decisions
 
@@ -30,6 +30,7 @@ Each K-row becomes a `decisions.md` section at close, with the next free D numbe
 | K11 | The Runtime_Agent catches Strands `MaxTokensError` and answers 200 with the text of its `partialMessage` and the stop reason `maxTokens`. Strands throws at the output token cap instead of returning a result, and the spike saw every capped call become a 5xx that AgentCore re-sent. (Task 1.3, user approved 2026-12-24.) | Answer 4xx at the cap (the live tier caps output at 64 tokens, so a normal answer that hits the cap would fail the test); let the error reach the 5xx path. |
 | K12 | The 403 `access-denied` mapping checks `err.cause.name` as well as `err.name`. Strands wraps the IAM deny in `ModelError`, whose `cause.name` is `AccessDeniedException`; `err.name` alone never is. (Task 1.3, user approved 2026-12-24.) | Match the error message text (fragile, and the message must not be returned). |
 | K13 | The Runtime_Floor does not allow `logs:PutResourcePolicy`. The AgentCore control plane session called it, was denied, and the Runtime still reached `READY`, logged and answered. Least privilege keeps it denied. (Task 1.3, user approved 2026-12-24.) | Allow it on `*` (an account-wide logs resource policy write that the Runtime does not need). |
+| K14 | The Spend_Budget is account-wide: an AI cost budget with the `USAGE_TYPE_GROUP` and `RECORD_TYPE` clauses and no `IAM_PRINCIPAL` clause. The per-principal filter is deferred because no accepted form matched the AgentCore role's assumed-role spend in the spike. On a shared account the budget counts every stage's Bedrock token spend, so a stage can trip on another stage's usage; this is recorded as a gap. (Requirement 1.10 gate, user decision 2026-12-25.) | Keep the `IAM_PRINCIPAL` `STARTS_WITH` filter (never matched); the role ARN `EQUALS` filter (0.0 USD observed; re-check later); defer the whole Spend_Budget (the unfiltered shape works end to end). |
 
 ## Architecture
 
@@ -92,7 +93,7 @@ A throwaway CDK app outside the repository, for example under `$env:TEMP\hecaton
 - **Role:** a spike role named `spike-runtime-agent-role`, outside the `hecaton-dev-` prefix, so that the dev drift paths ignore it. It carries the candidate Runtime_Floor without workload token actions, invoke on one application inference profile with the Guardrail_Condition, and `ApplyGuardrail`.
 - **Profile and guardrail:** one application inference profile and one guardrail.
 - **Runtime:** one `CfnRuntime` built from the esbuild-bundled Strands agent, following the documented zip path for Node.js, which allows a single esbuild-bundled file ([Direct code deployment for Node.js](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-get-started-code-deploy-node.html)).
-- **Budget path:** a 0.01 USD daily AI cost budget with the candidate principal filter, an SNS topic and an SQS queue subscribed to capture the notification.
+- **Budget path:** a 0.01 USD daily AI cost budget with the candidate principal filter (later dropped, K14), an SNS topic and an SQS queue subscribed to capture the notification.
 
 The spike recorded in `notes.md` (2026-12-24):
 
@@ -105,11 +106,11 @@ The spike recorded in `notes.md` (2026-12-24):
 | Whether the execution role reads the code object (needs `s3:GetObject` on the asset bucket) | Not needed. The service reads the object without the role. | Runtime_Floor |
 | Strands `BedrockModel` option names for the guardrail and max tokens; a guarded call passes the Guardrail_Condition with the ARN; an unguarded call is denied | `modelId`, `maxTokens`, `region`, `guardrailConfig: { guardrailIdentifier, guardrailVersion }`. Guarded call 200; unguarded call and a model outside the profiles denied (`ModelError`, `cause.name` `AccessDeniedException`, K12). At the cap Strands throws `MaxTokensError` (K11). | K4, K5, K11, K12 |
 | Whether `bedrock:GuardrailIdentifier` holds the ARN when the request passes the bare ID | Yes (K4). | K4 |
-| `AWS::Budgets::Budget` creates an AI cost budget (metric `PublicOnDemandCost`, Bedrock filter) and its accepted principal dimension key, value form (role ARN or assumed-role ARN) and match option; GA status from a first-party page | Created. Filter form under Spend backstop. Account AI cost budgets are GA; the IAM principal filter is documented in the GA account-budget flow. | Requirement 9.2 |
-| A real crossing of the 0.01 USD budget reaches the SQS queue; the message text, captured as a fixture | **Spike: pending.** About 0.045 USD was spent at 02:18 to 02:19 UTC on 2026-12-25. By 02:47 UTC the budget showed no actual spend and no message had arrived. The user chose to wait for the notification (task 1.3). | Budget_Tripper parser |
+| `AWS::Budgets::Budget` creates an AI cost budget (metric `PublicOnDemandCost`, Bedrock filter) and its accepted principal dimension key, value form (role ARN or assumed-role ARN) and match option; GA status from a first-party page | Created. Filter form under Spend backstop (account-wide, K14). Account AI cost budgets are GA; the IAM principal filter is documented in the GA account-budget flow. | Requirement 9.2 |
+| A real crossing of the 0.01 USD budget reaches the SQS queue; the message text, captured as a fixture | **Spike: confirmed for the account-wide budget (2026-12-25 diagnosis); principal filter not matched and deferred (K14).** The filtered budget never showed spend. An unfiltered budget of the same shape fired at 03:49:28 UTC, within a second of its creation, and its message is the fixture. The `IAM_PRINCIPAL` role-name (`STARTS_WITH`, `CONTAINS`) and role ARN (`EQUALS`) forms did not match the runtime role's assumed-role spend. The user resolved the Requirement 1.10 gate with the account-wide shape (K14). | Budget_Tripper parser |
 | Strands TypeScript SDK version and its `zod` peer range | `@strands-agents/sdk` 1.30.0, required peer `zod` `^4.5.4`, `engines.node` `>=22.0.0`. | Examples dependencies |
 
-Stop rules are those of Requirement 1.9 and 1.10. The 1.9 rule was not hit. The 1.10 rule was hit by the missing notification, and the user chose to wait instead of deferring the Spend_Budget. Tasks 8.1 to 8.4 and 9.5 wait for the fixture, and task 9.7 publishes it. The spike stack stays deployed until the notification is captured or the user ends the wait. It is then destroyed, and the Executor confirms no runtime, budget, role or queue remains (Requirement 1.11).
+Stop rules are those of Requirement 1.9 and 1.10. The 1.9 rule was not hit. The 1.10 rule was hit, and the user decided on 2026-12-25 to keep the Spend_Budget in scope as an account-wide budget with no principal filter (K14). The notification fixture exists, so tasks 8.1 to 8.4 and 9.5 are unblocked. The spike stack and the three diagnosis budgets are torn down in task 1.3 (Requirement 1.11).
 
 ### Core (`packages/core`)
 
@@ -309,18 +310,16 @@ The construct is created in `SharedInfraStack` only when `spendBudgetUsd` is def
 - **Topic:** `sns.Topic` named `budgetTopicName()`, with no customer-managed key, because the message carries no secret and a service publisher needs a key policy otherwise. The topic policy allows `sns:Publish` for `budgets.amazonaws.com` with `aws:SourceAccount` set to the stack's account.
 - **Budget:** `budgets.CfnBudget` named `spendBudgetName()`:
   - `budgetType: 'COST'`, `timeUnit: 'DAILY'`, `metrics: ['PublicOnDemandCost']`, `budgetLimit: { amount, unit: 'USD' }`.
-  - `filterExpression`: a top-level `And` of three `Dimensions` clauses, the form CloudFormation and the Budgets API accepted in the spike:
-
+  - `filterExpression`: a top-level `And` of two `Dimensions` clauses, with **no `IAM_PRINCIPAL` clause** (K14). This is the shape of the diagnosis budget `spike-runtime-ai-budget-nofilter`, proven end to end on 2026-12-25 (created, counted spend, SNS message):
     ```json
     { "And": [
       { "Dimensions": { "Key": "USAGE_TYPE_GROUP", "Values": ["Bedrock: Inference Model (Token)"] } },
-      { "Dimensions": { "Key": "RECORD_TYPE", "Values": ["Usage"], "MatchOptions": ["CONTAINS"] } },
-      { "Dimensions": { "Key": "IAM_PRINCIPAL", "Values": ["hecaton-{stage}-"], "MatchOptions": ["STARTS_WITH"] } }
+      { "Dimensions": { "Key": "RECORD_TYPE", "Values": ["Usage"], "MatchOptions": ["CONTAINS"] } }
     ] }
     ```
-
-    The first two clauses are required for an AI cost budget, and a `SERVICE` = `Amazon Bedrock` filter is refused. `IAM_PRINCIPAL` takes one of two forms: a role name without a path with `STARTS_WITH` or `CONTAINS` (an ARN or a value with `role/` is refused), or a role ARN with `EQUALS`. The stack uses the role name prefix `hecaton-{stage}-` with `STARTS_WITH`, the form the spike deployed (with the full spike role name), because one budget covers every Agent_Role of the stage and the role ARNs are not known to SharedInfra. CloudFormation's `Expression` has no `ProductAttributes` member, so the budget cannot filter by model or provider.
-    - **Spike: pending**: whether this filter matches the spend of the assumed-role sessions. The spike spent about 0.045 USD through the role, and 28 minutes later the budget still showed no actual spend. The check waits for a Budgets refresh (task 1.3).
+    Both clauses are required for an AI cost budget, and a `SERVICE` = `Amazon Bedrock` filter is refused. CloudFormation's `Expression` has no `ProductAttributes` member, so the budget cannot filter by model or provider.
+    - **Account-wide scope (K14).** The budget counts the Bedrock token spend of the whole account, not of the stage's Agent_Roles. On a shared account every stage's budget sees every stage's spend, so one stage's Breakers can trip on another stage's usage. Only the Budget_Tripper's budget-name match scopes the trip to the stage. This is a recorded gap.
+    - **Principal filter deferred (K14).** In the spike no accepted `IAM_PRINCIPAL` form (role name `STARTS_WITH` or `CONTAINS`, role ARN `EQUALS`) matched the runtime role's assumed-role spend over 25 minutes to 2 hours, while Cost Explorer showed about 0.21 USD under `arn:aws:sts::123456789012:assumed-role/spike-runtime-agent-role`. The assumed-role ARN is refused as a filter value. Revisit trigger: AWS documents or demonstrates that a role ARN filter matches assumed-role spend (re-check the `-arn` diagnosis budget after about a day).
   - `notificationsWithSubscribers`: `ACTUAL`, `GREATER_THAN`, 100 `PERCENTAGE`, with the topic as an SNS subscriber.
 - **Budget_Tripper:** a `NodejsFunction` named `lambdaName('budget-trip')` with entry `packages/api/src/handlers/budget-trip.event.ts`, the same runtime, architecture and bundling as the breaker Lambda, and environment variables for the breaker dependencies plus `SPEND_BUDGET_NAME`. Its permissions:
   - `iam:PutRolePolicy` on `arn:aws:iam::{account}:role/hecaton-{stage}-*-agent-role`.
@@ -333,7 +332,7 @@ The construct is created in `SharedInfraStack` only when `spendBudgetUsd` is def
 
 ### API (`packages/api`)
 
-- `adapters/sns/dto/budget-notification.dto.ts`: `parseBudgetNotification(event: unknown, budgetName: string): { kind: 'match' } | { kind: 'ignore'; reason: string }`. It accepts an SNS Lambda event and returns `match` when any record's `Sns.Message` or `Sns.Subject` contains `budgetName` as a whole token. Everything else is `ignore`, including a malformed event. The spike's captured message is stored as the fixture `adapters/sns/dto/__fixtures__/budget-notification.json`. **Spike: pending**: no message has arrived yet, so the whole-token match is designed against the budget name only, and tasks 8.1 to 8.4 check it against the real message once task 1.3 saves it.
+- `adapters/sns/dto/budget-notification.dto.ts`: `parseBudgetNotification(event: unknown, budgetName: string): { kind: 'match' } | { kind: 'ignore'; reason: string }`. It accepts an SNS Lambda event and returns `match` when any record's `Sns.Message` or `Sns.Subject` contains `budgetName` as a whole token. Everything else is `ignore`, including a malformed event. The spike's captured message is stored as the fixture `adapters/sns/dto/__fixtures__/budget-notification.json`. **Spike: confirmed (2026-12-25)**: the fixture is the SNS notification JSON (the `Sns` record body: `Type`, `MessageId`, `TopicArn`, `Subject`, `Message`, `Timestamp`, signature fields), captured from the unfiltered diagnosis budget `spike-runtime-ai-budget-nofilter`, so the fixture carries that budget name, not `hecaton-{stage}-spend-budget` (the fixture test matches it against the name it carries). `Subject` is `AWS Budgets: {budgetName} has exceeded your alert threshold`. `Message` is plain text, not JSON, and carries the name twice: in the sentence `... associated with your {budgetName} budget is greater than $0.01 ...` and in the line `Budget Name: {budgetName}`. It also has `Budget Type: AI Cost`, `Budgeted Amount`, `Alert Threshold` and `Observed Amount` lines. A test wraps the fixture in an SNS Lambda event `Records[0].Sns`.
 - `use-cases/trip-stage-breakers.ts`:
 
   ```ts
@@ -417,6 +416,7 @@ Registry rows are unchanged. `agentType` already holds `agentcore-runtime` for a
 | Runtime live file       | Agent answer other than 200                     | Read the agent status from the `RuntimeClientError` message; the body is lost |
 | Budget_Tripper          | Foreign or malformed message                    | Log and return; no retry                                                  |
 | Budget_Tripper          | Some trips failed                               | Try all, then throw `BudgetTripIncomplete`; SNS retries                   |
+| Budget_Tripper          | Another stage's or agent's spend crosses the account-wide budget | Trips this stage's armed agents anyway (K14 gap); re-arm as in K8 |
 | Spend_Ledger            | Cap reached                                     | Throw before the AWS call; the live test fails with the cap and count     |
 | Spend_Ledger            | Lock not taken within 5 s                       | Throw naming the lock path                                                |
 

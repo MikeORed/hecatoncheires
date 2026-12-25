@@ -14,7 +14,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
 
 ## Tasks
 
-- [~] 1. Start and the Zip_Spike gate
+- [x] 1. Start and the Zip_Spike gate
   - [x] 1.1 Confirm the starting point
     - Confirm the branch is `feat/phase-3-1-runtime-keystone-and-hardening`, that 3.1-3a is committed on it, and that `git status` shows no change outside this spec folder
     - Create `notes.md` for this spec with the starting commit hash
@@ -27,12 +27,12 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Record each row of the design's spike table in `notes.md`: `READY` status, bundle format, invoke result and the 4xx path, log group names, the session's actions from CloudTrail, whether the asset object needed `s3:GetObject`, the Strands option names, the `bedrock:GuardrailIdentifier` value form, the budget's dimension key, value form and match option, the GA status with its first-party source, the Strands SDK version and its `zod` peer range
     - Save the captured budget message, with the account ID replaced by `123456789012`, as `packages/api/src/adapters/sns/dto/__fixtures__/budget-notification.json`
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8_
-  - [-] 1.3 Apply the gate and tear down
+  - [x] 1.3 Apply the gate and tear down
     - If the Runtime did not reach `READY` or the model invoke failed, stop and ask the user (Requirement 1.9). The container path needs a new decision before any further task
     - If the budget check failed or the needed filter is not GA, stop before tasks 8.1 to 8.4 and 9.5 and ask the user whether to defer the Spend_Budget (Requirement 1.10)
     - Update the design's Runtime_Floor table, bundle format and budget filter with the recorded values, and validate the design format
     - Destroy the spike stack. Confirm with the AWS CLI that no runtime, budget, role or queue from it remains, and record it
-    - Gate result (2026-12-24, `notes.md`): 1.9 not hit. 1.10 hit (no budget notification yet); the user chose to wait for the notification, so the Spend_Budget is not deferred and the stack stays deployed. When the message arrives, save the fixture, record its shape and the filter match, then destroy the stack. Tasks 8.1 to 8.4 and 9.5 wait for the fixture
+    - Gate result (2026-12-25, `notes.md`): 1.9 not hit. 1.10 hit and resolved by the user: the Spend_Budget stays in scope as an account-wide budget with no principal filter (K14). The notification fixture is saved, so tasks 8.1 to 8.4 and 9.5 are unblocked. The per-principal filter is deferred and the account-wide scope is a recorded gap (task 13.2). The spike stack and the three diagnosis budgets are destroyed and confirmed gone
     - _Requirements: 1.9, 1.10, 1.11_
   - [x] 1.4 Capture the Template_Baseline
     - Copy the 3.1-3a scripts to `$env:TEMP\hecaton-3-1-3b\` (`synth-all.ps1` and `compare.mjs`, from the 3.1-3a design procedure), run `pnpm build`, then run `synth-all.ps1` with side `baseline` from `packages/examples` for every Synth_Scenario
@@ -160,7 +160,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
 
 - [ ] 8. Spend backstop
   - [ ] 8.1 Add `parseBudgetNotification`
-    - Create `packages/api/src/adapters/sns/dto/budget-notification.dto.ts` as in the design. Add a fixture test: the captured message from task 1.2 matches the budget name it carries, and the same message does not match another stage's name
+    - Create `packages/api/src/adapters/sns/dto/budget-notification.dto.ts` as in the design. Add a fixture test: the captured message from task 1.2 matches the budget name it carries, and the same message does not match another stage's name. The fixture exists (task 1.3) and carries the budget name `spike-runtime-ai-budget-nofilter`, so the test reads the name from the fixture
     - _Requirements: 9.8_
   - [ ] 8.2 Write property test for foreign notifications
     - **Property 12: Foreign notifications trip nothing**
@@ -178,9 +178,9 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Add handler tests: an ignored event makes no port call; a match with one failing agent throws after all agents were tried; a match with all agents tripped already makes no write
     - _Requirements: 9.7, 9.8, 9.9_
   - [ ] 8.6 Add the `SpendBackstop` construct and wire it into SharedInfra
-    - Create `packages/cdk/lib/constructs/spend-backstop.construct.ts` as in the design, with the topic and its policy, the `CfnBudget` with the filter task 1.3 recorded, the 100 percent `ACTUAL` notification, the `NodejsFunction` with its scoped permissions and the subscription
+    - Create `packages/cdk/lib/constructs/spend-backstop.construct.ts` as in the design, with the topic and its policy, the `CfnBudget` with the account-wide filter of design K14 (no `IAM_PRINCIPAL` clause), the 100 percent `ACTUAL` notification, the `NodejsFunction` with its scoped permissions and the subscription
     - In `SharedInfraStack` take an optional `spendBudgetUsd` prop. Create the construct only when it is set, add the tripper role ARN to the drift Lambda's `KNOWN_PRINCIPALS` only then, and add the `BudgetTopicArn` output only then
-    - Add `packages/cdk/test/constructs/spend-backstop.construct.test.ts`: the budget name, `DAILY`, the amount, `PublicOnDemandCost`, the filter, the notification and subscriber; the topic policy with `aws:SourceAccount`; the Lambda name, entry and environment; the subscription
+    - Add `packages/cdk/test/constructs/spend-backstop.construct.test.ts`: the budget name, `DAILY`, the amount, `PublicOnDemandCost`, the filter (the two `And` clauses and no `IAM_PRINCIPAL` clause), the notification and subscriber; the topic policy with `aws:SourceAccount`; the Lambda name, entry and environment; the subscription
     - Add SharedInfra tests: with no key, no `AWS::Budgets::Budget`, no topic named `budgetTopicName()`, no `budget-trip` Lambda and an unchanged `KNOWN_PRINCIPALS`; with the key, the tripper role is in `KNOWN_PRINCIPALS`
     - Extend `test/synth/iam-scope.test.ts` with the Budget_Tripper's allowed actions and resources
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.10, 9.14_
@@ -250,12 +250,14 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
 
 - [ ] 13. Definition of done
   - [ ] 13.1 Record the decisions
-    - Append a section per K1 to K13 to `.initial-planning/decisions.md` with the next free D numbers. K1 supersedes D45 and K2 amends the timing in D93. Add a section for any decision taken at a stop gate in tasks 1.3, 10 or 11
+    - Append a section per K1 to K14 to `.initial-planning/decisions.md` with the next free D numbers. K1 supersedes D45 and K2 amends the timing in D93. Add a section for any decision taken at a stop gate in tasks 10 or 11 (the task 1.3 gate is K14)
     - _Requirements: 12.3_
   - [ ] 13.2 Update the register
     - In `architecture.md`, close GAP-P3-59 and GAP-P3-60 with the date and the evidence from tasks 11 and 12
     - Add a closed gap row for the guardrail condition that compared the bare ID (K4)
     - Add an open gap row for re-arm after a budget trip while spend is still over budget (K8), with its trigger
+    - Add an open gap row for the account-wide Spend_Budget (K14): on a shared account it counts every stage's Bedrock token spend, so one stage can trip on another's usage. Trigger: a second stage in the account that runs agents, or a principal filter that works
+    - Record the deferral of the per-principal Spend_Budget filter: reason, no accepted `IAM_PRINCIPAL` form matched the AgentCore role's assumed-role spend over 25 minutes to 2 hours while Cost Explorer showed it; revisit trigger, AWS documents or demonstrates that a role ARN filter matches assumed-role spend (re-check the `-arn` diagnosis budget after about a day)
     - Close S18 with a pointer to the K1 decision, in the S18 section and the Phase 3 plan stragglers table
     - Re-check IAM for agents, AgentCore cost visibility, Strands Box and AWS Greenlight from first-party sources, and record each status, verdict and source in the evaluation table
     - Review DEF-P3-01 and record whether its second-pattern trigger fired
@@ -272,7 +274,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
 ## Notes
 
 - Tasks 1.2, 1.3, 11 and 12 call AWS and need the user's approval and profile each time.
-- If task 1.3 defers the Spend_Budget, tasks 8.1 to 8.6, 9.7 and the `spendBudgetUsd` part of 9.5 are skipped, and Requirement 9 is recorded as a deferral with its reason.
+- Task 1.3 did not defer the Spend_Budget (user decision 2026-12-25, K14): it is account-wide with no principal filter. Only the per-principal filter is deferred. If a later decision defers the whole Spend_Budget, tasks 8.1 to 8.6, 9.7 and the `spendBudgetUsd` part of 9.5 are skipped, and Requirement 9 is recorded as a deferral with its reason.
 - The property tests map one to one to design Properties 1 to 12.
 
 ## Task Dependency Graph

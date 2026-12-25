@@ -155,6 +155,79 @@ aws logs delete-log-group --log-group-name /aws/bedrock-agentcore/runtimes/hecat
 
 The runtime log group is not owned by the stack, so it is deleted by hand. Also confirm the application inference profile `spike-runtime-profile`, the guardrail `spike-runtime-guardrail` and the topic `spike-budget-topic` are gone (`aws bedrock list-inference-profiles --type-equals APPLICATION`, `aws bedrock list-guardrails`, `aws sns list-topics`).
 
+### Peek 2026-12-24 21:14 local (read-only)
+
+Result: no notification, filter match still unproven. No stack or resource changed.
+
+- `spike-budget-queue`: `ApproximateNumberOfMessages` 0, `ApproximateNumberOfMessagesNotVisible` 0. One `receive-message` (20 s wait, 30 s visibility) returned nothing. About 55 minutes after the last crossing call. Fixture not saved, design.md "Spike: pending" marker unchanged.
+- `describe-budget`: limit 0.01 USD, `CalculatedSpend` absent, `LastUpdatedTime` 20:28:02 local (unchanged since the task 1.3 check, 46 minutes stale), health `HEALTHY`.
+- `describe-notifications-for-budget`: `ACTUAL` `GREATER_THAN` 100, state `OK`, `InAlarmCount` 0.
+- `describe-budget-performance-history`: one period (18:00 local on 12-24 to 18:00 on 12-25, that is UTC day 2026-12-25), budgeted 0.01 USD, no `ActualAmount`.
+- `describe-budget-spend`: `InternalErrorException` (`Please try again later`) after 2 retries.
+- Reading: the budget has not refreshed since 20:28 and shows no spend. Either Budgets lags (Budgets data refreshes on a delay; not checked against the docs here) or the `IAM_PRINCIPAL` `STARTS_WITH` filter does not match assumed-role spend. Not distinguishable yet.
+
+### Diagnosis 2026-12-25 (21:41 to 22:20 local, 03:41 to 04:20 UTC)
+
+User-approved AWS actions on profile `default`, `us-east-1`. Polling ended at 22:20 local when the CLI session expired (`Your session has expired. Please reauthenticate using 'aws login'`). The last checks are from 22:14 local.
+
+Step 1, re-peek (21:41 local, read-only). Result: no message. The queue `receive-message` (20 s wait, 30 s visibility) returned nothing. `describe-budget` for `spike-runtime-ai-budget`: no `CalculatedSpend`, `LastUpdatedTime` still 20:28:02 local.
+
+Step 2, Cost Explorer (21:43 local, two calls plus one `get-dimension-values`). Result: passed, the spend is visible.
+
+- `get-dimension-values --dimension IAM_PRINCIPAL` for 2026-12-25 returns two values: `arn:aws:sts::123456789012:assumed-role/hecaton-itest-test-managed-agent-role` and `arn:aws:sts::123456789012:assumed-role/spike-runtime-agent-role`. The value is the assumed-role ARN without the session name.
+- `get-cost-and-usage` with `UnblendedCost` and the `USAGE_TYPE_GROUP` filter is refused: that group works only with `PublicOnDemandCost`, `EstimatedContractedCost` or `UsageQuantity`. With `PublicOnDemandCost`, DAILY, grouped by `IAM_PRINCIPAL`: total 0.0594 USD (estimated), of which 0.0513 USD under the spike role's assumed-role ARN and 0.0081 USD under the itest managed role. So Cost Explorer had the spike spend, per principal, about 85 minutes after the calls, while the filtered budget showed nothing.
+
+Step 3, diagnosis budgets (created by CLI, not by the stack; `cdk destroy` does not remove them). Same shape as `spike-runtime-ai-budget`: `COST`, `DAILY`, `[PublicOnDemandCost]`, 0.01 USD, top-level `And` of `USAGE_TYPE_GROUP` = `Bedrock: Inference Model (Token)` and `RECORD_TYPE` `CONTAINS` `Usage`, plus:
+
+| Budget | Principal clause | Created (local) | Notification |
+|---|---|---|---|
+| `spike-runtime-ai-budget-nofilter` | none | 21:49:28 | `ACTUAL` `GREATER_THAN` 100 `PERCENTAGE`, SNS `spike-budget-topic` |
+| `spike-runtime-ai-budget-arn` | `IAM_PRINCIPAL` `EQUALS` `arn:aws:iam::123456789012:role/spike-runtime-agent-role` | 21:49:34 | same |
+| `spike-runtime-ai-budget-contains` | `IAM_PRINCIPAL` `CONTAINS` `spike-runtime-agent-role` | 22:11:16 | none |
+
+Two more forms were refused at create: the assumed-role ARN `arn:aws:sts::123456789012:assumed-role/spike-runtime-agent-role` with `EQUALS`, and the role name with `EQUALS`, both with `AI cost budget FilterExpression IAM_PRINCIPAL EQUALS values must be IAM role or user ARNs`. The first notification call was malformed (`--subscriber` instead of `--subscribers`) and created nothing; the second created the notification with its subscriber, checked with `describe-subscribers-for-notification`.
+
+Step 4, new spend. Five invocations of `hecaton_spike_runtime` (new 40-character session each) were started at about 21:58 local with `{"prompt":"Write a long essay about rivers.","maxTokens":1000}`. **This was a mistake**: the answer hit the token cap, the spike agent (which predates K11) answered 502, and AgentCore re-sent each first-session request for about 120 s, exactly the retry behavior recorded in task 1.2. At least three calls returned `RuntimeClientError` (502), and the shell timed out at 300 s during the fourth. **The extra spend exceeded the 0.1 USD limit**: the unfiltered budget went from 0.059 USD to 0.429 USD (22:14:56 local), so the diagnosis added about 0.37 USD of Bedrock tokens. The rise had slowed by 22:14 (0.407 to 0.429 in 52 s). No `aws` process was left running locally.
+
+Polls (local time, `CalculatedSpend.ActualSpend`):
+
+| Time | `spike-runtime-ai-budget` (`STARTS_WITH` name) | `-nofilter` | `-arn` (`EQUALS` role ARN) | `-contains` (`CONTAINS` name) | Cost Explorer, spike role |
+|---|---|---|---|---|---|
+| 21:49 (creation) | absent | 0.059 | 0.0 | - | 0.0513 (21:43) |
+| 21:56 | absent (updated 20:28) | 0.059 | 0.0 | - | |
+| 22:06 | absent | 0.059 | 0.0 | - | |
+| 22:10 | absent (updated 22:10:00) | 0.17 | 0.0 | - | 0.2059 |
+| 22:14 | absent (updated 22:14:04) | 0.407 | 0.0 | absent (updated 22:14:04) | |
+| 22:15 | | 0.429 | | | |
+
+SNS: one message, from `spike-runtime-ai-budget-nofilter`, SNS `Timestamp` 2026-12-25T03:49:28.686Z, the same second the budget was created. The notification state of `-nofilter` was `ALARM` at 21:50; `-arn` stayed `OK`. The queue held only that message at 21:56 (received, not deleted). No message from a filtered budget.
+
+Step 5, fixture. Saved as `packages/api/src/adapters/sns/dto/__fixtures__/budget-notification.json`: the SNS notification JSON from the message `Body`, with every 12-digit account ID replaced by `123456789012` (in `TopicArn`, `Message` and `UnsubscribeURL`). It holds no email. Shape: `Type` `Notification`, `MessageId`, `TopicArn`, `Subject` `AWS Budgets: spike-runtime-ai-budget-nofilter has exceeded your alert threshold`, `Message` (plain text: `AWS Budget Notification December 25, 2026`, `AWS Account ...`, a sentence naming the budget and `The AI Cost associated with this budget is $0.06`, then the lines `Budget Name:`, `Budget Type: AI Cost`, `Budgeted Amount: $0.01`, `Alert Threshold: > $0.01`, `Observed Amount: $0.06`, and the console link), `Timestamp`, `SignatureVersion`, `Signature`, `SigningCertURL`, `UnsubscribeURL`. design.md now marks the message as confirmed and the principal filter as not matched.
+
+Findings:
+
+- An unfiltered AI cost budget counts spend from the start of the period at creation, including usage made before it existed, notifies within a second of creation when already over the limit, and followed new spend with an update every few minutes (21:49, 22:10, 22:14, 22:14:56). So Budgets was not just slow, and the "new budgets do not count earlier usage" assumption is false for this budget type.
+- The `IAM_PRINCIPAL` clause matched none of the runtime role's spend in any accepted form: role name `STARTS_WITH` (2 h after the first calls, refreshed at 22:10 and 22:14, still no `CalculatedSpend`), role name `CONTAINS` (no `CalculatedSpend`), role ARN `EQUALS` (0.0 USD through 25 minutes in which the role spent about 0.15 USD more). Cost Explorer attributes the same spend to `arn:aws:sts::123456789012:assumed-role/spike-runtime-agent-role`, and Budgets refuses that string as a filter value.
+- Inference: Budgets' principal filter does not resolve the assumed-role principal that AgentCore Runtime sessions produce to the IAM role, at least within the observed 25 minutes to 2 hours. The `STARTS_WITH` name budget returning no `CalculatedSpend` (instead of 0.0, as the ARN budget does) may mean its filter is never evaluated against any principal. Not proven: whether the ARN budget would match after a longer delay, or whether it matches a role used directly through `bedrock-runtime` outside AgentCore (the itest managed role's spend was not tested against a filtered budget).
+
+Recommendation for the Requirement 1.10 gate (the user decides): fall back to an account-wide Spend_Budget without the `IAM_PRINCIPAL` clause (the shape of `-nofilter`, proven end to end with a real message), scoped per stage only by the Budget_Tripper's budget-name match, and record the per-principal filter as a deferral with the revisit trigger "Budgets matches assumed-role spend for a role ARN filter". Second choice: keep the stack and the `-arn` budget for one more day and re-check it, since a later match cannot be ruled out. Switching to the ARN `EQUALS` form alone is not supported by the data. Note for the fallback: an account-wide budget counts all Bedrock token spend in the account (here also the itest managed role), so on a shared dev account one stage's budget would trip on another stage's spend.
+
+Teardown additions. The three diagnosis budgets are not owned by `HecatonZipSpike`. Delete them before or after `cdk destroy`:
+
+```powershell
+$env:AWS_PROFILE='default'; $env:AWS_REGION='us-east-1'; $a = aws sts get-caller-identity --query Account --output text
+aws budgets delete-budget --account-id $a --budget-name spike-runtime-ai-budget-nofilter
+aws budgets delete-budget --account-id $a --budget-name spike-runtime-ai-budget-arn
+aws budgets delete-budget --account-id $a --budget-name spike-runtime-ai-budget-contains
+```
+
+Add to the teardown confirmation list (expect an empty list):
+
+```powershell
+aws budgets describe-budgets --account-id <account> --query "Budgets[?starts_with(BudgetName,'spike-runtime-ai-budget')].BudgetName"
+```
+
+The SNS topic `spike-budget-topic` is a stack resource; delete the three budgets first so no budget keeps a subscriber on a deleted topic. The queue still holds the received `-nofilter` message.
 ## Task 1.4 Template_Baseline
 
 Run on 2026-12-24. Local synthesis only: no deploy, no AWS call. Result: passed.
@@ -204,3 +277,42 @@ Checks of the scripts:
 - Determinism: `default` was synthesized a second time into a throwaway `after` side and compared with its baseline: match (2 stacks), exit 0. So the esbuild asset hashes are stable between runs. The throwaway folders were deleted. The first try of that re-run was cut off by the agent shell (the log ends in `^C`, the batch-wrapper interruption 3.1-3a also saw). The second try passed. The baseline run itself was not affected.
 
 For task 10: run `synth-all.ps1 -Side after -AppDir packages\examples`, then `node compare.mjs $env:TEMP\hecaton-3-1-3b\baseline $env:TEMP\hecaton-3-1-3b\after`. Expect the new `Hecaton-{Stage}-AgentConfig-TestRuntime` stack in each scenario's "added" list and the managed trust policy change.
+
+### Gate resolution and teardown status (2026-12-25)
+
+Requirement 1.10 gate: resolved by the user as "Account-wide budget, no principal filter" (design K14). The Spend_Budget stays in scope with the proven shape: `COST`, `PublicOnDemandCost`, top-level `And` of `USAGE_TYPE_GROUP` `Bedrock: Inference Model (Token)` and `RECORD_TYPE` `CONTAINS` `Usage`, no `IAM_PRINCIPAL` clause, `ACTUAL` `GREATER_THAN` 100 `PERCENTAGE` to the SNS topic. Tasks 8.1 to 8.4 and 9.5 are unblocked (the fixture exists).
+
+- Deferral: the per-principal filter. Reason: no accepted `IAM_PRINCIPAL` form matched the AgentCore role's assumed-role spend over 25 minutes to 2 hours while Cost Explorer showed it. Revisit trigger: AWS documents or demonstrates that a role ARN filter matches assumed-role spend (re-check the `-arn` budget after about a day).
+- Gap: on a shared account the budget counts every stage's Bedrock token spend, so one stage can trip on another's usage. Recorded in task 13.2.
+- Spec files updated: design.md (overview, spike table rows, stop-rule paragraph, Spend backstop filter, fixture text, Error Handling row, K14), requirements.md (owner decision 1, criterion 9.2, a known-gap note after 9.14), tasks.md (1.3 gate result, 8.1, 8.6, 13.1, 13.2, Notes). `validate-spec.mjs` run on the spec folder: 121 criteria, 12 properties, 14 K rows, no problems. The repo's spec-format validator tool was not available to the executor.
+- Fixture check: `packages/api/src/adapters/sns/dto/__fixtures__/budget-notification.json` exists. Its only 12-digit number is `123456789012`, and it holds no email.
+
+Teardown: NOT DONE. The first AWS call (`aws sts get-caller-identity`, profile `default`, `us-east-1`) failed with `Your session has expired. Please reauthenticate using 'aws login'.` Nothing was deleted or changed in AWS. The user must run `aws login`, then the teardown runs as listed in "Teardown additions" and the Task 1.3 teardown commands above: delete the three extra budgets first, `cdk destroy HecatonZipSpike --force` from `$env:TEMP\hecaton-3-1-3b\spike`, delete the runtime log group `/aws/bedrock-agentcore/runtimes/hecaton_spike_runtime-j0WAj0A8St-DEFAULT`, then confirm no runtime, `spike-runtime-ai-budget*` budget, role `spike-runtime-agent-role`, queue, topic, application inference profile `spike-runtime-profile`, guardrail `spike-runtime-guardrail` or spike log group remains, and that no `hecaton-dev-` resource changed.
+
+Spend line correction: the spike and diagnosis spend is about 0.05 USD from the spike plus about 0.37 USD from the diagnosis calls that hit the token cap and were retried (the unfiltered budget rose from 0.059 to 0.429 USD), about 0.42 USD of Bedrock tokens in total. The diagnosis exceeded the 0.1 USD limit.
+
+### Teardown (Part B) done 2026-12-25 (about 22:25 to 22:40 local)
+
+Result: passed. Profile `default`, `us-east-1`, account written as `123456789012`.
+
+1. `aws sts get-caller-identity` worked after `aws login`.
+2. Fixture `packages/api/src/adapters/sns/dto/__fixtures__/budget-notification.json` exists and was not touched.
+3. Deleted budgets `spike-runtime-ai-budget-nofilter`, `-arn` and `-contains` with `aws budgets delete-budget`. Afterwards `describe-budgets` listed no budget with the prefix `spike-runtime-ai-budget` (the account had no budget at all).
+4. `npx cdk destroy HecatonZipSpike --force` from `$env:TEMP\hecaton-3-1-3b\spike`: exit 0, `HecatonZipSpike: destroyed`. Topic, queue, runtime, policy, guardrail, inference profile and role all reached `DELETE_COMPLETE`. No retry and no manual fix needed.
+5. Deleted log group `/aws/bedrock-agentcore/runtimes/hecaton_spike_runtime-j0WAj0A8St-DEFAULT` (exit 0). No log group with `spike` in its name remains, and no `/aws/bedrock-agentcore` group with the prefix `hecaton_spike` remains.
+6. Confirmation (all read-only):
+   - Runtimes: only `harness_hecaton_dev_test_managed_harness` (the dev harness). No `hecaton_spike_runtime`.
+   - Budgets: none with prefix `spike-runtime-ai-budget`.
+   - Role `spike-runtime-agent-role`: `NoSuchEntity`.
+   - Queue `spike-budget-queue`: `NonExistentQueue`.
+   - SNS topics containing `spike`: none. Application inference profiles containing `spike`: none. Guardrails containing `spike`: none.
+   - Stack `HecatonZipSpike`: `does not exist`.
+7. Dev stacks, listed before and after the teardown, are unchanged:
+
+   | Stack | Status | Last updated (UTC) |
+   |---|---|---|
+   | Hecaton-Dev-Web | CREATE_COMPLETE | (none, created 2026-12-24T16:25) |
+   | Hecaton-Dev-AgentConfig-TestManaged | UPDATE_COMPLETE | 2026-12-24T20:21:54 |
+   | Hecaton-Dev-SharedInfra | UPDATE_COMPLETE | 2026-12-24T16:24:39 |
+
+The spike's teardown is complete. The "Teardown: NOT DONE" line under "Gate resolution and teardown status" is superseded by this section. No file under `packages/` changed.

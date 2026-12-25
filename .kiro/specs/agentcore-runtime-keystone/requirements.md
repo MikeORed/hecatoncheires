@@ -8,7 +8,7 @@ Today the Platform_Package builds per-agent stacks only for `agentcore-managed` 
 
 Owner decisions for this spec (2026-12-24):
 
-1. S18 is settled in this spec with two controls. A run-wide invocation cap in the live harness, enforced before each AWS call, with a computed dollar bound per run. A Spend_Budget backstop: an optional per-stage AI cost budget, turned on by the context key `spendBudgetUsd`, whose notification trips the Breaker of every agent of the stage. The live tier always passes 3 USD, the Live_Budget_Ceiling. This replaces D45.
+1. S18 is settled in this spec with two controls. A run-wide invocation cap in the live harness, enforced before each AWS call, with a computed dollar bound per run. A Spend_Budget backstop: an optional AI cost budget per stage, account-wide with no principal filter (decision K14 of the design, 2026-12-25), turned on by the context key `spendBudgetUsd`, whose notification trips the Breaker of every agent of the stage. The live tier always passes 3 USD, the Live_Budget_Ceiling. This replaces D45.
 2. The zip-deploy spike of D93 is the first task, with a stop gate, instead of a step before the tasks are written. This amends the timing in D93.
 3. The trust policy fix of GAP-P3-60 applies to both `agentcore-managed` and `agentcore-runtime` roles.
 
@@ -225,7 +225,7 @@ Out of scope: the container deploy path (needed only if the Zip_Spike fails, the
 #### Acceptance Criteria
 
 1. WHERE the Spend_Budget_Key is set, THE SharedInfra stack SHALL create one Spend_Budget named `hecaton-{stage}-spend-budget` with a daily period and the key's amount in US dollars.
-2. WHERE the Spend_Budget_Key is set, THE Spend_Budget SHALL count Amazon Bedrock token inference of the stage's Agent_Roles only, with the principal filter that the Zip_Spike recorded as accepted.
+2. WHERE the Spend_Budget_Key is set, THE Spend_Budget SHALL count Amazon Bedrock token inference of the whole account, with no principal filter (design K14).
 3. WHERE the Spend_Budget_Key is set, THE Spend_Budget SHALL notify the Budget_Topic when actual spend reaches 100 percent of the amount.
 4. WHERE the Spend_Budget_Key is set, THE Budget_Topic policy SHALL allow `budgets.amazonaws.com` to publish only with an `aws:SourceAccount` condition equal to the stack's account.
 5. WHERE the Spend_Budget_Key is absent, THE SharedInfra stack SHALL create no Spend_Budget, Budget_Topic or Budget_Tripper, and its template SHALL equal its Template_Baseline in every Synth_Scenario without the key.
@@ -238,6 +238,8 @@ Out of scope: the container deploy path (needed only if the Zip_Spike fails, the
 12. WHEN the spend backstop live file publishes a synthetic budget notification to the Budget_Topic, THE Fleet_View SHALL report both `test-managed` and `test-runtime` as tripped.
 13. WHEN the spend backstop live file ends, THE spend backstop live file SHALL re-arm both configs and confirm both are armed.
 14. WHERE the Spend_Budget_Key is set, THE CloudTrail drift Lambda SHALL list the Budget_Tripper role among its known principals, so that a budget trip raises no `drift.detected` event.
+
+**Known gap and deferral (K14, 2026-12-25).** Because criterion 2 has no principal filter, a Spend_Budget counts the Bedrock token spend of every stage and role in the account, so one stage's Breakers can trip on another stage's usage. Only the stage's budget name scopes the trip. The per-principal filter is deferred: no accepted `IAM_PRINCIPAL` form matched the AgentCore role's assumed-role spend in the Zip_Spike. Revisit trigger: AWS documents or demonstrates that a role ARN filter matches assumed-role spend.
 
 ### Requirement 10: Templates change only where this spec says
 
