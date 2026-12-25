@@ -31,6 +31,7 @@ import {
   SetQueueAttributesCommand,
   SQSClient,
 } from '@aws-sdk/client-sqs';
+import { CloudWatchLogsClient, FilterLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
 import { API_SCOPES, BUS_RULE_CONTRACT, NamingGenerator } from '@hecaton/core';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { runCleanupSteps, type CleanupStep } from '../support/cleanup-steps.js';
@@ -38,7 +39,18 @@ import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 const SHAPE_NAME = 'core-invocation';
-const EVENT_TIMEOUT_MS = 3 * 60_000;
+/**
+ * EventBridge retries a delivery the queue refused with backoff, so a delivery made before the new
+ * queue policy took effect can arrive minutes later.
+ */
+const EVENT_TIMEOUT_MS = 5 * 60_000;
+/** A new rule and queue policy take effect within seconds; events sent before then can be lost. */
+const CAPTURE_SETTLE_MS = 30_000;
+/** The log line each use-case writes when its GrantChanged emit fails, by handler. */
+const EMIT_FAILURE_LINES = {
+  'grant-shape': 'grant-granted-event-emit-failed',
+  'revoke-shape': 'grant-revoked-event-emit-failed',
+} as const;
 
 const ctx = inject('liveContext');
 const { stage, region } = ctx;
@@ -52,6 +64,31 @@ const expectedActor = `machine:${auth.machineClientId}`;
 const dynamo = new DynamoDBClient({ region });
 const sqs = new SQSClient({ region });
 const events = new EventBridgeClient({ region });
+const logs = new CloudWatchLogsClient({ region });
+
+/**
+ * Reads the emit-failure lines of the grant and revoke Lambdas since `sinceMs`. The live teardown
+ * deletes those log groups, so the test reads them itself when an event is missing.
+ */
+async function emitFailureLines(sinceMs: number): Promise<string[]> {
+  const lines: string[] = [];
+  for (const [handler, line] of Object.entries(EMIT_FAILURE_LINES)) {
+    try {
+      const page = await logs.send(
+        new FilterLogEventsCommand({
+          logGroupName: `/aws/lambda/${naming.lambdaName(handler)}`,
+          startTime: sinceMs,
+          filterPattern: `"${line}"`,
+          limit: 10,
+        }),
+      );
+      for (const e of page.events ?? []) lines.push(`${handler}: ${e.message ?? ''}`.trim());
+    } catch (err) {
+      lines.push(`${handler}: log read failed (${err instanceof Error ? err.name : 'unknown'})`);
+    }
+  }
+  return lines;
+}
 
 const sharedOutputs = ctx.outputs[naming.stackName('SharedInfra')] ?? {};
 const apiUrl = sharedOutputs['ApiGatewayUrl'];
@@ -240,6 +277,7 @@ async function collectGrantEvents(
 describe('auth (live)', () => {
   beforeAll(async () => {
     capture = await createCapture();
+    await new Promise((resolve) => setTimeout(resolve, CAPTURE_SETTLE_MS));
     const fleet = await call('GET', 'fleet', await auth.bearer([API_SCOPES.read]));
     const agents = (fleet.body as Envelope<{ agentId: string; configName: string }[]>).data;
     const agent = agents.find((a) => a.configName === configName);
@@ -288,6 +326,7 @@ describe('auth (live)', () => {
   it(
     'records the machine actor on the ledger row and both events',
     async () => {
+      const startedAtMs = Date.now();
       const token = await auth.bearer();
       const granted = await call('POST', 'grants', token, {
         agentId,
@@ -315,6 +354,14 @@ describe('auth (live)', () => {
       if (!capture) throw new Error('Capture queue was not created.');
       const received = await collectGrantEvents(capture.queueUrl, data.grantId);
       const byAction = Object.fromEntries(received.map((e) => [e.detail?.action, e.detail?.actor]));
+      if (received.length < 2) {
+        const failures = await emitFailureLines(startedAtMs - 60_000);
+        console.log(
+          `[live] GrantChanged events missing (${received.length} of 2). Emit failure lines: ${
+            failures.length === 0 ? 'none' : failures.join(' | ')
+          }`,
+        );
+      }
       expect(byAction).toEqual({ granted: expectedActor, revoked: expectedActor });
     },
     10 * 60_000,

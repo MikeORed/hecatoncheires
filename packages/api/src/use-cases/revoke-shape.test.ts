@@ -60,6 +60,7 @@ describe('Feature: phase-1-api-package-setup', () => {
           emitBatch: vi.fn().mockResolvedValue([]),
         },
       });
+      const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
 
       const result = await revokeShape(
         { configName: 'test-agent', roleName: 'test-role', grantId: 'grant-123' },
@@ -71,6 +72,12 @@ describe('Feature: phase-1-api-package-setup', () => {
         operation: 'revoked',
       });
       expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
+      expect(errorLog).toHaveBeenCalledWith('grant-revoked-event-emit-failed', {
+        configName: 'test-agent',
+        grantId: 'grant-123',
+        error: 'Error: EventBridge failure',
+      });
+      errorLog.mockRestore();
     });
 
     it('if the GrantChanged event fails validation, revoke-shape still completes', async () => {

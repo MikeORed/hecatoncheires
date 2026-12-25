@@ -267,6 +267,9 @@ export abstract class AgentConfigStack extends cdk.Stack {
       name: naming.appConfigProfileName(configName),
       locationUri: 'hosted',
       tags: naming.agentTagsToCfn(configName, { agentType }),
+      // AppConfig deletion protection refuses to delete a profile read in the last 60 minutes, so
+      // an itest* teardown right after its live run would fail. Other stages keep the account default.
+      ...(stage.startsWith('itest') ? { deletionProtectionCheck: 'BYPASS' } : {}),
     });
 
     const tunablesContent = JSON.stringify({

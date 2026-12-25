@@ -757,6 +757,23 @@ describe('AppConfig Runtime Tunables (via TestAgentConfigStack)', () => {
         ]),
       });
     });
+
+    it.each(['itest', 'itest-a1'])('bypasses deletion protection on stage %s', (stage) => {
+      createTestStacks({ stage }).template.hasResourceProperties(
+        'AWS::AppConfig::ConfigurationProfile',
+        { DeletionProtectionCheck: 'BYPASS' },
+      );
+    });
+
+    it.each([
+      ['test', defaultTemplate],
+      ['dev', devTemplate],
+      ['prod', prodTemplate],
+    ])('keeps the account deletion protection default on stage %s', (_stage, template) => {
+      template.hasResourceProperties('AWS::AppConfig::ConfigurationProfile', {
+        DeletionProtectionCheck: Match.absent(),
+      });
+    });
   });
 
   describe('HostedConfigurationVersion', () => {

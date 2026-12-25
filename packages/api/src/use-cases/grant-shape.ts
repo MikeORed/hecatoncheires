@@ -136,8 +136,13 @@ export async function grantShape(
       actor: grant.grantedBy,
     });
     await deps.busEmitter.emit(event);
-  } catch {
-    // Best-effort — failure is swallowed
+  } catch (err) {
+    // Best-effort: the grant stands. The log line is the only trace of a lost event.
+    console.error('grant-granted-event-emit-failed', {
+      configName: grant.configName,
+      grantId: grant.grantId,
+      error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    });
   }
 
   return grant;

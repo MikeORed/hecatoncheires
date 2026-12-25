@@ -10,6 +10,27 @@ import type { RunTurn } from './turn.js';
 export interface ServerDeps {
   readonly contract: AgentContract;
   readonly runTurn: RunTurn;
+  /** Writes one JSON log line. Defaults to stdout, which the Runtime ships to its log group. */
+  readonly log?: (line: string) => void;
+}
+
+/**
+ * One line per `POST /invocations`, so every request leaves a record in the Runtime log group.
+ * It carries the outcome only, never the prompt or the model output.
+ */
+type RequestLog =
+  | {
+      readonly event: 'invocation';
+      readonly status: 200;
+      readonly profileLabel: string;
+      readonly stopReason: string;
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+    }
+  | { readonly event: 'bad-request'; readonly status: 400; readonly error: string };
+
+function logRequest(deps: ServerDeps, entry: RequestLog): void {
+  (deps.log ?? console.log)(JSON.stringify(entry));
 }
 
 const MAX_BODY_BYTES = 1_048_576;
@@ -48,18 +69,28 @@ async function invoke(req: IncomingMessage, res: ServerResponse, deps: ServerDep
   try {
     parsed = JSON.parse(raw ?? '');
   } catch {
+    logRequest(deps, { event: 'bad-request', status: 400, error: 'bad-request' });
     send(res, 400, { error: 'bad-request', field: 'body' });
     return;
   }
   const parsedRequest = parseRequest(parsed, deps.contract);
   if (!parsedRequest.ok) {
     const { ok: _ok, ...body } = parsedRequest;
+    logRequest(deps, { event: 'bad-request', status: 400, error: parsedRequest.error });
     send(res, 400, body);
     return;
   }
   const call = buildModelCall(parsedRequest.request, deps.contract);
   try {
     const turn = await deps.runTurn(call, parsedRequest.request.prompt, deps.contract.systemPrompt);
+    logRequest(deps, {
+      event: 'invocation',
+      status: 200,
+      profileLabel: call.profileLabel,
+      stopReason: turn.stopReason,
+      inputTokens: turn.usage.inputTokens,
+      outputTokens: turn.usage.outputTokens,
+    });
     send(res, 200, {
       output: turn.output,
       profileLabel: call.profileLabel,

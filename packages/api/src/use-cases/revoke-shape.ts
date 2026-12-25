@@ -112,8 +112,13 @@ export async function revokeShape(
       ...(input.actor !== undefined && { actor: input.actor }),
     });
     await deps.busEmitter.emit(event);
-  } catch {
-    // Best-effort — failure is swallowed
+  } catch (err) {
+    // Best-effort: the revoke stands. The log line is the only trace of a lost event.
+    console.error('grant-revoked-event-emit-failed', {
+      configName: input.configName,
+      grantId: input.grantId,
+      error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    });
   }
 
   return result;

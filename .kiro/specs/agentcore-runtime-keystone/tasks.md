@@ -235,7 +235,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
   - Record every difference and its cause in `notes.md`. If there is any difference outside the list, stop and ask the user
   - _Requirements: 10.2, 10.3, 10.4, 10.5, 10.6_
 
-- [ ] 11. Dev diff, deploy and smoke check
+- [x] 11. Dev diff, deploy and smoke check
   - With approval, run `pnpm --filter @hecaton/examples diff` for every dev stack. Expected: the managed role's trust policy and the new `Hecaton-Dev-AgentConfig-TestRuntime` stack, and no Spend_Budget, since dev passes no key. Stop and ask on any other change
   - With approval, deploy dev. Invoke the managed harness once with `invoke-harness.mjs`, to prove it can still assume the role under the Trust_Conditions. Invoke the Runtime agent once with SigV4. If the managed invoke fails on the assume, stop and ask the user before narrowing the managed conditions to `aws:SourceAccount`, which needs a recorded decision
   - Sign in to the hosted operator UI and confirm the fleet list shows `test-runtime` with type `agentcore-runtime`

@@ -143,9 +143,17 @@ describe('Feature: phase-1-api-package-setup', () => {
         },
       });
 
+      const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
       const result = await grantShape(grant, 'test-role', deps);
       expect(result).toEqual(grant);
       expect(deps.busEmitter.emit).toHaveBeenCalled();
+      expect(errorLog).toHaveBeenCalledWith('grant-granted-event-emit-failed', {
+        configName: 'test-agent',
+        grantId: grant.grantId,
+        error: 'Error: EventBridge failure',
+      });
+      errorLog.mockRestore();
     });
 
     it('if the GrantChanged event fails validation, grant-shape still completes', async () => {

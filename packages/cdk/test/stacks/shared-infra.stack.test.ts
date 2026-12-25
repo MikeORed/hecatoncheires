@@ -855,6 +855,28 @@ describe('SharedInfraStack', () => {
       });
     });
 
+    it('keeps the account deletion protection default on a non-itest stage', () => {
+      template.hasResourceProperties('AWS::AppConfig::Environment', {
+        DeletionProtectionCheck: Match.absent(),
+      });
+    });
+
+    it.each(['itest', 'itest-a1'])(
+      'bypasses deletion protection on the AppConfig Environment of stage %s',
+      (stage) => {
+        const itest = Template.fromStack(
+          new SharedInfraStack(new App(), 'ItestStack', {
+            stage,
+            manageBedrockLogging: false,
+          }),
+        );
+        itest.hasResourceProperties('AWS::AppConfig::Environment', {
+          Name: stage,
+          DeletionProtectionCheck: 'BYPASS',
+        });
+      },
+    );
+
     it('AppConfig Environment is linked to the application', () => {
       template.hasResourceProperties('AWS::AppConfig::Environment', {
         ApplicationId: Match.anyValue(),

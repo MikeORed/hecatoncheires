@@ -678,6 +678,9 @@ export class SharedInfraStack extends cdk.Stack {
     const appConfigEnv = new appconfig.CfnEnvironment(this, 'AppConfigEnvironment', {
       applicationId: appConfigApp.ref,
       name: stage,
+      // AppConfig deletion protection refuses to delete an environment read in the last 60 minutes,
+      // so an itest* teardown right after its live run fails. Other stages keep the account default.
+      ...(stage.startsWith('itest') ? { deletionProtectionCheck: 'BYPASS' } : {}),
     });
 
     this.appConfigAppId = appConfigApp.ref;

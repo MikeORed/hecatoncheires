@@ -21,8 +21,11 @@ const contract: AgentContract = {
 
 let server: Server | undefined;
 
-async function start(runTurn: RunTurn): Promise<string> {
-  server = createServer({ contract, runTurn });
+async function start(
+  runTurn: RunTurn,
+  log: (line: string) => void = () => undefined,
+): Promise<string> {
+  server = createServer({ contract, runTurn, log });
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
@@ -41,6 +44,53 @@ function post(base: string, body: string): Promise<Response> {
     body,
   });
 }
+
+describe('Runtime_Agent request log', () => {
+  const PROMPT = 'secret prompt text';
+  const OUTPUT = 'secret model output';
+
+  it('writes one invocation line per successful call, without the prompt or output', async () => {
+    const lines: string[] = [];
+    const runTurn = vi.fn<RunTurn>().mockResolvedValue({
+      output: OUTPUT,
+      stopReason: 'endTurn',
+      usage: { inputTokens: 38, outputTokens: 5 },
+    });
+    const base = await start(runTurn, (line) => lines.push(line));
+    expect((await post(base, JSON.stringify({ prompt: PROMPT }))).status).toBe(200);
+    expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([
+      {
+        event: 'invocation',
+        status: 200,
+        profileLabel: 'default',
+        stopReason: 'endTurn',
+        inputTokens: 38,
+        outputTokens: 5,
+      },
+    ]);
+    expect(lines.join('\n')).not.toContain(PROMPT);
+    expect(lines.join('\n')).not.toContain(OUTPUT);
+  });
+
+  it('writes one bad-request line per rejected body, without the body', async () => {
+    const lines: string[] = [];
+    const base = await start(vi.fn<RunTurn>(), (line) => lines.push(line));
+    await post(base, 'not json');
+    await post(base, JSON.stringify({ prompt: PROMPT, profileLabel: 'nope' }));
+    expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([
+      { event: 'bad-request', status: 400, error: 'bad-request' },
+      { event: 'bad-request', status: 400, error: 'unknown-profile' },
+    ]);
+    expect(lines.join('\n')).not.toContain(PROMPT);
+  });
+
+  it('writes no line for /ping', async () => {
+    const lines: string[] = [];
+    const base = await start(vi.fn<RunTurn>(), (line) => lines.push(line));
+    await fetch(`${base}/ping`);
+    expect(lines).toEqual([]);
+  });
+});
 
 describe('Runtime_Agent server', () => {
   it('answers /ping with 200 and status Healthy', async () => {
