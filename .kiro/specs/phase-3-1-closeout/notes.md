@@ -182,3 +182,61 @@ All six passed: `pnpm build` (through `cmd`, exit 0; Vite's chunk size warning o
 The core change is the new tests of task 3: `limits.test.ts` (new file, 1 test, task 3.1), the two `roleName length limit` examples in `naming.test.ts` (task 3.2) and the `role name guard` property in `naming.property.test.ts` (task 3.3). The task 3.2 bounds on the existing `roleName` property arbitraries change their inputs, not their count.
 
 `pnpm test:synth` (alone and as the second part of `pnpm test`): 50 files passed, 392 tests passed, equal to the task 1 baseline.
+
+## Task 5.1: Register diff tool and GAP-P3-57 (2026-12-25)
+
+### Tool
+
+`tools/register-diff.mjs` (Node ESM, no dependency beyond Node and git). Run it from anywhere in the repository: `node .kiro/specs/phase-3-1-closeout/tools/register-diff.mjs`. It reads the Register and `decisions.md` with `git show pre-docs-crush:...` and `docs/product/open-items.md` from the working tree (missing file read as empty).
+
+- Open_Row: Status cell not starting with `closed` (case-insensitive). The groups table has no Status column, so a group counts as closed when its Name cell contains `(closed` (only G-01).
+- Status override: the tool reads the Register at the tag and applies `STATUS_OVERRIDES = { 'GAP-P3-57': 'closed ...' }`, so the tag read agrees with the working-tree correction below. The run prints each override applied.
+- `CLOSED_BY_THIS_SPEC` (GAP-P3-72, -73, -75, -76, -78) entries are marked `(expected)` in list 1. Once the Open_Items_Doc is written, any unmarked entry in lists 1 to 3 is a finding.
+
+### GAP-P3-57 correction
+
+In `.initial-planning/architecture.md` the GAP-P3-57 status now starts with `closed 2026-12-24 (examples-package-split, live run)`, followed by the live-run evidence and the code-fix evidence. The sentence "Not yet re-run against AWS: close it after the next live run of `auth.live.test.ts` passes." is gone, because the closing live run it waited for is recorded in the same cell. `operations-docs.test.ts` still passes (5 tests).
+
+### Parse counts (Register at the tag, with the override)
+
+| Table | Rows | Open | Closed |
+|---|---|---|---|
+| Phase 2 deferrals (tracked) | 15 | 4 | 11 |
+| Phase 3 deferrals and known gaps (tracked) | 130 | 93 | 37 |
+| Register groups | 6 (G-01 to G-06) | 5 | 1 (G-01) |
+| Total | 151 | 102 | 49 |
+
+Sanity check: the requirements give 130 Phase 3 rows of which 36 are closed. The tool parses 130 rows and 37 closed: 36 at the tag plus GAP-P3-57 through the override. Every row had the header's cell count and no ID appears twice. `decisions.md` at the tag has 152 `###` decision headings: D1 to D131, O1 to O13, and 8 early decisions with no ID.
+
+First run: `docs/product/open-items.md` is missing, so list 1 holds all 102 Open_Rows (4 Phase 2 rows, 93 Phase 3 rows, G-02 to G-06), five of them marked expected. Lists 2 and 3 are empty. Every member of G-02 to G-06 at the tag is an Open_Row, so no group loses a member when it is reduced to Open_Rows.
+
+### List 4: Supersedes candidates at the tag
+
+The tool sorts each `Supersedes:` line into four groups. `[partial?]` is a word hint (in part, only, clause, item, condition, sentence, and so on), not a judgment.
+
+4a. Lines that name a decision (drop or amend candidates):
+
+| Superseded | By | Tool hint | Text (short) |
+|---|---|---|---|
+| "Non-managed harness types are distributed as per-phase keystones" | D11 | partial | In part: the keystone placement |
+| D8 | D14 | partial | D8 in part: the deferral of the per-service evaluation |
+| D49 | D63 | partial | The usage plan clause of D49 |
+| D50 | D64 | partial | D50 item 4 |
+| D48 | D72 | partial | The plain `/api/*` routing sentence of D48 |
+| D4 | D83 | partial | D4, for the dev ledger only |
+| D11 | D93 | partial | The container part of the premise; the framework part stands |
+| D16 | D95 | partial | D16, for `agentcore-runtime` agents only |
+| D91 | D102 | partial | The branching part of D91 |
+| D45 | D104 | none | D45 (S18 is no longer an accepted risk with no enforcement) |
+| D93 | D105 | partial | The timing in D93; the zip decision stands |
+| D95 | D107 | partial | The bare-ID condition of D95 |
+
+D45 by D104 is the only line with no partial hint. The design treats it as a partial amendment (D45 amended by D104), so the decisions conversion has to judge it.
+
+4b. Lines starting with "Supersedes: None" that refer to another decision (references, not supersessions): D17 (D14), D19 (D12), D20 (D12), D28 (D17), D31 (D12, D20), D35 (D27), D36 (D13), D39 (D23), D45 (D40), D50 (D47), D59 (D49 item 2), D62 (D49 item 1), D110 (narrows D95). D110 says "Narrows D95", so D95 is amended by both D107 and D110 (and D95 itself amends D16).
+
+4c. Lines that supersede plan, design or architecture text and name no decision (19): the five early decisions on the shared boundary, `AgentTypeHarness`, the registry table ("Nothing."), the per-config modulator Lambda and `AgentTelemetry`; the keystone sequencing decision (Phase 1 build-order step 13); O9; D44, D46, D48, D49, D52, D54, D57, D58, D60, D68, D91, D113. None of them drops a decision.
+
+4d. "superseded by" / "reversed by" / "replaced by": one hit, D44 ("Property 5 of the Phase 1 design ... is superseded by the core factory tests"). It refers to a design property, not a decision.
+
+No `Supersedes:` line names a decision as replaced in full. Whether a later decision reverses an earlier one in full without saying so on its `Supersedes:` line has to be read during the decisions conversion; the tool finds only the explicit cases.
