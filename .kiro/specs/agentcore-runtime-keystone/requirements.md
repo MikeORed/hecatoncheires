@@ -147,6 +147,7 @@ Out of scope: the container deploy path (needed only if the Zip_Spike fails, the
 6. WHERE the agent type is `agentcore-managed`, THE Permission_Boundary and THE Base_Policy SHALL have the same statements as before this spec.
 7. THE Permission_Boundary of every agent type SHALL keep the model invoke statements limited to the agent's inference profile ARNs and to foundation models reached through them.
 8. THE Operating_Policy SHALL stay deny by default for every agent type.
+9. WHERE the agent type is `agentcore-runtime`, THE Permission_Boundary and THE Base_Policy SHALL NOT allow `logs:PutResourcePolicy`, a workload token action or an S3 action.
 
 ### Requirement 5: The AgentCore trust policy carries source conditions
 
@@ -176,10 +177,11 @@ Out of scope: the container deploy path (needed only if the Zip_Spike fails, the
 9. IF the request names a profile label that the Agent_Contract does not hold, THEN THE Runtime_Agent SHALL answer with status 400 and the label, without calling the model.
 10. IF the request body is not a JSON object with a non-empty string `prompt`, THEN THE Runtime_Agent SHALL answer with status 400 without calling the model.
 11. WHERE the request carries a model override, THE Runtime_Agent SHALL call that model identifier instead of a profile ARN, so that a test can show the Agent_Role denies a model outside its profiles.
-12. IF a model call is denied by IAM, THEN THE Runtime_Agent SHALL answer with status 403 and an error code `access-denied`.
-13. IF a model call fails for another reason, THEN THE Runtime_Agent SHALL answer with status 502 and the error class name, without the error message.
+12. IF a model call is denied by IAM, including a deny that the Strands SDK wraps as the cause of another error, THEN THE Runtime_Agent SHALL answer with status 403 and an error code `access-denied`.
+13. IF a model call fails for another reason, THEN THE Runtime_Agent SHALL answer with status 424 and the error class name, without the error message, and SHALL NOT answer with a 5xx status.
 14. THE Agents_Dir SHALL hold a README for the Runtime_Agent that documents the Agent_Contract.
 15. THE Examples_Package tests SHALL cover the parsing of the Agent_Contract and of the request body without a network or AWS call.
+16. IF a model call stops at the output token cap, THEN THE Runtime_Agent SHALL answer with status 200, the partial output and the stop reason `maxTokens`.
 
 ### Requirement 7: The Runtime live test
 
@@ -190,9 +192,9 @@ Out of scope: the container deploy path (needed only if the Zip_Spike fails, the
 1. THE Live_Tier deploy SHALL include the `test-runtime` config.
 2. WHEN the Runtime live file invokes the Runtime_Resource with a SigV4-signed call on the `default` label, THE Runtime_Agent SHALL return a non-empty output.
 3. WHEN the invoke of criterion 2 has returned, THE Runtime live file SHALL find at least one log event for the Runtime_Resource in the Runtime_Log_Groups.
-4. WHEN the Runtime live file invokes with a model override outside the agent's profiles, THE Runtime_Agent SHALL answer with the `access-denied` error.
+4. WHEN the Runtime live file invokes with a model override outside the agent's profiles, THE Runtime_Agent SHALL answer with the `access-denied` error, which the Runtime live file reads as agent status 403 from the caller's error because AgentCore does not pass a non-2xx body to the caller.
 5. WHERE the Log_Tap is on, THE Runtime live file SHALL find the record of the criterion 2 invoke in the Invocation_Store under the `test-runtime` config.
-6. WHEN the Runtime live file trips the Breaker of `test-runtime` through the Composite_Alarm, THE next invoke in the same runtime session SHALL fail with the `access-denied` error.
+6. WHEN the Runtime live file trips the Breaker of `test-runtime` through the Composite_Alarm, THE next invoke in the same runtime session SHALL fail with the `access-denied` error, read as agent status 403.
 7. WHEN the Runtime live file re-arms `test-runtime` through Re_Arm after the trip, THE next invoke in the same runtime session SHALL return a non-empty output.
 8. THE Runtime live file SHALL find `test-runtime` in the Fleet_View with the agent type `agentcore-runtime`.
 9. WHEN the Runtime live file grants one shape to `test-runtime` through the API, THE Operating_Policy of its Agent_Role SHALL hold the statement of that shape.

@@ -9,7 +9,7 @@ Spec 3.1-3b puts a custom-code agent under the governance plane and settles S18.
 3. Identity fixes that the Runtime needs: the Runtime_Floor (GAP-P3-59), the trust source conditions (GAP-P3-60) and the guardrail condition compared against the guardrail ARN.
 4. Two S18 controls: a run-wide invocation cap in the live harness with a computed Spend_Bound, and an opt-in Spend_Budget whose notification trips every Breaker of the stage.
 
-The work starts with the Zip_Spike (Requirement 1). Several AWS behaviors below are marked **Spike** and are confirmed there before code is written.
+The work starts with the Zip_Spike (Requirement 1). It ran on dev on 2026-12-24 (`notes.md`, "Task 1.2 Zip_Spike results"), and task 1.3 folded its results into this design. Values the spike confirmed are marked **Spike: confirmed**. One check is still open: no real Spend_Budget notification has arrived yet, so the notification message format is marked **Spike: pending**.
 
 ### Key decisions
 
@@ -20,12 +20,16 @@ Each K-row becomes a `decisions.md` section at close, with the next free D numbe
 | K1  | S18 has two controls. A run-wide cap enforced before each AWS call bounds what the live tier can spend. An opt-in daily AI cost budget trips the stage's Breakers as a dollar backstop. It replaces D45.                                                                                                          | An SCP block from an AI cost budget (needs an Organizations management account and blocks the whole account, dev included); a harness-only cap (no dollar signal); keep the accepted risk.      |
 | K2  | The Zip_Spike is task 1 with a stop gate, which amends the timing in D93.                                                                                                                                                                                                                                       | Spike before the tasks are written (holds the spec on an AWS run).                                                                                                                               |
 | K3  | `agentcore-managed` and `agentcore-runtime` roles both get `aws:SourceAccount` and `aws:SourceArn` trust conditions.                                                                                                                                                                                              | Runtime only (the same confused-deputy gap stays on the managed role).                                                                                                                           |
-| K4  | The Guardrail_Condition compares `bedrock:GuardrailIdentifier` with the guardrail ARN, with no version suffix for DRAFT. The `openclaw` path today compares the bare ID and has never run against AWS.                                                                                                             | Keep the bare ID (the Bedrock guide's examples use the ARN; **Spike** confirms).                                                                                                                 |
+| K4  | The Guardrail_Condition compares `bedrock:GuardrailIdentifier` with the guardrail ARN, with no version suffix for DRAFT. The `openclaw` path today compares the bare ID and has never run against AWS.                                                                                                             | Keep the bare ID (the Bedrock guide's examples use the ARN). **Spike: confirmed**: a call that passed the bare ID passed a condition that holds only the ARN, so the condition key holds the ARN for both request forms. |
 | K5  | The Agent_Contract is seven `AGENT_*` environment variables and a JSON request and response, defined below. The platform serializes the contract and the agent parses it. Neither imports the other, and a cross-package round-trip test keeps the two in step.                                                     | A shared contract module (the agent may not import `@hecaton/*`, D94).                                                                                                                           |
 | K6  | The Runtime_Seed names its entry by a path relative to the Seed file. The Seed_Loader resolves it, so the Examples_Entry stays unchanged (D101).                                                                                                                                                                  | A new `composeStage` option for agent directories (edits the Examples_Entry for each agent).                                                                                                    |
-| K7  | The Runtime_Floor has the documented logs, X-Ray and `bedrock-agentcore` metric actions, scoped to the stack's account and Region. It has no memory actions and no `GetWorkloadAccessTokenForUserId`. Workload token actions are added only if the Zip_Spike shows a session needs them.                          | Copy the guide's whole execution role (ECR, workload tokens for user IDs).                                                                                                                       |
+| K7  | The Runtime_Floor has the documented logs, X-Ray and `bedrock-agentcore` metric actions, scoped to the stack's account and Region. It has no memory actions and no workload token action. **Spike: confirmed**: a session got its workload identity, logged and called the model with no workload token action and no S3 read on the role. | Copy the guide's whole execution role (ECR, workload tokens for user IDs).                                                                                                                       |
 | K8  | The Budget_Tripper trips every `armed` agent of the stage from the registry, with the budget name as the alarm name. Re-arm stays allowed after a budget trip, and that is recorded as a gap.                                                                                                                    | Block re-arm while over budget (needs a Budgets read in the re-arm path; no operator asked for it).                                                                                              |
 | K9  | The Runtime_Agent builds a new Strands `Agent` for each invocation, with no tools and no history, so each invocation makes one model turn and its input size does not grow.                                                                                                                                     | One long-lived agent per session (history grows the input tokens of every later call).                                                                                                          |
+| K10 | The Runtime_Agent answers a model error that is not an IAM deny with status 424 (`model-error`) and never with a 5xx status. In the spike, AgentCore re-sent a request whose answer was 5xx: on a new session a 502 was re-sent about every 2 s for 120 s (65 model calls), while a 400 or 403 answer was sent once. This replaces the Agent_Contract's 502 row. (Task 1.3, user approved 2026-12-24.) | Answer 502 (each Governed_Invocation could repeat its model call dozens of times, which breaks the Spend_Bound); answer 400 (hides a dependency failure as a caller error). |
+| K11 | The Runtime_Agent catches Strands `MaxTokensError` and answers 200 with the text of its `partialMessage` and the stop reason `maxTokens`. Strands throws at the output token cap instead of returning a result, and the spike saw every capped call become a 5xx that AgentCore re-sent. (Task 1.3, user approved 2026-12-24.) | Answer 4xx at the cap (the live tier caps output at 64 tokens, so a normal answer that hits the cap would fail the test); let the error reach the 5xx path. |
+| K12 | The 403 `access-denied` mapping checks `err.cause.name` as well as `err.name`. Strands wraps the IAM deny in `ModelError`, whose `cause.name` is `AccessDeniedException`; `err.name` alone never is. (Task 1.3, user approved 2026-12-24.) | Match the error message text (fragile, and the message must not be returned). |
+| K13 | The Runtime_Floor does not allow `logs:PutResourcePolicy`. The AgentCore control plane session called it, was denied, and the Runtime still reached `READY`, logged and answered. Least privilege keeps it denied. (Task 1.3, user approved 2026-12-24.) | Allow it on `*` (an account-wide logs resource policy write that the Runtime does not need). |
 
 ## Architecture
 
@@ -90,22 +94,22 @@ A throwaway CDK app outside the repository, for example under `$env:TEMP\hecaton
 - **Runtime:** one `CfnRuntime` built from the esbuild-bundled Strands agent, following the documented zip path for Node.js, which allows a single esbuild-bundled file ([Direct code deployment for Node.js](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-get-started-code-deploy-node.html)).
 - **Budget path:** a 0.01 USD daily AI cost budget with the candidate principal filter, an SNS topic and an SQS queue subscribed to capture the notification.
 
-The spike records in `notes.md`:
+The spike recorded in `notes.md` (2026-12-24):
 
-| Check                                   | Feeds                    |
-| --------------------------------------- | ------------------------ |
-| Runtime reaches `READY` from a zip asset uploaded by CDK from Windows (file modes in the zip) | K2, Requirement 3.5 |
-| Bundle format that loads: ESM `index.js` with a `package.json` of `"type": "module"`, or CJS | `buildAgentBundle` |
-| SigV4 invoke returns a model response; how a 4xx or 5xx agent answer reaches the caller (body or SDK error) | live helper |
-| Log group names written and the actions the session called (CloudTrail), with or without workload token actions | K7 Runtime_Floor |
-| Whether the execution role reads the code object (needs `s3:GetObject` on the asset bucket) | Runtime_Floor |
-| Strands `BedrockModel` option names for the guardrail and max tokens; a guarded call passes the Guardrail_Condition with the ARN; an unguarded call is denied | K4, K5 |
-| Whether `bedrock:GuardrailIdentifier` holds the ARN when the request passes the bare ID | K4 |
-| `AWS::Budgets::Budget` creates an AI cost budget (metric `PublicOnDemandCost`, Bedrock filter) and its accepted principal dimension key, value form (role ARN or assumed-role ARN) and match option; GA status from a first-party page | Requirement 9.2 |
-| A real crossing of the 0.01 USD budget reaches the SQS queue; the message text, captured as a fixture | Budget_Tripper parser |
-| Strands TypeScript SDK version and its `zod` peer range | Examples dependencies |
+| Check | Result | Feeds |
+| --- | --- | --- |
+| Runtime reaches `READY` from a zip asset uploaded by CDK from Windows (file modes in the zip) | `READY` on versions 1 and 2 (`ARM64`, platform `V2`). The CDK zip's mode `666` entries load. | K2, Requirement 3.5 |
+| Bundle format that loads: ESM `index.js` with a `package.json` of `"type": "module"`, or CJS | ESM with the `createRequire` banner (deployed). Plain ESM fails at load on a CommonJS `require` in the Strands graph. CJS loads locally, not deployed. | `buildAgentBundle` |
+| SigV4 invoke returns a model response; how a 4xx or 5xx agent answer reaches the caller (body or SDK error) | 200 with the model output. Any non-2xx agent answer reaches the caller as an SDK error, never as a body (see Live tier). `runtimeSessionId` needs at least 33 characters. AgentCore re-sends a request whose answer is 5xx (K10). | live helper, K10 |
+| Log group names written and the actions the session called (CloudTrail), with or without workload token actions | One group, `/aws/bedrock-agentcore/runtimes/{runtimeId}-DEFAULT`. Actions: `logs:CreateLogGroup`, `logs:CreateLogStream`, `PutLogEvents` (logs arrived), `bedrock:InvokeModelWithResponseStream`; `logs:PutResourcePolicy` denied with no effect (K13). No workload token call. | K7 Runtime_Floor |
+| Whether the execution role reads the code object (needs `s3:GetObject` on the asset bucket) | Not needed. The service reads the object without the role. | Runtime_Floor |
+| Strands `BedrockModel` option names for the guardrail and max tokens; a guarded call passes the Guardrail_Condition with the ARN; an unguarded call is denied | `modelId`, `maxTokens`, `region`, `guardrailConfig: { guardrailIdentifier, guardrailVersion }`. Guarded call 200; unguarded call and a model outside the profiles denied (`ModelError`, `cause.name` `AccessDeniedException`, K12). At the cap Strands throws `MaxTokensError` (K11). | K4, K5, K11, K12 |
+| Whether `bedrock:GuardrailIdentifier` holds the ARN when the request passes the bare ID | Yes (K4). | K4 |
+| `AWS::Budgets::Budget` creates an AI cost budget (metric `PublicOnDemandCost`, Bedrock filter) and its accepted principal dimension key, value form (role ARN or assumed-role ARN) and match option; GA status from a first-party page | Created. Filter form under Spend backstop. Account AI cost budgets are GA; the IAM principal filter is documented in the GA account-budget flow. | Requirement 9.2 |
+| A real crossing of the 0.01 USD budget reaches the SQS queue; the message text, captured as a fixture | **Spike: pending.** About 0.045 USD was spent at 02:18 to 02:19 UTC on 2026-12-25. By 02:47 UTC the budget showed no actual spend and no message had arrived. The user chose to wait for the notification (task 1.3). | Budget_Tripper parser |
+| Strands TypeScript SDK version and its `zod` peer range | `@strands-agents/sdk` 1.30.0, required peer `zod` `^4.5.4`, `engines.node` `>=22.0.0`. | Examples dependencies |
 
-Stop rules are those of Requirement 1.9 and 1.10. The spike stack is destroyed, and the Executor confirms no runtime, budget or role remains (Requirement 1.11).
+Stop rules are those of Requirement 1.9 and 1.10. The 1.9 rule was not hit. The 1.10 rule was hit by the missing notification, and the user chose to wait instead of deferring the Spend_Budget. Tasks 8.1 to 8.4 and 9.5 wait for the fixture, and task 9.7 publishes it. The spike stack stays deployed until the notification is captured or the user ends the wait. It is then destroyed, and the Executor confirms no runtime, budget, role or queue remains (Requirement 1.11).
 
 ### Core (`packages/core`)
 
@@ -183,7 +187,16 @@ Responses:
 | 200    | `{ "output", "profileLabel", "modelId", "stopReason", "usage": { "inputTokens", "outputTokens" } }` |
 | 400    | `{ "error": "bad-request", "field" }` or `{ "error": "unknown-profile", "label" }`      |
 | 403    | `{ "error": "access-denied" }`                                                           |
-| 502    | `{ "error": "model-error", "errorName" }`                                                |
+| 424    | `{ "error": "model-error", "errorName" }`                                                |
+
+The agent never answers with a 5xx status for a model call (K10). AgentCore re-sends a request whose answer is 5xx, so one Governed_Invocation would repeat its model call. 424 (Failed Dependency) says the model call failed, and the spike showed that AgentCore sends a 4xx answer once. The spike sent 400 and 403 answers; 424 itself was not sent and is expected to follow the same 4xx rule.
+
+Model error mapping (`toErrorResponse`, K12):
+
+- 403 `access-denied` when `err.name` or `err.cause.name` is `AccessDeniedException`. Strands wraps the IAM deny in `ModelError` with the Bedrock error as `cause`.
+- 424 `model-error` otherwise. `errorName` is `err.cause.name` when the cause is an `Error`, else `err.name`, so the body names the Bedrock error class (for example `ThrottlingException`) and not only `ModelError`. The message is logged and never returned.
+
+A turn that reaches the output token cap is not an error (K11). Strands throws `MaxTokensError` with a `partialMessage`. `runTurn` catches it and returns a 200 result with the text of `partialMessage` as `output`, `stopReason` `maxTokens` (the Strands `StopReason` value, so all 200 bodies use the Strands names, like `endTurn`), and the usage from `agent.metrics`.
 
 `maxTokens` in the request is optional and the effective cap is `min(maxTokens, AGENT_MAX_OUTPUT_TOKENS)`. A `modelOverride` replaces the profile ARN for that call. The role still decides whether the call is allowed, which is what Requirement 7.4 shows.
 
@@ -194,13 +207,13 @@ Responses:
 | `src/contract.ts`    | `parseContract(env): ContractResult`, pure. A failure names the variable and never includes its value.    |
 | `src/request.ts`     | `parseRequest(body: unknown, contract): RequestResult`, pure.                                              |
 | `src/model-call.ts`  | `buildModelCall(request, contract): ModelCall` (model ID, max tokens, guardrail ID and version), pure.    |
-| `src/errors.ts`      | `toErrorResponse(err: unknown): { status: 403 \| 502; body }`, pure.                                       |
-| `src/turn.ts`        | `runTurn(call, prompt, systemPrompt): Promise<TurnResult>`. The only file that imports `@strands-agents/sdk`. It builds a new `Agent` with a `BedrockModel` for each call (K9). |
+| `src/errors.ts`      | `toErrorResponse(err: unknown): { status: 403 \| 424; body }`, pure, with the mapping above (K10, K12).   |
+| `src/turn.ts`        | `runTurn(call, prompt, systemPrompt): Promise<TurnResult>`. The only file that imports `@strands-agents/sdk`. It builds a new `Agent` with a `BedrockModel` for each call (K9), with the options `modelId`, `maxTokens`, `region` and `guardrailConfig: { guardrailIdentifier, guardrailVersion }`. The model streams by default (`ConverseStream`), so the IAM action used is `bedrock:InvokeModelWithResponseStream`. It catches `MaxTokensError` and returns the partial turn through a pure exported `fromMaxTokensError(err, usage): TurnResult` (K11); every other error propagates to `toErrorResponse`. |
 | `src/server.ts`      | `createServer(deps: { contract; runTurn })` on `node:http`: `/ping`, `/invocations`, 404 otherwise.         |
 | `src/main.ts`        | Runtime_Entry: parse the contract or exit 1, then listen on `0.0.0.0:8080`.                                |
 | `README.md`          | The Agent_Contract tables above.                                                                           |
 
-Tests sit beside the sources (`*.test.ts`, `*.property.test.ts`). `@strands-agents/sdk` becomes a dependency of the Examples_Package, pinned to the version the spike used. `fast-check` and `vitest` become dev dependencies. The root `vitest.workspace.ts` gains an `examples` project, so that `pnpm test` runs the agent tests.
+Tests sit beside the sources (`*.test.ts`, `*.property.test.ts`). `@strands-agents/sdk` becomes a dependency of the Examples_Package, pinned to `1.30.0`, the version the spike used, with its required peer `zod` `^4.5.4` beside it (the Strands `zod` peer is not optional; `engines.node` is `>=22.0.0`). `fast-check` and `vitest` become dev dependencies. The root `vitest.workspace.ts` gains an `examples` project, so that `pnpm test` runs the agent tests.
 
 ### Seed_Loader and Composition_Function
 
@@ -240,7 +253,13 @@ Constructor order:
 5. Add resource dependencies on the role and the Base_Policy.
 6. Create outputs `RuntimeArn` and `RuntimeId` with no export name.
 
-`buildAgentBundle` (`lib/constructs/agent-bundle.ts`) creates an `s3_assets.Asset` of the entry's directory. Its local bundling hook runs esbuild's `buildSync` with `bundle: true`, `platform: 'node'`, `target: 'node22'`, the format the spike chose, and `outfile: {outputDir}/index.js`. It writes a `package.json` when the format is ESM, and fails if the output contains a `.node` file. The Docker fallback image is a placeholder that throws, so a failed local bundle fails synthesis instead of trying Docker. `packages/cdk/test/setup.ts` mocks the module so that it returns an `Asset` of a small fixture directory (Requirement 3.14).
+`buildAgentBundle` (`lib/constructs/agent-bundle.ts`) creates an `s3_assets.Asset` of the entry's directory. Its local bundling hook runs esbuild's `buildSync` with `bundle: true`, `platform: 'node'`, `target: 'node22'`, `format: 'esm'`, `outfile: {outputDir}/index.js` and this banner (`banner.js`):
+
+```js
+import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
+```
+
+It writes `{outputDir}/package.json` as `{"type":"module"}`, and fails if the output contains a `.node` file. **Spike: confirmed**: this ESM form reached `READY` and answered invokes. Without the banner the bundle fails at load with `Dynamic require of "child_process" is not supported`, from `cross-spawn`, a CommonJS dependency in the Strands graph. A CJS bundle with no `package.json` also loaded locally but was not deployed, so it is the fallback only by a new decision. The spike bundle was about 4.1 MB. The Docker fallback image is a placeholder that throws, so a failed local bundle fails synthesis instead of trying Docker. `packages/cdk/test/setup.ts` mocks the module so that it returns an `Asset` of a small fixture directory (Requirement 3.14).
 
 ### AgentIdentity changes
 
@@ -253,20 +272,31 @@ New props: `guardrailArn: string` (from `AgentConfigStack`) and `runtimeName?: s
 | ApplyGuardrail                | as today              | as today                                    | as today              |
 | GetInferenceProfile           | as today              | as today                                    | as today              |
 | Logs on `/aws/bedrock/*`      | as today              | removed                                     | as today              |
-| S3 `hecaton-*`                | as today              | removed unless the spike needs asset read (then scoped to the asset object) | as today |
+| S3 `hecaton-*`                | as today              | removed (**Spike: confirmed**: the service reads the code object without the execution role) | as today |
 | AgentCore memory              | as today              | none                                        | as today              |
 | Runtime_Floor                 | none                  | added to boundary and Base_Policy           | none                  |
 
-Runtime_Floor (candidate, from the [execution role guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-permissions.html), confirmed by the spike):
+Runtime_Floor, from the [execution role guide](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-permissions.html). **Spike: confirmed** sufficient on 2026-12-24 with no workload token action and no S3 action:
 
 | Actions                                                                                      | Resource                                                                                       |
 | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `logs:CreateLogGroup`, `logs:DescribeLogStreams`                                             | `arn:aws:logs:{region}:{account}:log-group:/aws/bedrock-agentcore/runtimes/*`                  |
-| `logs:CreateLogStream`, `logs:PutLogEvents`                                                  | `arn:aws:logs:{region}:{account}:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*`     |
+| `logs:CreateLogGroup`, `logs:DescribeLogStreams`                                             | `arn:aws:logs:{region}:{account}:log-group:/aws/bedrock-agentcore/runtimes/{runtimeName}-*`    |
+| `logs:CreateLogStream`, `logs:PutLogEvents`                                                  | `arn:aws:logs:{region}:{account}:log-group:/aws/bedrock-agentcore/runtimes/{runtimeName}-*:log-stream:*` |
 | `logs:DescribeLogGroups`                                                                     | `arn:aws:logs:{region}:{account}:log-group:*`                                                  |
 | `xray:PutTraceSegments`, `xray:PutTelemetryRecords`, `xray:GetSamplingRules`, `xray:GetSamplingTargets` | `*`                                                                                 |
 | `cloudwatch:PutMetricData` with `cloudwatch:namespace` = `bedrock-agentcore`                 | `*`                                                                                            |
-| Only if the spike shows the need: `bedrock-agentcore:GetWorkloadAccessToken`, `GetWorkloadAccessTokenForJWT` | `workload-identity-directory/default` and `.../workload-identity/{runtimeName}-*` |
+
+The session writes one log group, `/aws/bedrock-agentcore/runtimes/{runtimeId}-DEFAULT`, where the runtime ID is `{runtimeName}-{10 characters}` (spike: `hecaton_spike_runtime-j0WAj0A8St-DEFAULT`). Its streams are `build-logs-{uuid}`, `runtime-logs-{session id}` (agent stdout and stderr), `otel-rt-logs` and `spans`. The control plane session creates the group and the `otel-rt-logs` and `spans` streams, the build session the `build-logs-` stream, and the MicroVM session the `runtime-logs-` stream; all three assume the Agent_Role. The resources above are scoped to `{runtimeName}-*`, a subset of the Runtime_Log_Groups, so the role cannot write another runtime's logs. The spike role had the guide's `/runtimes/*` scope; the narrower scope is checked by the dev smoke invoke (task 11).
+
+The spike's CloudTrail showed `logs:CreateLogGroup`, `logs:CreateLogStream` and the model call. `PutLogEvents`, X-Ray and `PutMetricData` are not CloudTrail management events; logs arrived, so `PutLogEvents` is needed. The `Describe*`, X-Ray and metric actions stay as the guide lists them.
+
+Not in the Runtime_Floor:
+
+- Workload token actions (`bedrock-agentcore:GetWorkloadAccessToken*`). The runtime got its workload identity without them, and no session called them. `GetWorkloadAccessTokenForUserId` is also excluded by Requirement 4.2.
+- `s3:GetObject` on the CDK asset object (see the S3 row above).
+- `logs:PutResourcePolicy` (K13). The control plane session called it and was denied with no effect on the Runtime.
+
+Model invoke: Strands streams by default, so the call is `bedrock:ConverseStream`, which IAM checks as `bedrock:InvokeModelWithResponseStream`. Both invoke statements already allow `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` (`agent-identity.construct.ts`, `bedrockInvokeActions`), so the Guardrail_Condition goes on both actions and no action is added.
 
 The managed-role statements are not touched. A synth test compares the managed boundary and Base_Policy JSON with the baseline (Requirement 4.6).
 
@@ -279,7 +309,18 @@ The construct is created in `SharedInfraStack` only when `spendBudgetUsd` is def
 - **Topic:** `sns.Topic` named `budgetTopicName()`, with no customer-managed key, because the message carries no secret and a service publisher needs a key policy otherwise. The topic policy allows `sns:Publish` for `budgets.amazonaws.com` with `aws:SourceAccount` set to the stack's account.
 - **Budget:** `budgets.CfnBudget` named `spendBudgetName()`:
   - `budgetType: 'COST'`, `timeUnit: 'DAILY'`, `metrics: ['PublicOnDemandCost']`, `budgetLimit: { amount, unit: 'USD' }`.
-  - `filterExpression`: the Bedrock service filter plus the principal filter in the form the spike recorded. The value is the stage's agent role name prefix `hecaton-{stage}-` with the match option the spike recorded.
+  - `filterExpression`: a top-level `And` of three `Dimensions` clauses, the form CloudFormation and the Budgets API accepted in the spike:
+
+    ```json
+    { "And": [
+      { "Dimensions": { "Key": "USAGE_TYPE_GROUP", "Values": ["Bedrock: Inference Model (Token)"] } },
+      { "Dimensions": { "Key": "RECORD_TYPE", "Values": ["Usage"], "MatchOptions": ["CONTAINS"] } },
+      { "Dimensions": { "Key": "IAM_PRINCIPAL", "Values": ["hecaton-{stage}-"], "MatchOptions": ["STARTS_WITH"] } }
+    ] }
+    ```
+
+    The first two clauses are required for an AI cost budget, and a `SERVICE` = `Amazon Bedrock` filter is refused. `IAM_PRINCIPAL` takes one of two forms: a role name without a path with `STARTS_WITH` or `CONTAINS` (an ARN or a value with `role/` is refused), or a role ARN with `EQUALS`. The stack uses the role name prefix `hecaton-{stage}-` with `STARTS_WITH`, the form the spike deployed (with the full spike role name), because one budget covers every Agent_Role of the stage and the role ARNs are not known to SharedInfra. CloudFormation's `Expression` has no `ProductAttributes` member, so the budget cannot filter by model or provider.
+    - **Spike: pending**: whether this filter matches the spend of the assumed-role sessions. The spike spent about 0.045 USD through the role, and 28 minutes later the budget still showed no actual spend. The check waits for a Budgets refresh (task 1.3).
   - `notificationsWithSubscribers`: `ACTUAL`, `GREATER_THAN`, 100 `PERCENTAGE`, with the topic as an SNS subscriber.
 - **Budget_Tripper:** a `NodejsFunction` named `lambdaName('budget-trip')` with entry `packages/api/src/handlers/budget-trip.event.ts`, the same runtime, architecture and bundling as the breaker Lambda, and environment variables for the breaker dependencies plus `SPEND_BUDGET_NAME`. Its permissions:
   - `iam:PutRolePolicy` on `arn:aws:iam::{account}:role/hecaton-{stage}-*-agent-role`.
@@ -292,7 +333,7 @@ The construct is created in `SharedInfraStack` only when `spendBudgetUsd` is def
 
 ### API (`packages/api`)
 
-- `adapters/sns/dto/budget-notification.dto.ts`: `parseBudgetNotification(event: unknown, budgetName: string): { kind: 'match' } | { kind: 'ignore'; reason: string }`. It accepts an SNS Lambda event and returns `match` when any record's `Sns.Message` or `Sns.Subject` contains `budgetName` as a whole token. Everything else is `ignore`, including a malformed event. The spike's captured message is stored as a fixture.
+- `adapters/sns/dto/budget-notification.dto.ts`: `parseBudgetNotification(event: unknown, budgetName: string): { kind: 'match' } | { kind: 'ignore'; reason: string }`. It accepts an SNS Lambda event and returns `match` when any record's `Sns.Message` or `Sns.Subject` contains `budgetName` as a whole token. Everything else is `ignore`, including a malformed event. The spike's captured message is stored as the fixture `adapters/sns/dto/__fixtures__/budget-notification.json`. **Spike: pending**: no message has arrived yet, so the whole-token match is designed against the budget name only, and tasks 8.1 to 8.4 check it against the real message once task 1.3 saves it.
 - `use-cases/trip-stage-breakers.ts`:
 
   ```ts
@@ -325,8 +366,10 @@ The construct is created in `SharedInfraStack` only when `spendBudgetUsd` is def
 - `global-setup.ts` creates the ledger in a run directory, `provide`s its path and passes `-c spendBudgetUsd=3`. Teardown prints the totals by file and kind, and the cleanup deletes `/aws/bedrock-agentcore/runtimes/{itest runtime id}*` log groups, which CloudFormation does not own.
 - Every existing harness invoke helper calls `reserveInvocation` before `InvokeHarnessCommand`.
 - `test/live/runtime-agent.live.test.ts` covers Requirement 7:
-  - It uses one `runtimeSessionId` of at least 33 characters and signs `InvokeAgentRuntimeCommand` with the operator's credentials.
-  - It reads the answer from the body or the SDK error, as the spike found.
+  - It uses one `runtimeSessionId` of at least 33 characters (a shorter ID gives `ValidationException`) and signs `InvokeAgentRuntimeCommand` with the operator's credentials.
+  - A 200 answer arrives as the response body, the agent's JSON. A 4xx or 5xx agent answer never arrives as a body: the SDK throws `RuntimeClientError` with `$metadata.httpStatusCode` 424, `$fault` `client`, and the message `Received error (NNN) from runtime. Please check your CloudWatch logs for more information.`, and the agent's JSON body is lost. A helper `readRuntimeAnswer` returns `{ status: 200, body }` or `{ status: NNN }`, reading `NNN` with `/Received error \((\d{3})\)/`, and rethrows any other error.
+  - Because the body is lost, the live file identifies `access-denied` (Requirement 7.4 and 7.6) by agent status 403 and `model-error` by 424. Only the Runtime_Agent answers 403, so status 403 means the `access-denied` row of the Agent_Contract. The spike's runtime-side 403s (an unguarded call, a model outside the profiles) arrived this way.
+  - One invoke makes one model call, because the agent never answers 5xx (K10) and so AgentCore does not re-send it.
   - Trip and re-arm use `SetAlarmState` on `hecaton-itest-test-runtime-composite`, like `breaker-and-expiry`.
   - The Invocation_Store check runs only when `HECATON_LIVE_LOG_TAP=1`.
   - It ends with `StopRuntimeSessionCommand`.
@@ -368,8 +411,10 @@ Registry rows are unchanged. `agentType` already holds `agentcore-runtime` for a
 | `resolveSpendBudget`    | Not a finite number in (0, 1000]                | Throw `spendBudgetUsd must be a number above 0 and at most 1000, got {v}` |
 | Runtime_Agent start     | Contract variable missing or invalid            | Log the variable name only, exit 1; the Runtime reports the start failure |
 | Runtime_Agent request   | Bad body, unknown label                         | 400 with no model call                                                    |
-| Runtime_Agent model     | `AccessDeniedException`                         | 403 `access-denied`                                                       |
-| Runtime_Agent model     | Any other error                                 | 502 with `errorName` only; the message is logged and not returned        |
+| Runtime_Agent model     | `AccessDeniedException` as `err.name` or `err.cause.name` | 403 `access-denied` (K12)                                       |
+| Runtime_Agent model     | Strands `MaxTokensError` at the output cap      | 200 with the partial output and `stopReason` `maxTokens` (K11)            |
+| Runtime_Agent model     | Any other error                                 | 424 `model-error` with `errorName` only, never 5xx (K10); the message is logged and not returned |
+| Runtime live file       | Agent answer other than 200                     | Read the agent status from the `RuntimeClientError` message; the body is lost |
 | Budget_Tripper          | Foreign or malformed message                    | Log and return; no retry                                                  |
 | Budget_Tripper          | Some trips failed                               | Try all, then throw `BudgetTripIncomplete`; SNS retries                   |
 | Spend_Ledger            | Cap reached                                     | Throw before the AWS call; the live test fails with the cap and count     |
@@ -382,9 +427,9 @@ The property-based tests use fast-check with at least 100 runs each (`{ numRuns:
 | Layer                            | Tests                                                                                                                                                                                                                                                                |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Core                             | Property 1. Example tests for the budget and topic names.                                                                                                                                                                                                         |
-| CDK unit (`Template.fromStack`)  | Runtime stack resources and properties (3.1 to 3.11); boundary, Base_Policy and trust per type (4.x, 5.1, 5.2); spend backstop resources with and without the key (9.1 to 9.5, 9.14); `loadSeeds` entry resolution and the missing-entry error (2.3, 2.4); `composeStage` stack IDs, dependency and openclaw skip (2.5 to 2.8). Properties 2 and 10. |
+| CDK unit (`Template.fromStack`)  | Runtime stack resources and properties (3.1 to 3.11); boundary, Base_Policy and trust per type (4.x, 5.1, 5.2), including no workload token action, no S3 action and no `logs:PutResourcePolicy` for runtime (4.2, 4.9); spend backstop resources with and without the key (9.1 to 9.5, 9.14); `loadSeeds` entry resolution and the missing-entry error (2.3, 2.4); `composeStage` stack IDs, dependency and openclaw skip (2.5 to 2.8). Properties 2 and 10. |
 | API unit                         | Properties 11 and 12 with fake ports; handler tests for the retry throw and the ignore log; a fixture test with the spike's captured message.                                                                                                                        |
-| Examples unit                    | Properties 4 to 7; a server test on an ephemeral port for `/ping`, the 400 paths and a 200 path with a fake `runTurn` (6.2, 6.5).                                                                                                                                    |
+| Examples unit                    | Properties 4 to 7; a server test on an ephemeral port for `/ping`, the 400 paths, a 200 path, a wrapped `AccessDeniedException` giving 403 and another error giving 424 with a fake `runTurn` (6.2, 6.5, 6.12, 6.13); a `turn.ts` test of the `MaxTokensError` mapping on a constructed error, with no model call (6.16). |
 | Contract (`test/contract/`)      | Property 3 (platform serializer against the agent parser).                                                                                                                                                                                                           |
 | Synth tier                       | Seed layout (2.1, 2.2); IAM_Scope_Test for the Budget_Tripper (9.10); tag and name tests (10.6); `spendBound() <= LIVE_BUDGET_CEILING_USD` and the price entries (8.5, 8.7); Properties 8 and 9; a two-process ledger test (8.4); `contextArgs` includes the key (9.11). |
 | Template comparison (Executor)   | Requirement 10, against the Template_Baseline. Allowed differences: the managed Agent_Role trust policy, and the asset hash of a Lambda whose bundle includes a file this spec changed (expected: none, since the new code is in new files). |
@@ -433,7 +478,7 @@ For every JSON value, `parseRequest` accepts it if and only if it is an object w
 
 ### Property 7: Model errors map to a status without leaking the message
 
-For every error value, `toErrorResponse` returns 403 with `access-denied` when the error's name is `AccessDeniedException`, and 502 with `model-error` and the error's name otherwise. The serialized body never contains the error's message.
+For every error value, including errors that wrap another error as `cause`, `toErrorResponse` returns 403 with `access-denied` when the error's name or its cause's name is `AccessDeniedException`, and otherwise 424 with `model-error` and an `errorName` equal to the cause's name when the cause is an `Error`, else the error's name. The status is never 5xx, and the serialized body never contains the error's message or the cause's message.
 
 **Validates: Requirements 6.12, 6.13**
 

@@ -14,12 +14,12 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
 
 ## Tasks
 
-- [ ] 1. Start and the Zip_Spike gate
-  - [ ] 1.1 Confirm the starting point
+- [~] 1. Start and the Zip_Spike gate
+  - [x] 1.1 Confirm the starting point
     - Confirm the branch is `feat/phase-3-1-runtime-keystone-and-hardening`, that 3.1-3a is committed on it, and that `git status` shows no change outside this spec folder
     - Create `notes.md` for this spec with the starting commit hash
     - _Requirements: 1.1_
-  - [ ] 1.2 Build and run the Zip_Spike on dev
+  - [x] 1.2 Build and run the Zip_Spike on dev
     - Create the spike app under `$env:TEMP\hecaton-3-1-3b\spike\` with its own `npm install` (aws-cdk-lib at the repo's version, `@strands-agents/sdk`, esbuild). It is outside the repository and outside the Composition_Function
     - Write a minimal Strands agent on `node:http` (`/ping`, `/invocations`) that sends the guardrail through `BedrockModel`. Bundle it with esbuild for `node22`, first as ESM `index.js` with a `package.json` of `"type": "module"`, then as CJS if ESM fails
     - Deploy the design's spike resources: role `spike-runtime-agent-role` with the candidate Runtime_Floor and no workload token actions, one application inference profile, one guardrail, the Guardrail_Condition on the guardrail ARN, one `CfnRuntime` from the zip asset (`NODE_22`, `PUBLIC`, `HTTP`, no authorizer), a 0.01 USD daily AI cost budget with the candidate principal filter, an SNS topic with an SQS queue subscribed
@@ -27,13 +27,14 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Record each row of the design's spike table in `notes.md`: `READY` status, bundle format, invoke result and the 4xx path, log group names, the session's actions from CloudTrail, whether the asset object needed `s3:GetObject`, the Strands option names, the `bedrock:GuardrailIdentifier` value form, the budget's dimension key, value form and match option, the GA status with its first-party source, the Strands SDK version and its `zod` peer range
     - Save the captured budget message, with the account ID replaced by `123456789012`, as `packages/api/src/adapters/sns/dto/__fixtures__/budget-notification.json`
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8_
-  - [ ] 1.3 Apply the gate and tear down
+  - [-] 1.3 Apply the gate and tear down
     - If the Runtime did not reach `READY` or the model invoke failed, stop and ask the user (Requirement 1.9). The container path needs a new decision before any further task
     - If the budget check failed or the needed filter is not GA, stop before tasks 8.1 to 8.4 and 9.5 and ask the user whether to defer the Spend_Budget (Requirement 1.10)
     - Update the design's Runtime_Floor table, bundle format and budget filter with the recorded values, and validate the design format
     - Destroy the spike stack. Confirm with the AWS CLI that no runtime, budget, role or queue from it remains, and record it
+    - Gate result (2026-12-24, `notes.md`): 1.9 not hit. 1.10 hit (no budget notification yet); the user chose to wait for the notification, so the Spend_Budget is not deferred and the stack stays deployed. When the message arrives, save the fixture, record its shape and the filter match, then destroy the stack. Tasks 8.1 to 8.4 and 9.5 wait for the fixture
     - _Requirements: 1.9, 1.10, 1.11_
-  - [ ] 1.4 Capture the Template_Baseline
+  - [x] 1.4 Capture the Template_Baseline
     - Copy the 3.1-3a scripts to `$env:TEMP\hecaton-3-1-3b\` (`synth-all.ps1` and `compare.mjs`, from the 3.1-3a design procedure), run `pnpm build`, then run `synth-all.ps1` with side `baseline` from `packages/examples` for every Synth_Scenario
     - Record the stack artifact IDs per scenario in `notes.md`
     - _Requirements: 10.1_
@@ -71,11 +72,11 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
   - [ ] 4.1 Change `AgentIdentity`
     - Add the `guardrailArn` and `runtimeName` props. Pass `guardrail.attrGuardrailArn` and, for Runtime, the runtime name from `AgentConfigStack`. Throw when the type is `agentcore-runtime` and `runtimeName` is missing
     - Build the Guardrail_Condition from `guardrailArn` for `openclaw` and `agentcore-runtime` on both invoke statements. Leave `agentcore-managed` with no condition
-    - For `agentcore-runtime`, replace the `/aws/bedrock/*` logs, the S3 and the memory statements in the boundary and the Base_Policy with the Runtime_Floor that task 1.3 recorded, scoped to the stack's account and Region, with no `GetWorkloadAccessTokenForUserId`
+    - For `agentcore-runtime`, replace the `/aws/bedrock/*` logs, the S3 and the memory statements in the boundary and the Base_Policy with the Runtime_Floor that task 1.3 recorded, scoped to the stack's account and Region and to the log groups `/aws/bedrock-agentcore/runtimes/{runtimeName}-*`, with no workload token action, no S3 action and no `logs:PutResourcePolicy` (K13)
     - For `agentcore-managed` and `agentcore-runtime`, add the Trust_Conditions to the service principal. Keep the construct IDs and the role name
-    - Extend `packages/cdk/test/constructs/agent-identity.construct.test.ts`: per-type statement tables for the boundary and the Base_Policy; the Guardrail_Condition holds the ARN for `openclaw` and runtime and is absent for managed; no memory or user-ID token action for runtime; the trust conditions per type; `openclaw` trust unchanged; the operating policy is deny by default for every type
+    - Extend `packages/cdk/test/constructs/agent-identity.construct.test.ts`: per-type statement tables for the boundary and the Base_Policy; the Guardrail_Condition holds the ARN for `openclaw` and runtime and is absent for managed; no memory, workload token, S3 or `logs:PutResourcePolicy` action for runtime; the trust conditions per type; `openclaw` trust unchanged; the operating policy is deny by default for every type
     - Add a test that serializes the managed boundary and Base_Policy statements and compares them with a snapshot taken from the code before this task
-    - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 5.1, 5.2, 5.3_
+    - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 5.1, 5.2, 5.3_
 
 - [ ] 5. Runtime stack and composition
   - [ ] 5.1 Add `buildAgentBundle`
@@ -108,7 +109,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
 
 - [ ] 6. The Runtime_Agent
   - [ ] 6.1 Add the agent dependencies and test project
-    - In `packages/examples/package.json` add `@strands-agents/sdk` at the exact version the spike used and its `zod` peer if it needs one, plus `fast-check` and `vitest` as dev dependencies. Run `pnpm install`
+    - In `packages/examples/package.json` add `@strands-agents/sdk` at `1.30.0`, the exact version the spike used, and its required peer `zod` at `^4.5.4`, plus `fast-check` and `vitest` as dev dependencies. Run `pnpm install`
     - Add a `vitest.config.ts` to `packages/examples` and an `examples` project to `vitest.workspace.ts`, so `pnpm test` runs the agent tests
     - _Requirements: 6.1, 6.15_
   - [ ] 6.2 Add `parseContract`
@@ -138,8 +139,10 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Add `errors.property.test.ts`
   - [ ] 6.9 Add the turn, the server and the entry
     - Create `src/turn.ts` (the only Strands import, a new `Agent` per call with no tools and the option names task 1.2 recorded), `src/server.ts` (`createServer(deps)` on `node:http`) and `src/main.ts` (parse the contract or log the variable name and exit 1, then listen on `0.0.0.0:8080`)
-    - Add `server.test.ts` on an ephemeral port with a fake `runTurn`: `/ping` gives 200 `Healthy`; a bad body and an unknown label give 400 and no `runTurn` call; a valid body gives 200 with output, label, model ID, stop reason and usage; an `AccessDeniedException` from `runTurn` gives 403 `access-denied`
-    - _Requirements: 6.2, 6.3, 6.4, 6.5_
+    - In `src/turn.ts`, catch Strands `MaxTokensError` and return the partial turn with stop reason `maxTokens` through the pure `fromMaxTokensError` of the design (K11). Never answer 5xx for a model error (K10)
+    - Add `server.test.ts` on an ephemeral port with a fake `runTurn`: `/ping` gives 200 `Healthy`; a bad body and an unknown label give 400 and no `runTurn` call; a valid body gives 200 with output, label, model ID, stop reason and usage; an error whose `cause.name` is `AccessDeniedException` from `runTurn` gives 403 `access-denied`; any other error gives 424 `model-error`
+    - Add `turn.test.ts`: `fromMaxTokensError` on a constructed `MaxTokensError` gives the partial text and stop reason `maxTokens`, with no model call
+    - _Requirements: 6.2, 6.3, 6.4, 6.5, 6.12, 6.13, 6.16_
   - [ ] 6.10 Add the README and the Runtime_Seed
     - Create `packages/examples/agents/runtime-strands/README.md` with the Agent_Contract tables, and update `packages/examples/agents/README.md` to list the agent
     - Create `packages/examples/seeds/example-agentcore-runtime.json` as in the design's data model
@@ -211,7 +214,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
   - [ ] 9.6 Add the Runtime live file
     - Create `test/live/runtime-agent.live.test.ts` covering each check of Requirement 7:
       - It reads `RuntimeArn` and `RuntimeId` from the stack outputs and uses one session ID of at least 33 characters.
-      - Each invoke calls `reserveInvocation` with kind `runtime` and passes `maxTokens: MAX_OUTPUT_TOKENS_PER_INVOCATION`. Answers are read the way task 1.2 found.
+      - Each invoke calls `reserveInvocation` with kind `runtime` and passes `maxTokens: MAX_OUTPUT_TOKENS_PER_INVOCATION`. A 200 answer is the body. A non-2xx agent answer arrives as `RuntimeClientError` (HTTP 424) with the body lost, so `readRuntimeAnswer` reads the agent status from `/Received error \((\d{3})\)/` in the message, and `access-denied` is agent status 403.
       - The Invocation_Store step runs only with `HECATON_LIVE_LOG_TAP=1`.
       - Trip and re-arm use `SetAlarmState` on the Composite_Alarm, then Re_Arm, like `breaker-and-expiry`.
       - In `afterAll` it stops the session, re-arms if tripped and revokes any grant it made.
@@ -247,7 +250,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
 
 - [ ] 13. Definition of done
   - [ ] 13.1 Record the decisions
-    - Append a section per K1 to K9 to `.initial-planning/decisions.md` with the next free D numbers. K1 supersedes D45 and K2 amends the timing in D93. Add a section for any decision taken at a stop gate in tasks 1.3, 10 or 11
+    - Append a section per K1 to K13 to `.initial-planning/decisions.md` with the next free D numbers. K1 supersedes D45 and K2 amends the timing in D93. Add a section for any decision taken at a stop gate in tasks 1.3, 10 or 11
     - _Requirements: 12.3_
   - [ ] 13.2 Update the register
     - In `architecture.md`, close GAP-P3-59 and GAP-P3-60 with the date and the evidence from tasks 11 and 12
