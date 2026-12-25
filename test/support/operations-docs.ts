@@ -1,0 +1,430 @@
+/**
+ * Doc_Reference_Check: pure checks over the Markdown in `docs/operations/` (hardening-docs, K4).
+ * No I/O. The wiring in `test/synth/operations-docs.test.ts` builds `RepoFacts` and calls these.
+ */
+import { posix } from 'node:path';
+
+export type ReferenceKind =
+  | 'link'
+  | 'fragment'
+  | 'script'
+  | 'pnpm-script'
+  | 'register-id'
+  | 'decision-id'
+  | 'runbook-shape'
+  | 'secret'
+  | 'code-constant'
+  | 'headroom'
+  | 'coverage';
+
+export interface DocFailure {
+  /** Repo-relative path with forward slashes. */
+  readonly file: string;
+  /** 1-based; 0 for a file-level failure. */
+  readonly line: number;
+  readonly kind: ReferenceKind;
+  readonly reference: string;
+}
+
+export interface RepoFacts {
+  readonly trackedPaths: ReadonlySet<string>;
+  readonly headingSlugs: (path: string) => ReadonlySet<string> | undefined;
+  readonly rootScripts: ReadonlySet<string>;
+  /** Package name to its scripts. */
+  readonly packageScripts: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly registerIds: ReadonlySet<string>;
+  readonly decisionIds: ReadonlySet<string>;
+}
+
+export const RUNBOOK_SECTIONS = [
+  'Purpose',
+  'When to use',
+  'Prerequisites',
+  'Steps',
+  'Verify',
+  'Recover',
+  'Related',
+] as const;
+
+/** One row of the Quota_Inventory, reduced to what the code constant check reads. */
+export interface QuotaRow {
+  /** 1-based line of the row in its file. */
+  readonly line: number;
+  /** The "Code constant" cell, such as `` `@hecaton/core#X` ``, or `-` / empty for none. */
+  readonly codeConstant: string;
+  /** The "Default" cell, such as `10,240 characters`. */
+  readonly defaultCell: string;
+}
+
+/** Marks which lines of a document are inside a fenced code block, and where fences open. */
+interface LineInfo {
+  readonly text: string;
+  readonly inFence: boolean;
+  /** True for the opening fence line. */
+  readonly opensFence: boolean;
+  /** The info string of an opening fence line. */
+  readonly info: string;
+}
+
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+
+function scanLines(markdown: string): LineInfo[] {
+  const out: LineInfo[] = [];
+  let marker: string | undefined;
+  for (const text of markdown.split(/\r?\n/)) {
+    if (marker === undefined) {
+      const open = FENCE_OPEN.exec(text);
+      if (open) {
+        marker = open[1] as string;
+        out.push({ text, inFence: true, opensFence: true, info: (open[2] as string).trim() });
+      } else {
+        out.push({ text, inFence: false, opensFence: false, info: '' });
+      }
+    } else {
+      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(text);
+      const closes =
+        close !== null &&
+        (close[1] as string)[0] === marker[0] &&
+        (close[1] as string).length >= marker.length;
+      out.push({ text, inFence: true, opensFence: false, info: '' });
+      if (closes) marker = undefined;
+    }
+  }
+  return out;
+}
+
+/** The GitHub heading anchor rule for one heading text. */
+export function githubSlug(heading: string): string {
+  return heading
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, '')
+    .replace(/ /g, '-');
+}
+
+const HEADING = /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/;
+
+/** Anchors of every heading outside code fences. Duplicates get `-1`, `-2` suffixes. */
+export function headingSlugs(markdown: string): Set<string> {
+  const used = new Set<string>();
+  const seen = new Map<string, number>();
+  for (const line of scanLines(markdown)) {
+    if (line.inFence) continue;
+    const match = HEADING.exec(line.text);
+    if (!match) continue;
+    const base = githubSlug(match[1] as string);
+    let n = seen.get(base) ?? 0;
+    let candidate = n === 0 ? base : `${base}-${n}`;
+    while (used.has(candidate)) {
+      n += 1;
+      candidate = `${base}-${n}`;
+    }
+    seen.set(base, n + 1);
+    used.add(candidate);
+  }
+  return used;
+}
+
+const LINK = /\[[^\]]*\]\(([^)\s]+)\)/g;
+const SCRIPT =
+  /(?<![A-Za-z0-9_-])(?<![A-Za-z0-9_-]\/)(?<!\.\.\/)(?:scripts|packages\/[a-z0-9-]+\/scripts)\/[A-Za-z0-9_./-]+\.(?:ps1|mjs|cjs|js|ts|sh)(?![A-Za-z0-9_])/g;
+const PNPM = /\bpnpm((?:\s+(?:--filter|-F)\s+\S+|\s+-r)*)\s+(?:run\s+)?([A-Za-z][A-Za-z0-9:_-]*)/g;
+const PNPM_BUILT_INS = new Set([
+  'install',
+  'i',
+  'add',
+  'remove',
+  'exec',
+  'dlx',
+  'why',
+  'list',
+  'ls',
+  'outdated',
+  'update',
+  'up',
+  'store',
+  'config',
+]);
+const REGISTER_ID = /\b(?:(?:DEF|GAP)-P[23]-\d{2}|G-\d{2})\b/g;
+const DECISION_ID = /\bD\d{2,3}\b/g;
+
+function pathExists(facts: RepoFacts, path: string): boolean {
+  if (facts.trackedPaths.has(path)) return true;
+  const prefix = path.endsWith('/') ? path : `${path}/`;
+  for (const tracked of facts.trackedPaths) if (tracked.startsWith(prefix)) return true;
+  return false;
+}
+
+/** Replaces each link target with spaces so a later scan does not see it a second time. */
+function maskLinkTargets(line: string): string {
+  return line.replace(LINK, (whole, target: string) =>
+    whole.replace(target, ' '.repeat(target.length)),
+  );
+}
+
+function inlineCodeSpans(line: string): string[] {
+  return [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1] as string);
+}
+
+function pnpmFailures(text: string, facts: RepoFacts): string[] {
+  const bad: string[] = [];
+  for (const m of text.matchAll(PNPM)) {
+    const name = m[2] as string;
+    if (PNPM_BUILT_INS.has(name)) continue;
+    const filter = /(?:--filter|-F)\s+(\S+)/.exec(m[1] as string)?.[1];
+    const scripts = filter === undefined ? facts.rootScripts : facts.packageScripts.get(filter);
+    if (!scripts?.has(name)) bad.push(m[0].replace(/\s+/g, ' '));
+  }
+  return bad;
+}
+
+/** Links, fragments, script paths, `pnpm` scripts, register IDs and decision IDs, line by line. */
+export function checkReferences(file: string, markdown: string, facts: RepoFacts): DocFailure[] {
+  const failures: DocFailure[] = [];
+  const own = headingSlugs(markdown);
+  const dir = posix.dirname(file);
+  scanLines(markdown).forEach((info, index) => {
+    const line = index + 1;
+    const add = (kind: ReferenceKind, reference: string): void => {
+      failures.push({ file, line, kind, reference });
+    };
+    if (info.opensFence) return;
+    const masked = info.inFence ? info.text : maskLinkTargets(info.text);
+    if (!info.inFence) {
+      for (const m of info.text.matchAll(LINK)) {
+        const target = m[1] as string;
+        if (/^(?:https?:|mailto:)/i.test(target)) continue;
+        const hash = target.indexOf('#');
+        const pathPart = hash === -1 ? target : target.slice(0, hash);
+        const fragment = hash === -1 ? undefined : target.slice(hash + 1);
+        let slugs: ReadonlySet<string> | undefined;
+        if (pathPart === '') {
+          slugs = own;
+        } else {
+          const resolved = posix.normalize(posix.join(dir, pathPart));
+          if (!pathExists(facts, resolved)) {
+            add('link', target);
+            continue;
+          }
+          slugs = facts.headingSlugs(resolved);
+        }
+        if (fragment !== undefined && fragment !== '' && !slugs?.has(fragment)) {
+          add('fragment', target);
+        }
+      }
+    }
+    for (const m of masked.matchAll(SCRIPT)) {
+      if (!facts.trackedPaths.has(m[0])) add('script', m[0]);
+    }
+    const pnpmText = info.inFence ? [masked] : inlineCodeSpans(masked);
+    for (const text of pnpmText) {
+      for (const bad of pnpmFailures(text, facts)) add('pnpm-script', bad);
+    }
+    for (const m of masked.matchAll(REGISTER_ID)) {
+      if (!facts.registerIds.has(m[0])) add('register-id', m[0]);
+    }
+    for (const m of masked.matchAll(DECISION_ID)) {
+      if (!facts.decisionIds.has(m[0])) add('decision-id', m[0]);
+    }
+  });
+  return failures;
+}
+
+const LAST_VERIFIED = /^Last verified: (?:\d{4}-\d{2}-\d{2}, \S.*|Not yet run end to end\.)$/;
+
+/** The level-2 headings must equal `RUNBOOK_SECTIONS` in order, with the first line and fences. */
+export function checkRunbookShape(file: string, markdown: string): DocFailure[] {
+  const failures: DocFailure[] = [];
+  const add = (line: number, reference: string): void => {
+    failures.push({ file, line, kind: 'runbook-shape', reference });
+  };
+  const lines = scanLines(markdown);
+  const sections = RUNBOOK_SECTIONS as readonly string[];
+  const present = new Set<string>();
+  let highest = -1;
+  let titleIndex = -1;
+  lines.forEach((info, index) => {
+    const line = index + 1;
+    if (info.opensFence && info.info === '') add(line, 'code fence without a language');
+    if (info.inFence) return;
+    if (titleIndex === -1 && /^# \S/.test(info.text)) titleIndex = index;
+    const h2 = /^## +(.+?)\s*$/.exec(info.text);
+    if (!h2) return;
+    const name = h2[1] as string;
+    const at = sections.indexOf(name);
+    if (at === -1) {
+      add(line, `unexpected section: ${name}`);
+    } else if (present.has(name)) {
+      add(line, `duplicate section: ${name}`);
+    } else {
+      present.add(name);
+      if (at < highest) add(line, `out of order: ${name}`);
+      highest = Math.max(highest, at);
+    }
+  });
+  for (const name of sections) if (!present.has(name)) add(0, `missing section: ${name}`);
+  if (titleIndex === -1) {
+    add(0, 'missing title');
+  } else {
+    const next = lines.findIndex((info, index) => index > titleIndex && info.text.trim() !== '');
+    if (next === -1 || !LAST_VERIFIED.test((lines[next] as LineInfo).text.trim())) {
+      add(next === -1 ? 0 : next + 1, 'first line is not a Last verified line');
+    }
+  }
+  return failures;
+}
+
+const ALLOWED_ACCOUNT = '123456789012';
+
+/** Reports 12-digit numbers other than the synth account and addresses outside example.com. */
+export function checkSecrets(file: string, text: string): DocFailure[] {
+  const failures: DocFailure[] = [];
+  text.split(/\r?\n/).forEach((lineText, index) => {
+    const line = index + 1;
+    for (const m of lineText.matchAll(/\b\d{12}\b/g)) {
+      if (m[0] !== ALLOWED_ACCOUNT) failures.push({ file, line, kind: 'secret', reference: m[0] });
+    }
+    for (const m of lineText.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
+      const domain = (m[1] as string).toLowerCase();
+      if (domain !== 'example.com' && !domain.endsWith('.example.com')) {
+        failures.push({ file, line, kind: 'secret', reference: m[0] });
+      }
+    }
+  });
+  return failures;
+}
+
+function splitRow(line: string): string[] {
+  const body = line.trim();
+  const cells: string[] = [];
+  let buffer = '';
+  for (let i = body.startsWith('|') ? 1 : 0; i < body.length; i += 1) {
+    const ch = body[i] as string;
+    const next = body[i + 1];
+    if (ch === '\\' && (next === '|' || next === '\\')) {
+      buffer += next;
+      i += 1;
+    } else if (ch === '|') {
+      cells.push(buffer.trim());
+      buffer = '';
+    } else {
+      buffer += ch;
+    }
+  }
+  if (buffer.trim() !== '') cells.push(buffer.trim());
+  return cells;
+}
+
+/**
+ * Rows (after the header and separator) of the first table under the heading whose text equals
+ * `heading`. Returns `[]` when there is no such heading or table.
+ */
+export function parseMarkdownTable(markdown: string, heading: string): string[][] {
+  return parseMarkdownTableWithLines(markdown, heading).map((r) => r.cells);
+}
+
+/** Like {@link parseMarkdownTable}, with the 1-based line of each row. */
+export function parseMarkdownTableWithLines(
+  markdown: string,
+  heading: string,
+): { line: number; cells: string[] }[] {
+  const lines = scanLines(markdown);
+  const start = lines.findIndex((info) => {
+    if (info.inFence) return false;
+    const m = HEADING.exec(info.text);
+    return m !== null && (m[1] as string).trim() === heading;
+  });
+  if (start === -1) return [];
+  const rows: { line: number; cells: string[] }[] = [];
+  let seen = 0;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const info = lines[i] as LineInfo;
+    if (!info.inFence && HEADING.test(info.text)) break;
+    const isRow = info.text.trim().startsWith('|');
+    if (!isRow) {
+      if (seen > 0) break;
+      continue;
+    }
+    seen += 1;
+    if (seen > 2) rows.push({ line: i + 1, cells: splitRow(info.text) });
+  }
+  return rows;
+}
+
+function escapeCell(cell: string): string {
+  return cell.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+}
+
+export function renderMarkdownTable(header: readonly string[], rows: readonly string[][]): string {
+  const render = (cells: readonly string[]): string => `| ${cells.map(escapeCell).join(' | ')} |`;
+  return [
+    render(header),
+    `| ${header.map(() => '---').join(' | ')} |`,
+    ...rows.map((row) => render(row)),
+  ].join('\n');
+}
+
+/** `10,240 characters` and `10_240` give 10240. Returns undefined without a leading digit. */
+export function parseLeadingNumber(cell: string): number | undefined {
+  const m = /^\s*`?(\d[\d,_]*(?:\.\d+)?)/.exec(cell);
+  if (!m) return undefined;
+  const value = Number((m[1] as string).replace(/[,_]/g, ''));
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Fails a row whose code constant cannot be resolved, or whose value differs from the Default
+ * cell. A cell of `-` or an empty cell names no constant and is skipped.
+ */
+export function checkCodeConstants(
+  file: string,
+  rows: readonly QuotaRow[],
+  lookup: (ref: string) => number | undefined,
+): DocFailure[] {
+  const failures: DocFailure[] = [];
+  for (const row of rows) {
+    const reference = row.codeConstant.trim().replace(/^`+|`+$/g, '');
+    if (reference === '' || reference === '-') continue;
+    const actual = lookup(reference);
+    const documented = parseLeadingNumber(row.defaultCell);
+    if (actual === undefined || documented === undefined || actual !== documented) {
+      failures.push({ file, line: row.line, kind: 'code-constant', reference });
+    }
+  }
+  return failures;
+}
+
+/** The number of entries of `template.Resources` with the given `Type`. */
+export function countResources(template: unknown, resourceType: string): number {
+  const resources = (template as { Resources?: unknown } | null | undefined)?.Resources;
+  if (typeof resources !== 'object' || resources === null) return 0;
+  return Object.values(resources).filter(
+    (r) => (r as { Type?: unknown } | null)?.Type === resourceType,
+  ).length;
+}
+
+const HEADROOM_SEARCH_LIMIT = 100_000;
+
+/** `usage / limit` cells for 1, 10 and 100 agents, and the first agent count that exceeds it. */
+export function headroomCells(
+  limit: number,
+  perStage: number,
+  perAgent: number,
+): {
+  readonly one: string;
+  readonly ten: string;
+  readonly hundred: string;
+  readonly bindsAt?: number;
+} {
+  const cell = (n: number): string => `${perStage + n * perAgent} / ${limit}`;
+  const base = { one: cell(1), ten: cell(10), hundred: cell(100) };
+  if (perAgent <= 0) return base;
+  const n = Math.max(1, Math.floor((limit - perStage) / perAgent) + 1);
+  return n <= HEADROOM_SEARCH_LIMIT ? { ...base, bindsAt: n } : base;
+}
+
+/** One `file:line kind reference` line per failure. */
+export function formatFailures(failures: readonly DocFailure[]): string {
+  return failures.map((f) => `${f.file}:${f.line} ${f.kind} ${f.reference}`).join('\n');
+}

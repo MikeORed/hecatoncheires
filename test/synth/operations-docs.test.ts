@@ -1,0 +1,421 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { describe, expect, inject, it } from 'vitest';
+import {
+  LIVE_ENABLE_VARIABLE,
+  LIVE_LOAD_VARIABLE,
+  LIVE_LOG_TAP_VARIABLE,
+  LIVE_STAGE_VARIABLE,
+  LIVE_WEB_VARIABLE,
+} from '../support/live-guard.js';
+import {
+  checkCodeConstants,
+  checkReferences,
+  checkRunbookShape,
+  checkSecrets,
+  countResources,
+  formatFailures,
+  headingSlugs,
+  headroomCells,
+  parseLeadingNumber,
+  parseMarkdownTable,
+  parseMarkdownTableWithLines,
+  type DocFailure,
+  type QuotaRow,
+  type RepoFacts,
+} from '../support/operations-docs.js';
+import { loadAssembly, REPO_ROOT, SYNTH_SCENARIOS, type SynthScenario } from '../support/synth.js';
+
+/**
+ * Doc_Reference_Check over the real repository (hardening-docs, K4 and K11).
+ *
+ * Every failure is collected and printed once, one `file:line kind reference` line each.
+ * Paths come from `git ls-files` plus untracked files that are not ignored, so a document that
+ * is written and not yet committed still resolves.
+ */
+
+const OPERATIONS_DIR = 'docs/operations';
+const INDEX = `${OPERATIONS_DIR}/README.md`;
+const LIMITS = `${OPERATIONS_DIR}/service-limits.md`;
+const RUNBOOK_DIR = `${OPERATIONS_DIR}/runbooks/`;
+const LOAD_TEST = 'test/live/pipeline-load.live.test.ts';
+
+const read = (path: string): string => readFileSync(join(REPO_ROOT, path), 'utf-8');
+
+function listPaths(): string[] {
+  const output = execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  );
+  return [...new Set(output.split('\0').filter((p) => p !== ''))];
+}
+
+interface PackageJson {
+  name?: string;
+  scripts?: Record<string, string>;
+}
+
+function buildFacts(paths: readonly string[]): RepoFacts {
+  const manifests = paths.filter((p) => p === 'package.json' || /^packages\/[^/]+\/package\.json$/.test(p));
+  const packageScripts = new Map<string, ReadonlySet<string>>();
+  let rootScripts: ReadonlySet<string> = new Set();
+  for (const manifest of manifests) {
+    const json = JSON.parse(read(manifest)) as PackageJson;
+    const scripts = new Set(Object.keys(json.scripts ?? {}));
+    if (manifest === 'package.json') rootScripts = scripts;
+    else if (json.name) packageScripts.set(json.name, scripts);
+  }
+  const architecture = read('.initial-planning/architecture.md');
+  const registerIds = new Set(
+    [...architecture.matchAll(/^\| ((?:DEF|GAP)-P[23]-\d{2}|G-\d{2}) \|/gm)].map((m) => m[1] as string),
+  );
+  const decisions = read('.initial-planning/decisions.md');
+  const decisionIds = new Set([...decisions.matchAll(/^### (D\d{2,3}):/gm)].map((m) => m[1] as string));
+  const cache = new Map<string, ReadonlySet<string> | undefined>();
+  const slugsOf = (path: string): ReadonlySet<string> | undefined => {
+    if (!cache.has(path)) {
+      cache.set(path, paths.includes(path) ? headingSlugs(read(path)) : undefined);
+    }
+    return cache.get(path);
+  };
+  return {
+    trackedPaths: new Set(paths),
+    headingSlugs: slugsOf,
+    rootScripts,
+    packageScripts,
+    registerIds,
+    decisionIds,
+  };
+}
+
+/** Relative link targets (without a fragment) of a Markdown file, resolved to repo paths. */
+function linkedPaths(file: string, markdown: string): Set<string> {
+  const found = new Set<string>();
+  for (const m of markdown.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const target = (m[1] as string).split('#')[0] as string;
+    if (target === '' || /^(https?:|mailto:)/.test(target)) continue;
+    found.add(posix.normalize(posix.join(posix.dirname(file), target)));
+  }
+  return found;
+}
+
+/** Walks a dotted member path of `@hecaton/core#A.b` or `@hecaton/cdk#A`, as a number. */
+async function lookupConstant(ref: string): Promise<number | undefined> {
+  const m = /^(@hecaton\/(?:core|cdk))#([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*)$/.exec(ref);
+  if (!m) return undefined;
+  const barrel: unknown =
+    m[1] === '@hecaton/core' ? await import('@hecaton/core') : await import('@hecaton/cdk');
+  let value: unknown = barrel;
+  for (const part of (m[2] as string).split('.')) {
+    if (typeof value !== 'object' || value === null || !(part in value)) return undefined;
+    value = (value as Record<string, unknown>)[part];
+  }
+  return typeof value === 'number' ? value : undefined;
+}
+
+type Templates = Map<string, unknown>;
+
+/** `scenario/stack/type` references of a "Derived from" cell, in order. */
+function parseDerived(cell: string): { scenario: string; stack: string; type: string }[] {
+  return [...cell.matchAll(/`([^/`]+)\/([^/`]+)\/([^`]+)`/g)].map((m) => ({
+    scenario: m[1] as string,
+    stack: m[2] as string,
+    type: m[3] as string,
+  }));
+}
+
+async function loadTemplates(): Promise<Templates> {
+  const templates: Templates = new Map();
+  for (const scenario of Object.keys(SYNTH_SCENARIOS) as SynthScenario[]) {
+    const { stage } = SYNTH_SCENARIOS[scenario];
+    const assembly = await loadAssembly(stage, inject('synthOutdirs')[scenario]);
+    for (const [stack, template] of Object.entries(assembly.templates)) {
+      templates.set(`${scenario}/${stack}`, template);
+    }
+  }
+  return templates;
+}
+
+const num = (cell: string | undefined): number => Number((cell ?? '').trim());
+
+/** Count of a derived reference, or `undefined` when the template is not in the synth output. */
+function countOf(templates: Templates, ref: { scenario: string; stack: string; type: string }): number | undefined {
+  const template = templates.get(`${ref.scenario}/${ref.stack}`);
+  return template === undefined ? undefined : countResources(template, ref.type);
+}
+
+function checkHeadroom(
+  file: string,
+  markdown: string,
+  templates: Templates,
+): DocFailure[] {
+  const failures: DocFailure[] = [];
+  const add = (line: number, reference: string): void => {
+    failures.push({ file, line, kind: 'headroom', reference });
+  };
+
+  const split = (refs: ReturnType<typeof parseDerived>) => ({
+    perAgent: refs.filter((r) => !r.stack.endsWith('SharedInfra')),
+    perStage: refs.filter((r) => r.stack.endsWith('SharedInfra')),
+  });
+  const sumOf = (refs: ReturnType<typeof parseDerived>): number | undefined => {
+    let total = 0;
+    for (const ref of refs) {
+      const n = countOf(templates, ref);
+      if (n === undefined) return undefined;
+      total += n;
+    }
+    return total;
+  };
+
+  // Rows with a verified limit: Quota | Limit | Per agent | Per stage | 1 | 10 | 100 | Derived.
+  for (const { line, cells } of parseMarkdownTableWithLines(markdown, 'Headroom')) {
+    const [quota = '', limitCell, agentCell, stageCell, one, ten, hundred, derived = ''] = cells;
+    const limit = num(limitCell);
+    const perAgent = num(agentCell);
+    const perStage = num(stageCell);
+    if ([limit, perAgent, perStage].some((n) => !Number.isFinite(n))) {
+      add(line, `${quota}: limit, per agent and per stage must be plain integers`);
+      continue;
+    }
+    const refs = split(parseDerived(derived));
+    const agentCount = sumOf(refs.perAgent);
+    const stageCount = sumOf(refs.perStage);
+    if (agentCount === undefined) {
+      add(line, `${quota}: derived reference not found in the synthesized templates`);
+    } else if (agentCount !== perAgent) {
+      add(line, `${quota}: per agent ${perAgent}, template has ${agentCount}`);
+    }
+    if (stageCount === undefined) {
+      add(line, `${quota}: derived stage reference not found in the synthesized templates`);
+    } else if (stageCount !== perStage) {
+      add(line, `${quota}: per stage ${perStage}, template has ${stageCount}`);
+    }
+    const expected = headroomCells(limit, perStage, perAgent);
+    if (one !== expected.one || ten !== expected.ten || hundred !== expected.hundred) {
+      add(line, `${quota}: cells should be ${expected.one} | ${expected.ten} | ${expected.hundred}`);
+    }
+  }
+
+  // Rows without a verified limit: Quota | Per agent | Per stage | 1 | 10 | 100 | Derived.
+  for (const { line, cells } of parseMarkdownTableWithLines(
+    markdown,
+    'Count quotas without a verified limit',
+  )) {
+    const [quota = '', agentCell, stageCell, one, ten, hundred, derived = ''] = cells;
+    const perAgent = num(agentCell);
+    const perStage = num(stageCell);
+    const refs = split(parseDerived(derived));
+    const agentCount = sumOf(refs.perAgent);
+    const stageCount = sumOf(refs.perStage);
+    if (agentCount !== perAgent) add(line, `${quota}: per agent ${perAgent}, template has ${String(agentCount)}`);
+    if (stageCount !== perStage) add(line, `${quota}: per stage ${perStage}, template has ${String(stageCount)}`);
+    const usage = (n: number): string => String(perStage + n * perAgent);
+    if (one !== usage(1) || ten !== usage(10) || hundred !== usage(100)) {
+      add(line, `${quota}: usage cells should be ${usage(1)} | ${usage(10)} | ${usage(100)}`);
+    }
+  }
+  return failures;
+}
+
+/** First binding quota: the smallest agent count at which a Headroom row exceeds its limit. */
+function checkFirstBinding(file: string, markdown: string): DocFailure[] {
+  const rows = parseMarkdownTableWithLines(markdown, 'Headroom');
+  let best: { quota: string; n: number } | undefined;
+  for (const { cells } of rows) {
+    const [quota = '', limit, perAgent, perStage] = cells;
+    const cellsFor = headroomCells(num(limit), num(perStage), num(perAgent));
+    if (cellsFor.bindsAt !== undefined && (best === undefined || cellsFor.bindsAt < best.n)) {
+      best = { quota, n: cellsFor.bindsAt };
+    }
+  }
+  if (best === undefined) return [{ file, line: 0, kind: 'headroom', reference: 'no binding row' }];
+  const section = /## First binding quota\r?\n([\s\S]*?)(?:\r?\n## |$)/.exec(markdown)?.[1] ?? '';
+  const named = section.includes(best.quota) && section.includes(`${best.n} agents`);
+  return named
+    ? []
+    : [
+        {
+          file,
+          line: 0,
+          kind: 'headroom',
+          reference: `First binding quota should name ${best.quota} at ${best.n} agents`,
+        },
+      ];
+}
+
+/** Tokens each runbook must mention (K11). Switch names come from the live guard constants. */
+const COVERAGE: Readonly<Record<string, readonly string[]>> = {
+  'deploy-a-stage.md': [
+    'stage',
+    'manageConfigRecorder',
+    'deployWeb',
+    'adminEmail',
+    'spendBudgetUsd',
+    'bedrockLogTapGroup',
+    'manageBedrockLogging',
+    'GAP-P3-69',
+    'model-change.md',
+  ],
+  'teardown-and-redeploy.md': [
+    'scripts/cleanup-retained-resources.ps1',
+    'GAP-P3-40',
+    'GAP-P3-27',
+    'GAP-P3-64',
+    'GAP-P3-70',
+    'BYPASS',
+  ],
+  'onboard-and-reconcile-grants.md': [
+    'packages/api/scripts/onboard-agent-grant.mjs',
+    'STAGE',
+    '--operating-policy-name',
+    'GAP-P3-07',
+  ],
+  'grant-expiry-sweep.md': [
+    'expiry-index',
+    'Cannot read from backfilling global secondary index',
+    'GAP-P3-30',
+  ],
+  'breaker-trip.md': ['rearm', '-composite', 'ALARM', 'GAP-P3-15'],
+  'spend-budget-trip.md': ['GAP-P3-65', 'GAP-P3-66', 'account-wide'],
+  'role-drift.md': ['DriftDetected', 'drift.state-detected', 'wrong-boundary'],
+  'model-change.md': ['Converse', 'DEF-P3-46', 'GAP-P3-69', 'MODEL_PRICES', 'INPUT_TOKEN_ESTIMATE'],
+  'live-tier-run.md': [
+    LIVE_ENABLE_VARIABLE,
+    LIVE_STAGE_VARIABLE,
+    LIVE_WEB_VARIABLE,
+    LIVE_LOG_TAP_VARIABLE,
+    LIVE_LOAD_VARIABLE,
+    'Run_Invocation_Cap',
+    'Live_Budget_Ceiling',
+    'Spend_Bound',
+    'Load_Bound',
+    'DELETE_FAILED',
+  ],
+  'operator-access.md': ['DEF-P3-31', 'TOTP', 'second human operator'],
+};
+
+/** Source text without comments, so a forbidden name in a comment does not count. */
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+}
+
+describe('Doc_Reference_Check (operations documents)', () => {
+  const paths = listPaths();
+  const facts = buildFacts(paths);
+  const docs = paths.filter((p) => p.startsWith(`${OPERATIONS_DIR}/`));
+
+  it('has an index, a limits document, a results document and ten runbooks', () => {
+    expect(docs).toContain(INDEX);
+    expect(docs).toContain(LIMITS);
+    expect(docs).toContain(`${OPERATIONS_DIR}/load-test-results.md`);
+    expect(docs.filter((p) => p.startsWith(RUNBOOK_DIR))).toHaveLength(Object.keys(COVERAGE).length);
+  });
+
+  it('resolves every reference, and every document passes the structural checks', async () => {
+    const failures: DocFailure[] = [];
+    const templates = await loadTemplates();
+
+    for (const doc of docs) {
+      if (!doc.endsWith('.md')) {
+        failures.push({ file: doc, line: 0, kind: 'link', reference: 'only Markdown files allowed' });
+        continue;
+      }
+      const markdown = read(doc);
+      failures.push(...checkReferences(doc, markdown, facts), ...checkSecrets(doc, markdown));
+      if (doc.startsWith(RUNBOOK_DIR)) failures.push(...checkRunbookShape(doc, markdown));
+    }
+
+    // Index: every other document is linked from the index; the root README links the index.
+    const indexLinks = linkedPaths(INDEX, read(INDEX));
+    for (const doc of docs) {
+      if (doc !== INDEX && !indexLinks.has(doc)) {
+        failures.push({ file: INDEX, line: 0, kind: 'link', reference: `missing link to ${doc}` });
+      }
+    }
+    if (!linkedPaths('README.md', read('README.md')).has(INDEX)) {
+      failures.push({ file: 'README.md', line: 0, kind: 'link', reference: `missing link to ${INDEX}` });
+    }
+
+    // Code constants of the Quota_Inventory.
+    const limits = read(LIMITS);
+    const rows: QuotaRow[] = parseMarkdownTableWithLines(limits, 'Quota inventory').map((r) => ({
+      line: r.line,
+      codeConstant: r.cells[6] ?? '',
+      defaultCell: r.cells[3] ?? '',
+    }));
+    expect(rows.length).toBeGreaterThan(10);
+    const resolved = new Map<string, number | undefined>();
+    for (const row of rows) {
+      const ref = row.codeConstant.trim().replace(/^`+|`+$/g, '');
+      if (ref !== '' && ref !== '-') resolved.set(ref, await lookupConstant(ref));
+    }
+    failures.push(...checkCodeConstants(LIMITS, rows, (ref) => resolved.get(ref)));
+
+    // Headroom against the synthesized templates, and the first binding quota.
+    failures.push(...checkHeadroom(LIMITS, limits, templates), ...checkFirstBinding(LIMITS, limits));
+
+    // Coverage table (K11).
+    for (const [name, tokens] of Object.entries(COVERAGE)) {
+      const file = `${RUNBOOK_DIR}${name}`;
+      if (!paths.includes(file)) {
+        failures.push({ file, line: 0, kind: 'coverage', reference: 'runbook file is missing' });
+        continue;
+      }
+      const markdown = read(file);
+      for (const token of tokens) {
+        if (!markdown.includes(token)) {
+          failures.push({ file, line: 0, kind: 'coverage', reference: token });
+        }
+      }
+    }
+
+    // Architecture: no table under "Verified limits", and a link to the Limits_Doc.
+    const architecture = read('.initial-planning/architecture.md');
+    if (parseMarkdownTable(architecture, 'Verified limits').length > 0) {
+      failures.push({
+        file: '.initial-planning/architecture.md',
+        line: 0,
+        kind: 'link',
+        reference: 'Verified limits still holds a table',
+      });
+    }
+    if (!linkedPaths('.initial-planning/architecture.md', architecture).has(LIMITS)) {
+      failures.push({
+        file: '.initial-planning/architecture.md',
+        line: 0,
+        kind: 'link',
+        reference: `missing link to ${LIMITS}`,
+      });
+    }
+
+    expect(formatFailures(failures)).toBe('');
+  });
+
+  it('keeps every Applied cell and Default cell non-empty in the Quota_Inventory', () => {
+    const rows = parseMarkdownTable(read(LIMITS), 'Quota inventory');
+    for (const cells of rows) {
+      expect(cells).toHaveLength(10);
+      expect(cells.every((c) => c.trim() !== '')).toBe(true);
+    }
+    expect(parseLeadingNumber('10,240 characters')).toBe(10240);
+  });
+
+  describe('Load_Test static check', () => {
+    it('sends no model call, reserves no invocation and invokes the Lambda asynchronously', () => {
+      const source = stripComments(read(LOAD_TEST));
+      for (const forbidden of [
+        'InvokeHarnessCommand',
+        'InvokeAgentRuntimeCommand',
+        '@aws-sdk/client-bedrock-runtime',
+        'reserveInvocation',
+      ]) {
+        expect(source, `${LOAD_TEST} must not use ${forbidden}`).not.toContain(forbidden);
+      }
+      expect(source).toContain('InvokeCommand');
+      expect(source).toMatch(/InvocationType:\s*['"]Event['"]/);
+    });
+  });
+});

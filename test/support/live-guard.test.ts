@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   assertLiveEnabled,
   assertLoggingNotOwnedByLiveStage,
+  isLiveLoadEnabled,
   isLiveLogTapEnabled,
   isLiveWebEnabled,
+  LIVE_LOAD_VARIABLE,
   LIVE_STAGE_PATTERN,
   LIVE_WEB_VARIABLE,
   resolveLiveLogTap,
@@ -118,5 +120,19 @@ describe('Property 14: The live stage guard accepts only isolated stages', () =>
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe('isLiveLoadEnabled examples', () => {
+  it('names the variable', () => {
+    expect(LIVE_LOAD_VARIABLE).toBe('HECATON_LIVE_LOAD');
+  });
+
+  it('is on for 1', () => {
+    expect(isLiveLoadEnabled({ HECATON_LIVE_LOAD: '1' })).toBe(true);
+  });
+
+  it.each([undefined, '0', 'true', ' 1', '1 ', ''])('is off for %j', (value) => {
+    expect(isLiveLoadEnabled({ HECATON_LIVE_LOAD: value })).toBe(false);
   });
 });

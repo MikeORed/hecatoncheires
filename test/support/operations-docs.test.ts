@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkCodeConstants,
+  checkReferences,
+  checkRunbookShape,
+  checkSecrets,
+  countResources,
+  formatFailures,
+  githubSlug,
+  headingSlugs,
+  headroomCells,
+  parseLeadingNumber,
+  parseMarkdownTable,
+  renderMarkdownTable,
+  RUNBOOK_SECTIONS,
+  type RepoFacts,
+} from './operations-docs.js';
+
+const FILE = 'docs/operations/runbooks/x.md';
+
+function facts(overrides: Partial<RepoFacts> = {}): RepoFacts {
+  return {
+    trackedPaths: new Set([
+      'docs/operations/README.md',
+      'docs/operations/service-limits.md',
+      'scripts/cleanup-retained-resources.ps1',
+    ]),
+    headingSlugs: (path) =>
+      path === 'docs/operations/service-limits.md' ? new Set(['quota-inventory']) : undefined,
+    rootScripts: new Set(['test:synth', 'build']),
+    packageScripts: new Map([['@hecaton/examples', new Set(['synth'])]]),
+    registerIds: new Set(['GAP-P3-24', 'G-01']),
+    decisionIds: new Set(['D104']),
+    ...overrides,
+  };
+}
+
+const kinds = (md: string, f: RepoFacts = facts()): string[] =>
+  checkReferences(FILE, md, f).map((x) => `${x.line}:${x.kind}`);
+
+describe('githubSlug and headingSlugs', () => {
+  it('follows the GitHub rule', () => {
+    expect(githubSlug('Verified limits')).toBe('verified-limits');
+    expect(githubSlug('What `pnpm test` does (and why?)')).toBe('what-pnpm-test-does-and-why');
+    expect(githubSlug('snake_case - dash')).toBe('snake_case---dash');
+  });
+
+  it('suffixes duplicates and ignores headings in fences', () => {
+    const md = '# A\n## A\n## A\n```md\n# B\n```\n';
+    expect([...headingSlugs(md)]).toEqual(['a', 'a-1', 'a-2']);
+  });
+});
+
+describe('checkReferences', () => {
+  it('checks links with and without a fragment', () => {
+    expect(kinds('[a](../../service-limits.md)')).toEqual(['1:link']);
+    expect(kinds('[a](../../../docs/operations/service-limits.md)')).toEqual([]);
+    expect(kinds('[a](../../service-limits.md#x)')).toEqual(['1:link']);
+    expect(kinds('[a](../../README.md)')).toEqual(['1:link']);
+    expect(kinds('[a](../README.md)')).toEqual([]);
+    expect(kinds('[a](../service-limits.md#quota-inventory)')).toEqual([]);
+    expect(kinds('[a](../service-limits.md#nope)')).toEqual(['1:fragment']);
+    expect(kinds('[a](https://example.com/nope.md#x)')).toEqual([]);
+  });
+
+  it('checks a same-file fragment', () => {
+    expect(kinds('# Top\n[a](#top)\n[b](#gone)')).toEqual(['3:fragment']);
+  });
+
+  it('checks a script path in a sentence and in a code block', () => {
+    expect(kinds('Run scripts/cleanup-retained-resources.ps1 now.')).toEqual([]);
+    expect(kinds('Run scripts/missing.ps1 now.')).toEqual(['1:script']);
+    expect(kinds('```powershell\n./scripts/missing.ps1\n```')).toEqual(['2:script']);
+    expect(kinds('See packages/api/scripts/onboard.mjs.')).toEqual(['1:script']);
+  });
+
+  it('checks pnpm scripts and skips built-ins', () => {
+    expect(kinds('`pnpm test:synth`')).toEqual([]);
+    expect(kinds('`pnpm nope`')).toEqual(['1:pnpm-script']);
+    expect(kinds('`pnpm --filter @hecaton/examples synth`')).toEqual([]);
+    expect(kinds('`pnpm --filter @hecaton/examples nope`')).toEqual(['1:pnpm-script']);
+    expect(kinds('`pnpm --filter @hecaton/missing synth`')).toEqual(['1:pnpm-script']);
+    expect(kinds('`pnpm exec cdk`')).toEqual([]);
+    expect(kinds('`pnpm install`')).toEqual([]);
+    expect(kinds('```bash\npnpm run build\npnpm run nope\n```')).toEqual(['3:pnpm-script']);
+    expect(kinds('pnpm nope outside code')).toEqual([]);
+  });
+
+  it('checks register and decision IDs', () => {
+    expect(kinds('GAP-P3-24 and G-01')).toEqual([]);
+    expect(kinds('GAP-P3-99 and G-02 and DEF-P2-01')).toEqual([
+      '1:register-id',
+      '1:register-id',
+      '1:register-id',
+    ]);
+    expect(kinds('D104')).toEqual([]);
+    expect(kinds('D999')).toEqual(['1:decision-id']);
+  });
+});
+
+function runbook(
+  opts: { sections?: readonly string[]; first?: string; fence?: string } = {},
+): string {
+  const sections = opts.sections ?? RUNBOOK_SECTIONS;
+  const first = opts.first ?? 'Last verified: 2026-12-25, notes.md';
+  return [
+    '# Title',
+    '',
+    first,
+    '',
+    ...sections.flatMap((s) => [`## ${s}`, '', 'text', '']),
+    opts.fence ?? '',
+  ].join('\n');
+}
+
+describe('checkRunbookShape', () => {
+  it('accepts the layout, and the not-yet-run line', () => {
+    expect(checkRunbookShape(FILE, runbook())).toEqual([]);
+    expect(
+      checkRunbookShape(FILE, runbook({ first: 'Last verified: Not yet run end to end.' })),
+    ).toEqual([]);
+  });
+
+  it('reports a missing section', () => {
+    const out = checkRunbookShape(FILE, runbook({ sections: RUNBOOK_SECTIONS.slice(1) }));
+    expect(out.map((f) => f.reference)).toEqual(['missing section: Purpose']);
+  });
+
+  it('reports a section out of order and an extra heading', () => {
+    const swapped: string[] = [...RUNBOOK_SECTIONS];
+    [swapped[0], swapped[1]] = [swapped[1] as string, swapped[0] as string];
+    expect(checkRunbookShape(FILE, runbook({ sections: swapped }))[0]?.reference).toBe(
+      'out of order: Purpose',
+    );
+    const extra = checkRunbookShape(FILE, runbook({ sections: [...RUNBOOK_SECTIONS, 'Extra'] }));
+    expect(extra.map((f) => f.reference)).toEqual(['unexpected section: Extra']);
+  });
+
+  it('reports a bad first line and an unlabeled fence', () => {
+    expect(checkRunbookShape(FILE, runbook({ first: 'Last verified: soon' })).length).toBe(1);
+    const out = checkRunbookShape(FILE, runbook({ fence: '```\nx\n```' }));
+    expect(out.map((f) => f.reference)).toEqual(['code fence without a language']);
+    expect(checkRunbookShape(FILE, runbook({ fence: '```bash\nx\n```' }))).toEqual([]);
+  });
+});
+
+describe('checkSecrets', () => {
+  it('allows the synth account and example.com addresses only', () => {
+    expect(checkSecrets(FILE, '123456789012 admin@example.com ops@sub.example.com')).toEqual([]);
+    const out = checkSecrets(FILE, 'a\nid 210987654321 and me@corp.io');
+    expect(out.map((f) => `${f.line}:${f.reference}`)).toEqual(['2:210987654321', '2:me@corp.io']);
+  });
+});
+
+describe('tables', () => {
+  it('parses a cell with an escaped pipe', () => {
+    const md = '## T\n\n| A | B |\n| --- | --- |\n| x \\| y | `z` |\n\nafter';
+    expect(parseMarkdownTable(md, 'T')).toEqual([['x | y', '`z`']]);
+    expect(parseMarkdownTable(md, 'Missing')).toEqual([]);
+  });
+
+  it('round-trips', () => {
+    const rows = [
+      ['a | b', '`c`'],
+      ['', 'd e'],
+    ];
+    expect(parseMarkdownTable(`## H\n${renderMarkdownTable(['X', 'Y'], rows)}`, 'H')).toEqual(rows);
+  });
+});
+
+describe('parseLeadingNumber and checkCodeConstants', () => {
+  it('parses groupings', () => {
+    expect(parseLeadingNumber('10,240 characters')).toBe(10240);
+    expect(parseLeadingNumber('10_240')).toBe(10240);
+    expect(parseLeadingNumber('none')).toBeUndefined();
+  });
+
+  it('fails on a mismatch or a missing export, with the row line', () => {
+    const rows = [
+      { line: 5, codeConstant: '`@hecaton/core#A`', defaultCell: '10,240 characters' },
+      { line: 6, codeConstant: '`@hecaton/core#B.c`', defaultCell: '10' },
+      { line: 7, codeConstant: '`@hecaton/core#C`', defaultCell: '10' },
+      { line: 8, codeConstant: '-', defaultCell: 'x' },
+    ];
+    const map: Record<string, number> = { '@hecaton/core#A': 10240, '@hecaton/core#B.c': 11 };
+    const out = checkCodeConstants(FILE, rows, (ref) => map[ref]);
+    expect(out.map((f) => f.line)).toEqual([6, 7]);
+    expect(out[0]?.kind).toBe('code-constant');
+  });
+});
+
+describe('countResources and headroomCells', () => {
+  it('counts by type', () => {
+    const t = { Resources: { a: { Type: 'X' }, b: { Type: 'X' }, c: { Type: 'Y' } } };
+    expect(countResources(t, 'X')).toBe(2);
+    expect(countResources(t, 'Z')).toBe(0);
+    expect(countResources({}, 'X')).toBe(0);
+  });
+
+  it('computes cells and the binding count', () => {
+    expect(headroomCells(300, 10, 3)).toEqual({
+      one: '13 / 300',
+      ten: '40 / 300',
+      hundred: '310 / 300',
+      bindsAt: 97,
+    });
+    expect(headroomCells(300, 10, 0).bindsAt).toBeUndefined();
+  });
+});
+
+describe('formatFailures', () => {
+  it('prints one line per failure with file and line', () => {
+    const out = formatFailures([
+      { file: 'a.md', line: 3, kind: 'link', reference: 'x.md' },
+      { file: 'b.md', line: 0, kind: 'secret', reference: 'y' },
+    ]);
+    expect(out).toBe('a.md:3 link x.md\nb.md:0 secret y');
+  });
+});

@@ -1,3 +1,5 @@
+import type { LoadStep } from '../support/pipeline-load.js';
+
 /**
  * Fixed spend and volume limits for one live-tier run.
  *
@@ -212,3 +214,139 @@ export const MAX_SYNTHETIC_RECORDS = 60;
 
 /** Maximum number of waits for an alarm state change in one live run. */
 export const MAX_ALARM_WAITS = 4;
+
+// ---------------------------------------------------------------------------------------------
+// Load_Test (hardening-docs, P3-11). The Load_Test sends no model call; its cost is Lambda,
+// DynamoDB, EventBridge, CloudWatch metrics and log ingestion at synthetic-record volume.
+// ---------------------------------------------------------------------------------------------
+
+/** The config whose profile the Load_Test targets (K5). */
+export const LOAD_PROFILE_CONFIG = 'test-managed';
+
+/** Load_Profile (K6): four steps of 60 s at 5, 15, 40 and 100 records per second, 9,600 in total. */
+export const LOAD_PROFILE: readonly LoadStep[] = [
+  { ratePerSecond: 5, durationSeconds: 60 },
+  { ratePerSecond: 15, durationSeconds: 60 },
+  { ratePerSecond: 40, durationSeconds: 60 },
+  { ratePerSecond: 100, durationSeconds: 60 },
+];
+
+/** Load_Record_Cap: the most synthetic records one Load_Test run sends. */
+export const LOAD_RECORD_CAP = 10_000;
+
+/** Records per asynchronous invoke. */
+export const LOAD_BATCH_SIZE = 10;
+
+/** The longest wait for the stored count to reach the sent count, per step. */
+export const LOAD_DRAIN_TIMEOUT_MS = 5 * 60_000;
+
+/** The wait before reading CloudWatch metrics for a step (1-minute granularity plus delay). */
+export const LOAD_METRIC_SETTLE_MS = 150_000;
+
+/** The longest wait for the Composite_Alarm to leave ALARM after the last step. */
+export const LOAD_ALARM_CLEAR_TIMEOUT_MS = 20 * 60_000;
+
+export interface LoadUnitPrice {
+  /** US dollars per unit. */
+  readonly perUnit: number;
+  /** Units one record can use, conservative. */
+  readonly unitsPerRecord: number;
+  readonly source: string;
+  readonly dateRead: string;
+  /** `aws-page`, or `unverified-conservative` when the fetched page did not show the price. */
+  readonly provenance: string;
+}
+
+/**
+ * Unit prices, read on 2026-12-25 with web_fetch (pages priced by script, so only some figures
+ * were in the fetched HTML):
+ * - EventBridge custom events 1.00 USD per million: shown on https://aws.amazon.com/eventbridge/pricing/
+ * - PutMetricData 0.01 USD per million requests: shown on https://aws.amazon.com/cloudwatch/pricing/
+ * - Lambda, DynamoDB on-demand writes and CloudWatch Logs ingestion: the pages' price tables were
+ *   not in the fetched HTML (https://aws.amazon.com/lambda/pricing/,
+ *   https://aws.amazon.com/dynamodb/pricing/on-demand/, https://aws.amazon.com/cloudwatch/pricing/).
+ *   The figures are the last published us-east-1 list prices, rounded up, marked
+ *   `unverified-conservative` like GUARDRAIL_PRICE (GAP-P3-68). Replace them when read in a browser.
+ *
+ * unitsPerRecord is conservative on purpose:
+ * - Lambda requests: 1 per record (the real figure is 1 per batch of LOAD_BATCH_SIZE).
+ * - Lambda GB-seconds: 0.25 GB-s per record, the Enrichment_Lambda's 256 MB for 1 s (the handler's duration per batch of 10 is charged to each record).
+ * - DynamoDB write units: 4 per record (an enriched item of up to 4 KB; 1 WRU per KB).
+ * - EventBridge events: 1 per record (billed per 64 KB chunk; one chunk).
+ * - PutMetricData requests: 1 per record.
+ * - Logs ingestion: 4 KB per record, in GB (handler log lines per record).
+ * The Spend_Bound leaves about 0.15 USD under the ceiling, which sets how conservative these can be.
+ */
+export const LOAD_UNIT_PRICES: Readonly<
+  Record<
+    | 'lambdaRequest'
+    | 'lambdaGbSecond'
+    | 'dynamoWrite'
+    | 'eventBridgeEvent'
+    | 'putMetricData'
+    | 'logsIngestGb',
+    LoadUnitPrice
+  >
+> = {
+  lambdaRequest: {
+    perUnit: 0.2 / 1e6,
+    unitsPerRecord: 1,
+    source: 'https://aws.amazon.com/lambda/pricing/',
+    dateRead: DATE_READ,
+    provenance: 'unverified-conservative',
+  },
+  lambdaGbSecond: {
+    perUnit: 0.0000166667,
+    unitsPerRecord: 0.25,
+    source: 'https://aws.amazon.com/lambda/pricing/',
+    dateRead: DATE_READ,
+    provenance: 'unverified-conservative',
+  },
+  dynamoWrite: {
+    perUnit: 1.25 / 1e6,
+    unitsPerRecord: 4,
+    source: 'https://aws.amazon.com/dynamodb/pricing/on-demand/',
+    dateRead: DATE_READ,
+    provenance: 'unverified-conservative',
+  },
+  eventBridgeEvent: {
+    perUnit: 1 / 1e6,
+    unitsPerRecord: 1,
+    source: 'https://aws.amazon.com/eventbridge/pricing/',
+    dateRead: DATE_READ,
+    provenance: 'aws-page',
+  },
+  putMetricData: {
+    perUnit: 0.01 / 1e6,
+    unitsPerRecord: 1,
+    source: 'https://aws.amazon.com/cloudwatch/pricing/',
+    dateRead: DATE_READ,
+    provenance: 'aws-page',
+  },
+  logsIngestGb: {
+    perUnit: 0.5,
+    unitsPerRecord: 4 / 1024 / 1024,
+    source: 'https://aws.amazon.com/cloudwatch/pricing/',
+    dateRead: DATE_READ,
+    provenance: 'unverified-conservative',
+  },
+};
+
+/** Every input of `loadBound`. Each one can only raise the bound when it rises. */
+export interface LoadBoundInput {
+  readonly recordCap: number;
+  readonly prices: typeof LOAD_UNIT_PRICES;
+}
+
+export const DEFAULT_LOAD_BOUND_INPUT: LoadBoundInput = {
+  recordCap: LOAD_RECORD_CAP,
+  prices: LOAD_UNIT_PRICES,
+};
+
+/** Load_Bound: the most one Load_Test run can cost, in US dollars: the sum over prices of cap x units x price. */
+export function loadBound(input: LoadBoundInput = DEFAULT_LOAD_BOUND_INPUT): number {
+  return Object.values(input.prices).reduce(
+    (sum, p) => sum + input.recordCap * p.unitsPerRecord * p.perUnit,
+    0,
+  );
+}

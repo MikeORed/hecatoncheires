@@ -3,6 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   LIVE_BUDGET_CEILING_USD,
+  LOAD_PROFILE,
+  LOAD_RECORD_CAP,
+  LOAD_UNIT_PRICES,
+  loadBound,
   MAX_ALARM_WAITS,
   MAX_RUN_INVOCATIONS,
   MODEL_PRICES,
@@ -12,6 +16,8 @@ import {
   MAX_SYNTHETIC_RECORDS,
   MAX_UNASSIGNED_PROFILE_ATTEMPTS,
 } from '../live/budget.js';
+
+import type { LoadStep } from './pipeline-load.js';
 import { EXAMPLES_PACKAGE_DIR } from './synth.js';
 
 describe('live budget constants', () => {
@@ -75,6 +81,37 @@ describe('Spend_Bound and the Run_Invocation_Cap', () => {
       expect(MAX_OUTPUT_TOKENS_PER_INVOCATION).toBeLessThanOrEqual(
         seed.runtimeConfig?.maxOutputTokens ?? 0,
       );
+    }
+  });
+});
+
+describe('Load_Bound and the Load_Profile', () => {
+  it('keeps the Spend_Bound plus the Load_Bound within the Live_Budget_Ceiling', () => {
+    expect(loadBound()).toBeGreaterThan(0);
+    expect(spendBound() + loadBound()).toBeLessThanOrEqual(LIVE_BUDGET_CEILING_USD);
+  });
+
+  it('has at least three steps with strictly increasing rates', () => {
+    expect(LOAD_PROFILE.length).toBeGreaterThanOrEqual(3);
+    LOAD_PROFILE.forEach((step, i) => {
+      if (i > 0) {
+        expect(step.ratePerSecond).toBeGreaterThan((LOAD_PROFILE[i - 1] as LoadStep).ratePerSecond);
+      }
+    });
+  });
+
+  it('plans no more records than the Load_Record_Cap', () => {
+    const total = LOAD_PROFILE.reduce((s, x) => s + x.ratePerSecond * x.durationSeconds, 0);
+    expect(total).toBeLessThanOrEqual(LOAD_RECORD_CAP);
+  });
+
+  it('has a source and a date for every unit price', () => {
+    for (const [name, price] of Object.entries(LOAD_UNIT_PRICES)) {
+      expect(price.source, name).toMatch(/^https:\/\//);
+      expect(price.dateRead, name).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(price.perUnit, name).toBeGreaterThan(0);
+      expect(price.unitsPerRecord, name).toBeGreaterThan(0);
+      expect(['aws-page', 'unverified-conservative'], name).toContain(price.provenance);
     }
   });
 });

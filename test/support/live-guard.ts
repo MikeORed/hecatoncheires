@@ -77,3 +77,9 @@ export function resolveLiveLogTap(
   assertLoggingNotOwnedByLiveStage(configuredLogGroupName, ownLogGroupName);
   return configuredLogGroupName;
 }
+
+export const LIVE_LOAD_VARIABLE = 'HECATON_LIVE_LOAD';
+/** True only when `HECATON_LIVE_LOAD` is exactly `1`. Runs `pipeline-load.live.test.ts`. */
+export function isLiveLoadEnabled(env: LiveEnv): boolean {
+  return env[LIVE_LOAD_VARIABLE] === '1';
+}

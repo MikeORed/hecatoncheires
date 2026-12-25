@@ -322,17 +322,7 @@ Sensitive-tool detection acts after the fact. The invocation log records the mod
 
 ### Verified limits
 
-Read on 2026-12-21 (the CLI query was `aws service-quotas list-aws-default-service-quotas --service-code monitoring`).
-
-| Limit                                                  | Value                                                            | Source                                                                                                             | Use                                                                             |
-| ------------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Underlying alarms of one composite alarm               | 100                                                              | [CloudWatch composite alarms](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-combining.html) | Synth guard `assertCompositeWithinLimits`. Components are 3 per profile plus 2. |
-| Composite alarms that can monitor one underlying alarm | 150                                                              | Same page                                                                                                          | Not binding. Each alarm feeds one composite.                                    |
-| Composite alarm rule expression length                 | 1 to 10,240 characters                                           | [PutCompositeAlarm](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutCompositeAlarm.html)   | Synth guard, estimated as the sum of `name length + 72`.                        |
-| Alarm period                                           | 10, 20, 30 or a multiple of 60 s; under 60 needs high resolution | [PutMetricAlarm](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricAlarm.html)         | The metrics are standard resolution, so periods are multiples of 60.            |
-| Lambda environment variables, total size               | 4 KB                                                             | [Lambda environment variables](https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html)            | Synth guard `assertLambdaEnvironmentSize`. About 20 catalog entries fit.        |
-| EventBridge rules per event bus                        | 300 by default, adjustable                                       | [EventBridge quotas](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html)                       | The Ops_Bus holds about ten rules. Not binding.                                 |
-| Account quotas for metric alarms and composite alarms  | Not found                                                        | [CloudWatch quotas](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_limits.html)         | Unverified. No count check built (GAP-P3-24).                                   |
+The limits table moved to [Service limits](../docs/operations/service-limits.md), which also holds the headroom per agent and per stage, the guards and the Log_Tap bound. Account metric alarm and composite alarm counts are still unverified (GAP-P3-24).
 
 ### Notification volume
 
