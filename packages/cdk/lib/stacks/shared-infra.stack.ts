@@ -23,6 +23,7 @@ import type { LoadedTelemetryConfig } from '../config/telemetry-config.js';
 import { OperatorAuth } from '../constructs/operator-auth.construct.js';
 import { ConfigRecorder } from '../constructs/config-recorder.construct.js';
 import { RoleDriftRule } from '../constructs/role-drift-rule.construct.js';
+import { SpendBackstop } from '../constructs/spend-backstop.construct.js';
 import { FleetDashboard } from '../constructs/fleet-dashboard.construct.js';
 import { NotificationRouting } from '../constructs/notification-routing.construct.js';
 import { TelemetryPipeline } from '../constructs/telemetry-pipeline.construct.js';
@@ -116,6 +117,12 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    * @default - no Admin_User
    */
   adminEmail?: string;
+  /**
+   * Daily Spend_Budget in USD, already validated by resolveSpendBudget (K1, K14). composeStage reads
+   * it from the spendBudgetUsd context value. The SpendBackstop construct consumes it.
+   * @default - no Spend_Budget
+   */
+  spendBudgetUsd?: number;
 }
 
 /**
@@ -676,6 +683,18 @@ export class SharedInfraStack extends cdk.Stack {
     this.appConfigAppId = appConfigApp.ref;
     this.appConfigEnvId = appConfigEnv.ref;
 
+    // --- Spend_Budget and Budget_Tripper: only when the spendBudgetUsd context key is set ---
+    const spendBackstop =
+      props.spendBudgetUsd === undefined
+        ? undefined
+        : new SpendBackstop(this, 'SpendBackstop', {
+            stage,
+            spendBudgetUsd: props.spendBudgetUsd,
+            opsBus: bus,
+            grantLedgerTable: table,
+            agentRegistryTable: registryTable,
+          });
+
     // --- Drift Detection Lambda ---
     const driftLambda = new NodejsFunction(this, 'DriftDetectionLambda', {
       functionName: naming.driftDetectionLambdaName(),
@@ -697,6 +716,7 @@ export class SharedInfraStack extends cdk.Stack {
           expireGrantsLambda.role!.roleArn,
           rearmLambda.role!.roleArn,
           breakerStateLambda.role!.roleArn,
+          ...(spendBackstop ? [spendBackstop.tripper.role!.roleArn] : []),
         ]),
       },
     });
@@ -1030,6 +1050,13 @@ export class SharedInfraStack extends cdk.Stack {
       value: appConfigEnv.ref,
       exportName: `${id}-appConfigEnvId`,
     });
+
+    if (spendBackstop) {
+      new cdk.CfnOutput(this, 'BudgetTopicArn', {
+        value: spendBackstop.topic.topicArn,
+        exportName: `${id}-budgetTopicArn`,
+      });
+    }
 
     new cdk.CfnOutput(this, 'BedrockLogGroupArn', {
       value: bedrockLogGroup.logGroupArn,

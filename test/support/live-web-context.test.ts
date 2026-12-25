@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LIVE_BUDGET_CEILING_USD } from '../live/budget.js';
 import { contextArgs } from '../live/global-setup.js';
 
 describe('live deploy context', () => {
@@ -20,5 +21,16 @@ describe('live deploy context', () => {
     const args = contextArgs('itest', { HECATON_LIVE_WEB: '1' });
     expect(args).toContain('-c deployWeb=true');
     expect(args).toContain('-c stage=itest');
+  });
+});
+
+describe('live deploy context: Spend_Budget', () => {
+  it('always passes the Live_Budget ceiling as spendBudgetUsd', () => {
+    for (const env of [{}, { HECATON_LIVE_WEB: '1' }]) {
+      expect(contextArgs('itest', env)).toContain(`-c spendBudgetUsd=${LIVE_BUDGET_CEILING_USD}`);
+    }
+    expect(contextArgs('itest', {}, '/aws/bedrock/invocations/dev')).toContain(
+      '-c spendBudgetUsd=',
+    );
   });
 });

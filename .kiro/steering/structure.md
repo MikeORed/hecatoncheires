@@ -69,7 +69,7 @@ src/
 ```
 
 **Handler naming convention**: `{what-it-does}.{trigger-type}.ts`
-Trigger suffixes: `.http`, `.alarm`, `.schedule`, `.event`, `.logs`
+Trigger suffixes: `.http`, `.alarm`, `.schedule`, `.event`, `.logs`. `budget-trip.event.ts` is the Budget_Tripper: it parses the SNS budget notification (`adapters/sns/dto/`) and runs `use-cases/trip-stage-breakers.ts`; it exists in a stage only when `-c spendBudgetUsd` is set
 
 **DTO flow**: AWS event → handler → request DTO (parse) → mapper (toDomain) → use-case → core domain → mapper (toResponse) → response DTO → AWS response
 
@@ -79,8 +79,8 @@ Trigger suffixes: `.http`, `.alarm`, `.schedule`, `.event`, `.logs`
 lib/
 ├── public-api.ts        Platform_Barrel: the only export path (composeStage, loadSeeds, stacks, config helpers)
 ├── app/                 composeStage (builds the stacks of one stage) and loadSeeds
-├── stacks/              Stack definitions (SharedInfra, AgentConfig, AgentcoreManaged, Web)
-├── constructs/          L3 constructs (AgentIdentity, AgentPolicyModulator, AgentBusChannel, HostedSite, HostedClient)
+├── stacks/              Stack definitions (SharedInfra, AgentConfig, AgentCoreManaged, AgentCoreRuntime, Web)
+├── constructs/          L3 constructs (AgentIdentity, AgentPolicyModulator, AgentBusChannel, HostedSite, HostedClient, SpendBackstop, and the agent-bundle helper that esbuild-bundles a Runtime agent into a zip)
 ├── config/              Constants, context helpers, default Telemetry_Config (no seeds)
 ├── edge/                CloudFront Function sources (ES5 .js) and their loaders (D88)
 └── lambda/              Bundled handler code for deployment
@@ -96,8 +96,8 @@ test/
 ```
 bin/app.ts             CDK app entry: loadSeeds + composeStage + app.synth (about 15 lines, D101)
 cdk.json               tsx --conditions=hecaton-source bin/app.ts, plus the two CDK context flags
-seeds/                 Seed JSON files (example-agentcore-managed.json)
-agents/                Example agent code (empty until 3.1-3b)
+seeds/                 Seed JSON files (example-agentcore-managed.json, example-agentcore-runtime.json)
+agents/                Example agent code: runtime-strands/ is the Runtime_Agent (Strands TypeScript SDK on node:http, zip-deployed, imports no @hecaton/* package) with its own vitest project
 ```
 
 Synth, diff and deploy run from this package: `pnpm --filter @hecaton/examples synth` and `deploy --all`.

@@ -1,3 +1,4 @@
+import * as cdk from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import { Construct } from 'constructs';
 import { NamingGenerator } from '@hecaton/core';
@@ -12,6 +13,10 @@ export interface AgentIdentityProps {
   profileArns: string[];
   /** The ID of the guardrail, created by AgentConfigStack. */
   guardrailId: string;
+  /** The ARN of the guardrail; the Guardrail_Condition compares against it (K4). */
+  guardrailArn: string;
+  /** Required when agentType === 'agentcore-runtime'. Name of the AgentCore Runtime (log group scope). */
+  runtimeName?: string;
   /** Required when agentType === 'openclaw'. The IAM principal ARN trusted to assume this role. */
   externalPrincipalArn?: string;
   /** Deployment stage — needed by NamingGenerator for role naming. */
@@ -27,17 +32,26 @@ export interface AgentIdentityOutputs {
 /**
  * Resolve the trust principal for the agent role based on agentType.
  *
- * - agentcore-managed / agentcore-runtime: trust bedrock-agentcore.amazonaws.com
+ * - agentcore-managed / agentcore-runtime: trust bedrock-agentcore.amazonaws.com, with the
+ *   aws:SourceAccount and aws:SourceArn Trust_Conditions
  * - openclaw: trust the provided externalPrincipalArn
  */
 function buildTrustPolicy(
   agentType: AgentIdentityProps['agentType'],
+  stack: cdk.Stack,
   externalPrincipalArn?: string,
 ): iam.IPrincipal {
   switch (agentType) {
     case 'agentcore-managed':
     case 'agentcore-runtime':
-      return new iam.ServicePrincipal('bedrock-agentcore.amazonaws.com');
+      // Trust_Conditions (K3): the service may assume the role only for this account's
+      // AgentCore resources (confused-deputy protection).
+      return new iam.ServicePrincipal('bedrock-agentcore.amazonaws.com').withConditions({
+        StringEquals: { 'aws:SourceAccount': stack.account },
+        ArnLike: {
+          'aws:SourceArn': `arn:aws:bedrock-agentcore:${stack.region}:${stack.account}:*`,
+        },
+      });
     case 'openclaw':
       return new iam.ArnPrincipal(externalPrincipalArn!);
   }
@@ -59,7 +73,18 @@ export class AgentIdentity extends Construct {
   constructor(scope: Construct, id: string, props: AgentIdentityProps) {
     super(scope, id);
 
-    const { configName, agentType, profileArns, guardrailId, externalPrincipalArn, stage } = props;
+    const {
+      configName,
+      agentType,
+      profileArns,
+      guardrailId,
+      guardrailArn,
+      runtimeName,
+      externalPrincipalArn,
+      stage,
+    } = props;
+    const stack = cdk.Stack.of(this);
+    const isRuntime = agentType === 'agentcore-runtime';
 
     // --- Validation ---
     if (agentType === 'openclaw') {
@@ -70,25 +95,75 @@ export class AgentIdentity extends Construct {
       }
     }
 
+    if (isRuntime && (!runtimeName || runtimeName.trim().length === 0)) {
+      throw new Error(
+        `AgentIdentity: runtimeName must be a non-empty string when agentType is 'agentcore-runtime' (configName: ${configName})`,
+      );
+    }
+
     const naming = new NamingGenerator(stage);
 
     // --- 1. Permission Boundary (per-agent managed policy) ---
-    // The AgentCore managed harness (and runtime) invoke the model on the
-    // agent's behalf and make multiple internal InvokeModel calls, some of
-    // which do not carry a guardrail identifier. AWS documents that a role used
-    // by such managed-invoke APIs must NOT carry a `bedrock:GuardrailIdentifier`
-    // IAM condition, or those internal calls get AccessDenied even when the
-    // caller specifies a guardrail. So the guardrail condition is only enforced
-    // at the IAM ceiling for agent types that make single, caller-controlled
-    // InvokeModel calls (openclaw). For managed/runtime harnesses, guardrail
-    // enforcement rides on the harness's request-level guardrailConfig instead.
+    // The AgentCore managed harness makes multiple internal InvokeModel calls, some of
+    // which do not carry a guardrail identifier. AWS documents that a role used by such
+    // managed-invoke APIs must NOT carry a `bedrock:GuardrailIdentifier` IAM condition,
+    // or those internal calls get AccessDenied even when the caller specifies a guardrail.
+    // So the condition is only enforced at the IAM ceiling for agent types that make
+    // single, caller-controlled InvokeModel calls: openclaw and the Runtime agent (its
+    // Strands code sends the guardrail on every call; the Zip_Spike confirmed that a guarded
+    // call passes and an unguarded call is denied). For the managed harness, enforcement
+    // rides on the harness's request-level guardrailConfig instead.
+    // The condition key holds the guardrail ARN, for both request forms (K4); an ARN with
+    // no version suffix matches DRAFT.
     // See: https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-permissions-id.html
-    const enforceGuardrailCondition = agentType === 'openclaw';
+    const enforceGuardrailCondition = agentType === 'openclaw' || isRuntime;
 
     const guardrailCondition = enforceGuardrailCondition
-      ? { StringEquals: { 'bedrock:GuardrailIdentifier': guardrailId } }
+      ? { StringEquals: { 'bedrock:GuardrailIdentifier': guardrailArn } }
       : {};
 
+    // Runtime_Floor (K7, K13): what an AgentCore Runtime session needs and nothing more.
+    // No memory, workload token, S3 or logs:PutResourcePolicy action. Scoped to this
+    // stack's account and Region and to this runtime's log groups.
+    const runtimeLogGroup = `arn:aws:logs:${stack.region}:${stack.account}:log-group:/aws/bedrock-agentcore/runtimes/${runtimeName}-*`;
+    const runtimeFloor = (): iam.PolicyStatement[] => [
+      new iam.PolicyStatement({
+        sid: 'RuntimeLogGroup',
+        effect: iam.Effect.ALLOW,
+        actions: ['logs:CreateLogGroup', 'logs:DescribeLogStreams'],
+        resources: [runtimeLogGroup],
+      }),
+      new iam.PolicyStatement({
+        sid: 'RuntimeLogStream',
+        effect: iam.Effect.ALLOW,
+        actions: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+        resources: [`${runtimeLogGroup}:log-stream:*`],
+      }),
+      new iam.PolicyStatement({
+        sid: 'RuntimeLogGroupsDescribe',
+        effect: iam.Effect.ALLOW,
+        actions: ['logs:DescribeLogGroups'],
+        resources: [`arn:aws:logs:${stack.region}:${stack.account}:log-group:*`],
+      }),
+      new iam.PolicyStatement({
+        sid: 'RuntimeXRay',
+        effect: iam.Effect.ALLOW,
+        actions: [
+          'xray:PutTraceSegments',
+          'xray:PutTelemetryRecords',
+          'xray:GetSamplingRules',
+          'xray:GetSamplingTargets',
+        ],
+        resources: ['*'],
+      }),
+      new iam.PolicyStatement({
+        sid: 'RuntimeMetrics',
+        effect: iam.Effect.ALLOW,
+        actions: ['cloudwatch:PutMetricData'],
+        resources: ['*'],
+        conditions: { StringEquals: { 'cloudwatch:namespace': 'bedrock-agentcore' } },
+      }),
+    ];
     const bedrockInvokeActions = ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'];
 
     const permissionBoundary = new iam.ManagedPolicy(this, 'PermissionBoundary', {
@@ -158,57 +233,65 @@ export class AgentIdentity extends Construct {
             },
           },
         }),
-        // Allow CloudWatch Logs write
-        new iam.PolicyStatement({
-          sid: 'CloudWatchLogsWrite',
-          effect: iam.Effect.ALLOW,
-          actions: ['logs:CreateLogGroup', 'logs:CreateLogStream', 'logs:PutLogEvents'],
-          resources: ['arn:aws:logs:*:*:log-group:/aws/bedrock/*'],
-        }),
-        // Allow CloudWatch Logs read
-        new iam.PolicyStatement({
-          sid: 'CloudWatchLogsRead',
-          effect: iam.Effect.ALLOW,
-          actions: [
-            'logs:GetLogEvents',
-            'logs:FilterLogEvents',
-            'logs:DescribeLogGroups',
-            'logs:DescribeLogStreams',
-          ],
-          resources: ['arn:aws:logs:*:*:log-group:/aws/bedrock/*'],
-        }),
-        // Allow S3 access scoped to hecatoncheires-managed buckets
-        new iam.PolicyStatement({
-          sid: 'S3Access',
-          effect: iam.Effect.ALLOW,
-          actions: ['s3:GetObject', 's3:PutObject', 's3:ListBucket'],
-          resources: ['arn:aws:s3:::hecaton-*', 'arn:aws:s3:::hecaton-*/*'],
-        }),
-        // Allow AgentCore managed-memory operations for the harness's own
-        // memory. A managed harness persists/loads conversation state in
-        // AgentCore Memory every turn, so without this the harness cannot
-        // complete an invocation (observed: AccessDenied on ListEvents).
-        // When a guardrail blocks a request, the managed harness rewrites the
-        // blocked message in memory and calls DeleteEvent (DEF-P2-02).
-        // Scoped to this stage's memory resources by naming convention.
-        new iam.PolicyStatement({
-          sid: 'AgentCoreMemory',
-          effect: iam.Effect.ALLOW,
-          actions: [
-            'bedrock-agentcore:CreateEvent',
-            'bedrock-agentcore:ListEvents',
-            'bedrock-agentcore:GetEvent',
-            'bedrock-agentcore:ListSessions',
-            'bedrock-agentcore:RetrieveMemories',
-            'bedrock-agentcore:DeleteEvent',
-          ],
-          resources: [`arn:aws:bedrock-agentcore:*:*:memory/${naming.projectPrefix}_${stage}_*`],
-        }),
+        // The Runtime gets its Runtime_Floor in place of the log, S3 and memory statements
+        // below; the other types keep those.
+        ...(isRuntime
+          ? runtimeFloor()
+          : [
+              // Allow CloudWatch Logs write
+              new iam.PolicyStatement({
+                sid: 'CloudWatchLogsWrite',
+                effect: iam.Effect.ALLOW,
+                actions: ['logs:CreateLogGroup', 'logs:CreateLogStream', 'logs:PutLogEvents'],
+                resources: ['arn:aws:logs:*:*:log-group:/aws/bedrock/*'],
+              }),
+              // Allow CloudWatch Logs read
+              new iam.PolicyStatement({
+                sid: 'CloudWatchLogsRead',
+                effect: iam.Effect.ALLOW,
+                actions: [
+                  'logs:GetLogEvents',
+                  'logs:FilterLogEvents',
+                  'logs:DescribeLogGroups',
+                  'logs:DescribeLogStreams',
+                ],
+                resources: ['arn:aws:logs:*:*:log-group:/aws/bedrock/*'],
+              }),
+              // Allow S3 access scoped to hecatoncheires-managed buckets
+              new iam.PolicyStatement({
+                sid: 'S3Access',
+                effect: iam.Effect.ALLOW,
+                actions: ['s3:GetObject', 's3:PutObject', 's3:ListBucket'],
+                resources: ['arn:aws:s3:::hecaton-*', 'arn:aws:s3:::hecaton-*/*'],
+              }),
+              // Allow AgentCore managed-memory operations for the harness's own
+              // memory. A managed harness persists/loads conversation state in
+              // AgentCore Memory every turn, so without this the harness cannot
+              // complete an invocation (observed: AccessDenied on ListEvents).
+              // When a guardrail blocks a request, the managed harness rewrites the
+              // blocked message in memory and calls DeleteEvent (DEF-P2-02).
+              // Scoped to this stage's memory resources by naming convention.
+              new iam.PolicyStatement({
+                sid: 'AgentCoreMemory',
+                effect: iam.Effect.ALLOW,
+                actions: [
+                  'bedrock-agentcore:CreateEvent',
+                  'bedrock-agentcore:ListEvents',
+                  'bedrock-agentcore:GetEvent',
+                  'bedrock-agentcore:ListSessions',
+                  'bedrock-agentcore:RetrieveMemories',
+                  'bedrock-agentcore:DeleteEvent',
+                ],
+                resources: [
+                  `arn:aws:bedrock-agentcore:*:*:memory/${naming.projectPrefix}_${stage}_*`,
+                ],
+              }),
+            ]),
       ],
     });
 
     // --- 2. IAM Role with trust policy ---
-    const trustPrincipal = buildTrustPolicy(agentType, externalPrincipalArn);
+    const trustPrincipal = buildTrustPolicy(agentType, stack, externalPrincipalArn);
 
     const role = new iam.Role(this, 'AgentRole', {
       roleName: naming.roleName(configName),
@@ -220,13 +303,17 @@ export class AgentIdentity extends Construct {
     role.attachInlinePolicy(
       new iam.Policy(this, 'BasePolicy', {
         statements: [
-          // Write to CloudWatch Logs
-          new iam.PolicyStatement({
-            sid: 'LogsWrite',
-            effect: iam.Effect.ALLOW,
-            actions: ['logs:CreateLogStream', 'logs:PutLogEvents'],
-            resources: ['arn:aws:logs:*:*:log-group:/aws/bedrock/*'],
-          }),
+          // Write to CloudWatch Logs (the Runtime has its Runtime_Floor instead)
+          ...(isRuntime
+            ? []
+            : [
+                new iam.PolicyStatement({
+                  sid: 'LogsWrite',
+                  effect: iam.Effect.ALLOW,
+                  actions: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+                  resources: ['arn:aws:logs:*:*:log-group:/aws/bedrock/*'],
+                }),
+              ]),
           // Describe own inference profile
           new iam.PolicyStatement({
             sid: 'ProfileDescribe',
@@ -239,20 +326,27 @@ export class AgentIdentity extends Construct {
               },
             },
           }),
-          // AgentCore managed-memory floor for the harness (see boundary note).
-          new iam.PolicyStatement({
-            sid: 'AgentCoreMemory',
-            effect: iam.Effect.ALLOW,
-            actions: [
-              'bedrock-agentcore:CreateEvent',
-              'bedrock-agentcore:ListEvents',
-              'bedrock-agentcore:GetEvent',
-              'bedrock-agentcore:ListSessions',
-              'bedrock-agentcore:RetrieveMemories',
-              'bedrock-agentcore:DeleteEvent',
-            ],
-            resources: [`arn:aws:bedrock-agentcore:*:*:memory/${naming.projectPrefix}_${stage}_*`],
-          }),
+          // AgentCore managed-memory floor for the harness (see boundary note). The
+          // Runtime has no memory statement.
+          ...(isRuntime
+            ? []
+            : [
+                new iam.PolicyStatement({
+                  sid: 'AgentCoreMemory',
+                  effect: iam.Effect.ALLOW,
+                  actions: [
+                    'bedrock-agentcore:CreateEvent',
+                    'bedrock-agentcore:ListEvents',
+                    'bedrock-agentcore:GetEvent',
+                    'bedrock-agentcore:ListSessions',
+                    'bedrock-agentcore:RetrieveMemories',
+                    'bedrock-agentcore:DeleteEvent',
+                  ],
+                  resources: [
+                    `arn:aws:bedrock-agentcore:*:*:memory/${naming.projectPrefix}_${stage}_*`,
+                  ],
+                }),
+              ]),
           // Apply the agent's assigned guardrail. The managed harness carries
           // the guardrail on every Converse call (baked into its model config),
           // so bedrock:ApplyGuardrail is required on the guardrail resource for
@@ -263,6 +357,8 @@ export class AgentIdentity extends Construct {
             actions: ['bedrock:ApplyGuardrail'],
             resources: [`arn:aws:bedrock:*:*:guardrail/${guardrailId}`],
           }),
+          // Runtime_Floor: the logs, X-Ray and metric actions of a Runtime session.
+          ...(isRuntime ? runtimeFloor() : []),
         ],
       }),
     );

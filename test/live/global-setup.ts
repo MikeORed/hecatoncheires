@@ -20,7 +20,13 @@ import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
 import type { TestProject } from 'vitest/node';
 import { cleanupRetainedResources } from '../support/cleanup.js';
 import { cliSecrets, cliStacks, cliUserPools } from '../support/cleanup-cli.js';
-import { deleteWebStackIfPresent } from '../support/cleanup-steps.js';
+import { deleteRuntimeLogGroups, deleteWebStackIfPresent } from '../support/cleanup-steps.js';
+import {
+  createSpendLedger,
+  readSpendLedger,
+  summarizeSpendLedger,
+} from '../support/spend-ledger.js';
+import { LIVE_BUDGET_CEILING_USD, MAX_RUN_INVOCATIONS } from './budget.js';
 import { NamingGenerator } from '@hecaton/core';
 import {
   assertLiveEnabled,
@@ -47,6 +53,8 @@ export interface LiveContext {
 declare module 'vitest' {
   export interface ProvidedContext {
     liveContext: LiveContext;
+    /** Path of the Spend_Ledger file. Every billable invocation reserves through it. */
+    spendLedgerPath: string;
   }
 }
 
@@ -110,7 +118,8 @@ export function contextArgs(
   let args =
     `-c stage=${stage} -c manageBedrockLogging=false ` +
     `-c telemetryConfig="${LIVE_TELEMETRY_CONFIG_PATH}" ` +
-    `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60`;
+    `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60 ` +
+    `-c spendBudgetUsd=${LIVE_BUDGET_CEILING_USD}`;
   if (isLiveWebEnabled(env)) args += ' -c deployWeb=true';
   if (logTapGroup !== undefined) {
     if (!LOG_GROUP_NAME.test(logTapGroup)) {
@@ -165,6 +174,13 @@ async function destroyAndClean(stage: string, account: string, region: string): 
   } catch (err) {
     failures.push(err instanceof Error ? err.message : String(err));
   }
+  try {
+    // AgentCore runtime log groups are not owned by CloudFormation.
+    const runtimeGroups = await deleteRuntimeLogGroups(stage, new CloudWatchLogsClient({ region }));
+    console.log(`[live] deleted ${runtimeGroups.length} runtime log group(s)`);
+  } catch (err) {
+    failures.push(err instanceof Error ? err.message : String(err));
+  }
   if (failures.length > 0) {
     throw new Error(`Live teardown for stage "${stage}" had failures: ${failures.join('; ')}`);
   }
@@ -200,8 +216,18 @@ export default async function setup(project: TestProject): Promise<() => Promise
   // Outside the repository, so the outputs file can never be committed.
   const tempDir = await mkdtemp(join(tmpdir(), 'hecaton-live-'));
   const outputsFile = join(tempDir, 'outputs.json');
+  const spendLedgerPath = join(tempDir, 'spend-ledger.json');
+  await createSpendLedger(spendLedgerPath, MAX_RUN_INVOCATIONS);
 
   const teardown = async (): Promise<void> => {
+    try {
+      const summary = summarizeSpendLedger(await readSpendLedger(spendLedgerPath));
+      console.log(`[live] spend ledger: ${JSON.stringify(summary)}`);
+    } catch (err) {
+      console.error(
+        `[live] spend ledger unreadable: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
     try {
       await destroyAndClean(stage, account, region);
     } finally {
@@ -216,6 +242,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     );
     const outputs = JSON.parse(await readFile(outputsFile, 'utf-8')) as LiveStackOutputs;
     project.provide('liveContext', { stage, account, region, outputs });
+    project.provide('spendLedgerPath', spendLedgerPath);
   } catch (err) {
     // Vitest does not call the returned teardown when setup throws, so clean up here.
     try {

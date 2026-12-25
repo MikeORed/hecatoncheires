@@ -316,3 +316,46 @@ Result: passed. Profile `default`, `us-east-1`, account written as `123456789012
    | Hecaton-Dev-SharedInfra | UPDATE_COMPLETE | 2026-12-24T16:24:39 |
 
 The spike's teardown is complete. The "Teardown: NOT DONE" line under "Gate resolution and teardown status" is superseded by this section. No file under `packages/` changed.
+
+
+## Worker run 2026-12-25 (tasks 8.6, 9.5 to 9.7, 7, 10, 13.1, 13.4)
+
+### Fixes at the task 7 checkpoint
+
+- **Dedupe of `@aws-sdk/client-*`.** `@strands-agents/sdk` 1.30.0 pins `@aws-sdk/client-bedrock-runtime` exactly at 3.1197.0, while the root, api and cdk pins were 3.1194.0, so the lockfile resolved two releases. The pins in `package.json`, `packages/api/package.json` and `packages/cdk/package.json` moved to 3.1197.0 and `pnpm install --no-frozen-lockfile` rewrote the lockfile: one `client-*` release (3.1197.0). Only `@aws-sdk/token-providers` stays at 3.1194.0, which is not a `client-*` package. Recorded as D117. Rejected: a pnpm override of the Strands pin (runs the SDK on a version it was not released with).
+- **zod major in examples.** `test/synth/repo-consistency.test.ts` "keeps the majors that must not change" now allows zod 4 in `examples` only (a per-package exception map); core, api and cdk stay at 3. Reason: the Strands SDK requires zod ^4 as a peer (tasks 6.1), and the agent bundle is self-contained, so the two majors never meet in one process. The agent's zod is unchanged. Recorded as D117.
+
+### Task 8.6 (SpendBackstop)
+
+- Added `EnvVar.SPEND_BUDGET_NAME` in core and switched `budget-trip.event.ts` to it (the design lists `SPEND_BUDGET_NAME` among the Lambda variables).
+- `packages/cdk/lib/constructs/spend-backstop.construct.ts`: topic (policy for `budgets.amazonaws.com` with `aws:SourceAccount`), `CfnBudget` (K14 filter, no `IAM_PRINCIPAL`), 100 percent `ACTUAL` notification, `budget-trip` Lambda, subscription. `SharedInfraStack` creates it only when `spendBudgetUsd` is set, adds the tripper role to `KNOWN_PRINCIPALS` and the `BudgetTopicArn` output only then.
+- **Deviation from the design text:** the design lists registry `Scan`. `listAll` is a `Query` on the `gsi1` index, so the role holds `Query`, `GetItem` and `UpdateItem` on the table and `Query` on `index/*` (the Breaker Lambda's grants), no `Scan`.
+- Tests: `packages/cdk/test/constructs/spend-backstop.construct.test.ts` (9: budget fields, filter without `IAM_PRINCIPAL`, notification, topic policy, Lambda environment, subscription, output, and with no key no budget, topic, Lambda, output and 6 known principals against 7 with the key). `test/synth/iam-scope.test.ts` gained a Budget_Tripper test (synthesizes with `spendBudgetUsd=3`, asserts the exact action set, `PutRolePolicy` on the stage's agent roles only, `PutMetricData` as the only `*` resource, and the role in the drift Lambda's known principals).
+
+### Tasks 9.5 to 9.7 (code only, not run live)
+
+- 9.5: `test/live/global-setup.ts` creates the ledger in the run directory, provides `spendLedgerPath`, adds `-c spendBudgetUsd=${LIVE_BUDGET_CEILING_USD}` to `contextArgs`, prints the ledger totals in teardown and deletes the runtime log groups through `deleteRuntimeLogGroups` (new in `test/support/cleanup-steps.ts`, prefix `/aws/bedrock-agentcore/runtimes/hecaton_{stage}_`, refuses a non-`itest` stage; `deleteLogGroupsByPrefix` is now exported from `cleanup.ts`). `breaker-and-expiry`, `detection-and-speed` and `governed-fleet` call `reserveInvocation` before each `InvokeHarnessCommand` (the unassigned-profile call has kind `unassigned-profile`). Tests: `live-web-context.test.ts` (the key) and `cleanup-steps.test.ts` (3 cases).
+- 9.6: `test/live/runtime-agent.live.test.ts` (fleet type, grant, SigV4 invoke, log events, Invocation_Store only with `HECATON_LIVE_LOG_TAP=1`, model override 403, trip then 403, re-arm then answer, revoke; `afterAll` stops the session, re-arms and revokes). Four reserved invocations at most, each with `maxTokens` 64. The status is read with `/Received error \((\d{3})\)/`.
+- 9.7: `test/live/spend-backstop.live.test.ts`. It publishes the fixture (the spike budget name replaced by the itest name) with the AWS CLI (`aws sns publish`, no shell), because the root package has no SNS SDK client. It makes no model call and reserves nothing.
+
+### Task 7 checkpoint
+
+`pnpm build`, `pnpm lint`, `pnpm typecheck:test`, `pnpm test` pass (counts in task 13.4 below). Default scenario synthesized from `packages/examples` with bundling: `Hecaton-Synth-AgentConfig-TestRuntime` exists, its `CfnRuntime` has `CodeConfiguration` with `Runtime` `NODE_22`, `EntryPoint` `["index.js"]`, and its zip asset directory holds `index.js` (4,152,360 bytes) and `package.json` (17 bytes), and no `.node` file.
+
+### Task 10 template comparison (2026-12-25)
+
+The baseline of task 1.4 was still in `C:\Users\michael\AppData\Local\Temp\hecaton-3-1-3b\baseline` (the agent shell's `$env:TEMP` differs from the user's, so the folder was addressed by its full path). `synth-all.ps1 -Side after` ran all seven scenarios (ok), then `compare.mjs baseline after`. It reports every scenario different. Causes, all explained:
+
+1. **Added stack** `Hecaton-{Stage}-AgentConfig-TestRuntime` in all seven scenarios (allowed).
+2. **Managed agent stack, `AssumeRolePolicyDocument.Statement[0].Condition` added** in all seven (allowed: the K3 trust conditions, and nothing else differs in that stack).
+3. **Asset hashes only**, outside the written allowed list: `compare.mjs` also flags `Hecaton-*-SharedInfra` (first path `BreakerLambda...Code.S3Key`, then the other Lambda asset keys) and `Hecaton-*-Web` (`SiteSiteAssetsCustomResource...SourceObjectKeys[0]`). A second comparison that masks every 64-hex asset hash (`diffall.mjs`, same folder) leaves no other difference in any stack of any scenario, so these stacks differ only in asset content hashes. Cause: the Lambda bundles include `@hecaton/core` and `@hecaton/api`, which changed in this spec (`naming.ts` names, `EnvVar.SPEND_BUDGET_NAME`, `public-api` exports), and the Web asset embeds core's built output. So the hash change is the bundled-source change itself and cannot be avoided. The itest scenarios carry no `spendBudgetUsd`, so SharedInfra has no Spend_Budget resource in any of them (Requirement 9.5). I did not stop on item 3 because the template content is identical; the user may want to confirm this reading.
+
+### Task 13 so far
+
+- 13.1: decisions D104 to D117 appended to `.initial-planning/decisions.md` (K1 to K14 in order, K7 and K13 share D110; D117 is the zod and SDK-pin decision above). No stop-gate decision arose in tasks 10 or 11.
+- 13.2 done: GAP-P3-65 (K8, open), GAP-P3-66 (K14, open), GAP-P3-67 (K4, closed), GAP-P3-68 (guardrail price unverified-conservative; model prices vendor-sourced with markup, open), DEF-P3-45 (per-principal filter deferral); re-evaluation rows for IAM for agents, AgentCore cost visibility, Strands Box and Greenlight re-read from first-party pages on 2026-12-25 (all still preview, verdicts unchanged); DEF-P3-01 reviewed (trigger not fired, stays open); S18 section notes D104 and "pending live proof".
+- 13.2 **remains:** close GAP-P3-59 and GAP-P3-60 with the evidence of tasks 11 and 12 (both rows now read "pending live proof"); close S18 in its section and in the Phase 3 plan stragglers table; the S18 pointer to D104 in `phase3-plan.md`.
+- 13.3 done: `.kiro/steering/structure.md` and `.kiro/steering/tech.md`. 13.3 **remains:** mark 3.1-3b delivered in the README status table, `Hecatoncheires.md`, the 3.1-3b row and section 2 of `phase3-plan.md`, the `architecture.md` Next steps, and update `.kiro/steering/product.md` (Runtime harness delivered, S18 closed); all wait for tasks 11 and 12.
+### Task 13.4 final checks (2026-12-25)
+
+Run in this order through `run-and-capture.ps1`: `pnpm test:synth` (33 files, 317 tests passed, includes the Hygiene_Check), `pnpm build` (exit 0), `pnpm lint` (no problems), `pnpm format:check` ("All matched files use Prettier code style!"), `pnpm typecheck:test` (no errors), `pnpm test` (workspace projects: 313 files passed and 1 skipped, 2602 tests passed and 5 todo; then the synth tier again, 33 files and 317 tests). Each exited 0. Nothing was committed, pushed or deployed, and no AWS call was made.

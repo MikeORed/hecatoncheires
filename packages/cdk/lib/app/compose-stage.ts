@@ -30,16 +30,22 @@ import {
   assertWebStage,
   resolveWebFlag,
 } from '../config/web.js';
+import { SPEND_BUDGET_CONTEXT_KEY, resolveSpendBudget } from '../config/spend-budget.js';
 import { SharedInfraStack } from '../stacks/shared-infra.stack.js';
 import { WebStack } from '../stacks/web.stack.js';
 import { AgentCoreManagedStack } from '../stacks/agentcore-managed.stack.js';
 import type { AgentCoreManagedStackProps } from '../stacks/agentcore-managed.stack.js';
+import { AgentCoreRuntimeStack } from '../stacks/agentcore-runtime.stack.js';
+import type { AgentCoreRuntimeStackProps } from '../stacks/agentcore-runtime.stack.js';
 import type { Seed } from './load-seeds.js';
 
 declare const process: { env: Record<string, string | undefined> };
 
 export interface ComposeStageOptions {
-  /** Parsed seeds. Only `agentType: 'agentcore-managed'` seeds get a stack in this spec. */
+  /**
+   * Parsed seeds. `agentcore-managed` seeds get an AgentCoreManagedStack and `agentcore-runtime`
+   * seeds an AgentCoreRuntimeStack; other types get none.
+   */
   readonly seeds: readonly Seed[];
   /** Absolute path of the Site_Build. Checked with `assertSiteBuild` only when the Web_Flag is on. */
   readonly siteBuildDir: string;
@@ -50,6 +56,7 @@ export interface ComposedStage {
   readonly sharedInfra: SharedInfraStack;
   readonly web: WebStack | undefined;
   readonly agentStacks: readonly AgentCoreManagedStack[];
+  readonly runtimeStacks: readonly AgentCoreRuntimeStack[];
 }
 
 /**
@@ -71,7 +78,7 @@ function toStackSuffix(configName: string): string {
     .join('');
 }
 
-/** Builds SharedInfra, the opt-in Web stack and one stack per managed seed. Does not synth. */
+/** Builds SharedInfra, the opt-in Web stack and one stack per managed and runtime seed. Does not synth. */
 export function composeStage(app: App, options: ComposeStageOptions): ComposedStage {
   // --- Stage resolution (defaults to 'dev') ---
   const stage = (app.node.tryGetContext('stage') as string) ?? 'dev';
@@ -119,8 +126,15 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
     region: process.env.CDK_DEFAULT_REGION,
   };
 
-  // --- Agent seeds (the Telemetry_Config check needs the agent alarms) ---
+  // --- Spend_Budget: -c spendBudgetUsd=<amount> (defaults to none). An invalid value fails
+  // synthesis naming the key. ---
+  const spendBudgetUsd = resolveSpendBudget(app.node.tryGetContext(SPEND_BUDGET_CONTEXT_KEY));
+
+  // --- Agent seeds (the Telemetry_Config check needs the agent alarms of managed and runtime
+  // agents alike) ---
   const managedSeeds = options.seeds.filter((seed) => seed.agentType === 'agentcore-managed');
+  const runtimeSeeds = options.seeds.filter((seed) => seed.agentType === 'agentcore-runtime');
+  const agentSeeds = [...managedSeeds, ...runtimeSeeds];
 
   // --- Telemetry_Config: the `telemetryConfig` context value or the default file. An invalid
   // document fails synthesis naming the offending entry. Every agent's observation alarm needs an
@@ -129,7 +143,7 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
   const alarmNaming = new NamingGenerator(stage);
   assertAlarmProjections(
     telemetryConfig.value,
-    managedSeeds.flatMap((seed) => {
+    agentSeeds.flatMap((seed) => {
       const bindings = (seed.modelBindings as Array<{ label: string }> | undefined) ?? [
         { label: 'default' },
       ];
@@ -144,7 +158,7 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
   // of every agent needs an enabled `Invocations` projection. ---
   const detectionContext = readDetectionContext((key) => app.node.tryGetContext(key));
   const detectionBySeed = new Map(
-    managedSeeds.map((seed) => {
+    agentSeeds.map((seed) => {
       const resolved = resolveDetectionThresholds(
         seed.detectionThresholds as DetectionThresholdsOverride | undefined,
         detectionContext,
@@ -155,7 +169,7 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
   );
   assertDetectionConfig(
     telemetryConfig.value,
-    managedSeeds.map((seed) => seed.configName as string),
+    agentSeeds.map((seed) => seed.configName as string),
     stage,
   );
 
@@ -168,6 +182,7 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
     notificationSubscribers,
     telemetryConfig,
     adminEmail,
+    ...(spendBudgetUsd === undefined ? {} : { spendBudgetUsd }),
     env,
   });
 
@@ -222,5 +237,40 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
     agentStacks.push(managedStack);
   }
 
-  return { stage, sharedInfra, web, agentStacks };
+  // --- Per-runtime stacks (same ID scheme, same SharedInfra dependency) ---
+  const runtimeStacks: AgentCoreRuntimeStack[] = [];
+  for (const seedConfig of runtimeSeeds) {
+    const configName = seedConfig.configName as string;
+    const stackId = `Hecaton-${capitalize(stage)}-AgentConfig-${toStackSuffix(configName)}`;
+
+    const runtimeStack = new AgentCoreRuntimeStack(app, stackId, {
+      stage,
+      configName,
+      agentType: 'agentcore-runtime',
+      modelBindings: seedConfig.modelBindings
+        ? (seedConfig.modelBindings as AgentCoreRuntimeStackProps['modelBindings'])
+        : [{ modelId: seedConfig.modelId as string, label: 'default' }],
+      thresholds: seedConfig.thresholds as AgentCoreRuntimeStackProps['thresholds'],
+      detectionThresholds: detectionBySeed.get(configName),
+      runtimeConfig: seedConfig.runtimeConfig,
+      guardrailOverrides:
+        seedConfig.guardrailOverrides as AgentCoreRuntimeStackProps['guardrailOverrides'],
+      sharedInfra: {
+        opsBus: sharedInfra.opsBus,
+        snsTopic: sharedInfra.snsTopic,
+        grantLedgerTable: sharedInfra.grantLedgerTable,
+        defaultGuardrailConfig: sharedInfra.defaultGuardrailConfig,
+        breakerLambda: sharedInfra.breakerLambda,
+        agentRegistryTable: sharedInfra.agentRegistryTable,
+        appConfigAppId: sharedInfra.appConfigAppId,
+        appConfigEnvId: sharedInfra.appConfigEnvId,
+      },
+      env,
+    });
+
+    runtimeStack.addStackDependency(sharedInfra);
+    runtimeStacks.push(runtimeStack);
+  }
+
+  return { stage, sharedInfra, web, agentStacks, runtimeStacks };
 }

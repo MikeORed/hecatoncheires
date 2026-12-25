@@ -39,6 +39,8 @@ describe('Property 2: Trust policy correctness per agent type', () => {
       agentType: props.agentType,
       profileArns: ['arn:aws:bedrock:us-east-1:123456789012:inference-profile/test-profile'],
       guardrailId: 'test-guardrail-id',
+      guardrailArn: 'arn:aws:bedrock:us-east-1:123456789012:guardrail/test-guardrail-id',
+      runtimeName: 'hecaton_test_test_agent_runtime',
       stage: 'test',
       externalPrincipalArn: props.externalPrincipalArn,
     });
@@ -140,6 +142,8 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
       agentType: props.agentType,
       profileArns: [props.profileArn],
       guardrailId: props.guardrailId,
+      guardrailArn: `arn:aws:bedrock:us-east-1:123456789012:guardrail/${props.guardrailId}`,
+      runtimeName: 'hecaton_test_test_agent_runtime',
       stage: 'test',
       externalPrincipalArn: props.externalPrincipalArn,
     });
@@ -234,10 +238,10 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
               // harnesses must NOT carry it — AWS documents it as incompatible
               // with APIs that make internal InvokeModel calls, so the harness
               // enforces the guardrail via request-level guardrailConfig instead.
-              if (agentType === 'openclaw') {
+              if (agentType === 'openclaw' || agentType === 'agentcore-runtime') {
                 expect(stmt.Condition!.StringEquals).toBeDefined();
                 expect(stmt.Condition!.StringEquals['bedrock:GuardrailIdentifier']).toBe(
-                  guardrailId,
+                  `arn:aws:bedrock:us-east-1:123456789012:guardrail/${guardrailId}`,
                 );
               } else {
                 const stringEquals = stmt.Condition?.StringEquals;
@@ -283,6 +287,8 @@ describe('Property 5: Deny-by-default operating policy', () => {
       agentType: props.agentType,
       profileArns: ['arn:aws:bedrock:us-east-1:123456789012:inference-profile/test-profile'],
       guardrailId: 'test-guardrail-id',
+      guardrailArn: 'arn:aws:bedrock:us-east-1:123456789012:guardrail/test-guardrail-id',
+      runtimeName: 'hecaton_test_test_agent_runtime',
       stage: 'test',
       externalPrincipalArn: props.externalPrincipalArn,
     });
@@ -363,6 +369,8 @@ describe('Property 8: S3 resource scoping', () => {
       agentType: props.agentType,
       profileArns: ['arn:aws:bedrock:us-east-1:123456789012:inference-profile/test-profile'],
       guardrailId: 'test-guardrail-id',
+      guardrailArn: 'arn:aws:bedrock:us-east-1:123456789012:guardrail/test-guardrail-id',
+      runtimeName: 'hecaton_test_test_agent_runtime',
       stage: 'test',
       externalPrincipalArn: props.externalPrincipalArn,
     });

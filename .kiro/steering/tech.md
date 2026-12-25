@@ -26,6 +26,7 @@
 | react-router ^8.5 | web | Client routes |
 | vite ^8.4, @vitejs/plugin-react ^6.4 | web | Dev server and static build |
 | jsdom ^31, @testing-library/react ^16 | web | Component tests |
+| @strands-agents/sdk 1.30.0, zod ^4.5 | examples | The Runtime_Agent (`agents/runtime-strands`). The SDK needs zod 4 as a peer and pins `@aws-sdk/client-bedrock-runtime` 3.1197.0, so every `@aws-sdk/client-*` pin is 3.1197.0; core, api and cdk stay on zod 3 (D117) |
 | tsx ^4.23 | web, examples | Runs `scripts/write-local-config.ts` (web) and the CDK app entry (examples) |
 | eslint-plugin-react-hooks ^7.1 | root | Hooks rules for `packages/web/**/*.tsx` |
 
@@ -93,6 +94,7 @@ pnpm --filter @hecaton/examples deploy --all
 | `-c manageConfigRecorder=true` | cdk context | Required on every dev deploy, or the dev Config recorder is deleted |
 | `HECATON_LIVE_WEB=1` | env, with `HECATON_LIVE=1` | Adds `deployWeb=true` to the live deploy and runs `test/live/web-hosting.live.test.ts`. The live teardown deletes the Web stack before SharedInfra |
 | `-c manageBedrockLogging=false` | cdk context | The stage does not write the account Bedrock logging configuration. Required on `itest*` stages: `composeStage` throws without it (D103) |
+| `-c spendBudgetUsd=<amount>` | cdk context | Opt-in daily Spend_Budget in USD (a number above 0 and at most 1000). Creates the account-wide AI cost budget, its SNS topic and the Budget_Tripper Lambda in SharedInfra. Absent: no resource and an unchanged template. The live deploy passes the Live_Budget_Ceiling (D104, D116) |
 | `-c bedrockLogTapGroup=<log group>` | cdk context | Log_Tap: subscribes the stage's Enrichment_Lambda to another stage's invocation log group as well. Needs `manageBedrockLogging=false` (D103) |
 | `HECATON_LIVE_LOG_TAP=1` | env, with `HECATON_LIVE=1` | Adds the Log_Tap on the account logging owner's log group (dev) to the live deploy and runs the real-invocation step of `detection-and-speed.live.test.ts` |
 

@@ -18,8 +18,14 @@ export { AgentConfigStack } from './stacks/agent-config.stack.js';
 export type { AgentConfigStackProps } from './stacks/agent-config.stack.js';
 export { AgentCoreManagedStack } from './stacks/agentcore-managed.stack.js';
 export type { AgentCoreManagedStackProps } from './stacks/agentcore-managed.stack.js';
+export { AgentCoreRuntimeStack } from './stacks/agentcore-runtime.stack.js';
+export type { AgentCoreRuntimeStackProps } from './stacks/agentcore-runtime.stack.js';
 
 export { ADMIN_EMAIL_CONTEXT_KEY, resolveAdminEmail } from './config/admin-email.js';
+export type { RuntimeConfig } from './config/runtime-config.js';
+export type { AgentContract } from './config/agent-contract.js';
+export { AGENT_CONTRACT_VARIABLES, toAgentContractEnv } from './config/agent-contract.js';
+export { SPEND_BUDGET_CONTEXT_KEY } from './config/spend-budget.js';
 export {
   SUBSCRIBER_CONFIG_CONTEXT_KEY,
   parseSubscriberConfig,

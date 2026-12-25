@@ -6,6 +6,14 @@ export interface AgentTagOptions {
   agentType: AgentType;
 }
 
+/** Accepted AgentCore Runtime names: a letter, then up to 47 letters, digits or underscores. */
+export const RUNTIME_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
+
+/** True when `name` is an acceptable AgentCore Runtime name. */
+export function isValidRuntimeName(name: string): boolean {
+  return RUNTIME_NAME_PATTERN.test(name);
+}
+
 /**
  * Deterministic resource name generator for all Hecatoncheires AWS resources.
  * Produces consistent, environment-aware names from a stage and configName.
@@ -149,6 +157,25 @@ export class NamingGenerator {
    */
   harnessName(configName: string): string {
     return `${this.projectPrefix}_${this.stage}_${configName}_harness`.replace(/-/g, '_');
+  }
+
+  /**
+   * Pattern: hecaton_{stage}_{configName}_runtime (underscore-delimited).
+   * AWS::BedrockAgentCore::Runtime names must match RUNTIME_NAME_PATTERN; hyphens are
+   * normalized to underscores. Callers check the result with `isValidRuntimeName`.
+   */
+  runtimeName(configName: string): string {
+    return `${this.projectPrefix}_${this.stage}_${configName}_runtime`.replace(/-/g, '_');
+  }
+
+  /** Account-wide daily AI cost budget of the stage. Pattern: hecaton-{stage}-spend-budget */
+  spendBudgetName(): string {
+    return `${this.projectPrefix}-${this.stage}-spend-budget`;
+  }
+
+  /** SNS topic that carries the spend budget notification. Pattern: hecaton-{stage}-spend-budget-alerts */
+  budgetTopicName(): string {
+    return `${this.projectPrefix}-${this.stage}-spend-budget-alerts`;
   }
 
   /** Pattern: Hecaton-{Stage}-{Purpose} (first letter of stage capitalized) */

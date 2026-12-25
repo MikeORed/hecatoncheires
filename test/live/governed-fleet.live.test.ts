@@ -17,6 +17,7 @@ import { AppConfigRuntimeTunablesAdapter, CloudWatchMetricEmitterAdapter } from 
 import { METRIC_NAMESPACE, NamingGenerator } from '@hecaton/core';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { MAX_HARNESS_INVOCATIONS, MAX_OUTPUT_TOKENS_PER_INVOCATION } from './budget.js';
+import { reserveInvocation } from '../support/spend-ledger.js';
 import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
@@ -228,6 +229,7 @@ describe('governed fleet (live)', () => {
     const client = new BedrockAgentCoreClient({ region });
     const invocations = 1;
     expect(invocations).toBeLessThanOrEqual(MAX_HARNESS_INVOCATIONS);
+    await reserveInvocation(inject('spendLedgerPath'), { file: 'governed-fleet', kind: 'harness' });
 
     const response = await pollUntil(
       'the harness to accept the granted role',

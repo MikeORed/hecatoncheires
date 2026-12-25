@@ -33,6 +33,7 @@ import {
   MAX_UNASSIGNED_PROFILE_ATTEMPTS,
 } from './budget.js';
 import { cfnOutputKey } from '../support/output-key.js';
+import { reserveInvocation } from '../support/spend-ledger.js';
 import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
@@ -239,6 +240,10 @@ let harnessInvocations = 0;
 async function invokeHarness(label?: string): Promise<void> {
   harnessInvocations += 1;
   expect(harnessInvocations).toBeLessThanOrEqual(MAX_HARNESS_INVOCATIONS);
+  await reserveInvocation(inject('spendLedgerPath'), {
+    file: 'breaker-and-expiry',
+    kind: 'harness',
+  });
   const harnessArn = output(agentStackPurpose, 'HarnessArn');
   const client = new BedrockAgentCoreClient({ region });
   const model =
@@ -305,6 +310,10 @@ async function invokeUnassignedProfile(
 ): Promise<{ denied: boolean; events: number }> {
   unassignedAttempts += 1;
   expect(unassignedAttempts).toBeLessThanOrEqual(MAX_UNASSIGNED_PROFILE_ATTEMPTS);
+  await reserveInvocation(inject('spendLedgerPath'), {
+    file: 'breaker-and-expiry',
+    kind: 'unassigned-profile',
+  });
   const client = new BedrockAgentCoreClient({ region });
   let events = 0;
   try {

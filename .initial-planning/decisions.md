@@ -916,3 +916,115 @@ Alternatives: the live stage takes ownership for the run and restores it on tear
 Decided: 2026-12-24
 Code: `packages/cdk/lib/config/bedrock-logging.ts`, `packages/cdk/lib/app/compose-stage.ts`, `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts`, `packages/cdk/lib/stacks/shared-infra.stack.ts`, `test/support/live-guard.ts`, `test/live/global-setup.ts`, `test/live/detection-and-speed.live.test.ts`. Live-verified on itest 2026-12-25 (examples-package-split notes).
 Supersedes: None. Narrows the Logging_Owner_Stage text of `architecture.md`.
+
+### D104: S18 has two controls: a run-wide invocation cap and an opt-in daily AI cost budget
+Question: How is live-tier and runtime spend bounded now that D45 accepted the risk without enforcement? (3.1-3b K1)
+Decision: Two controls. A Run_Invocation_Cap in a Spend_Ledger is enforced before each billable AWS call of the live tier, and a Spend_Bound derived from it stays at or below the 3 US dollar Live_Budget_Ceiling. An opt-in daily AI cost budget (`-c spendBudgetUsd=<amount>`) notifies an SNS topic at 100 percent of the amount, and a Budget_Tripper Lambda trips the Breakers of every armed agent of the stage. The live tier deploys with the key set to the ceiling; dev and prod style stages pass no key, so their templates are unchanged. Both controls are backstops: a budget notification arrives hours after the spend, so neither bounds a burst inside the Detection_Floor.
+Alternatives: an SCP block from an AI cost budget (needs an Organizations management account and blocks the whole account, dev included); a harness-only cap (no dollar signal); keep the accepted risk of D45.
+Decided: 2026-12-24
+Code: `test/support/spend-ledger.ts`, `test/live/budget.ts`, `test/live/global-setup.ts`, `packages/cdk/lib/constructs/spend-backstop.construct.ts`, `packages/cdk/lib/config/spend-budget.ts`, `packages/api/src/handlers/budget-trip.event.ts`.
+Supersedes: D45 (S18 is no longer an accepted risk with no enforcement). S18 stays open until the live proof of tasks 11 and 12.
+
+### D105: The Zip_Spike is task 1 of 3.1-3b with a stop gate
+Question: When is the zip path of D93 proved? (K2)
+Decision: As task 1 of the spec, on dev, with a stop gate: no code under `packages/` changes before the spike passes, and a failed Runtime or model invoke stops the spec for a new decision. The spike ran on 2026-12-24 and 2026-12-25 and its results are in `notes.md` of the spec.
+Alternatives: a spike before the tasks are written (holds the spec on an AWS run).
+Decided: 2026-12-24
+Code: None (process). Results: `.kiro/specs/agentcore-runtime-keystone/notes.md`.
+Supersedes: The timing in D93 ("before its tasks are written"). The zip decision of D93 stands.
+
+### D106: `agentcore-managed` and `agentcore-runtime` roles carry `aws:SourceAccount` and `aws:SourceArn` trust conditions
+Question: Which trust conditions do the AgentCore roles get? (K3)
+Decision: Both types get `StringEquals aws:SourceAccount` and `ArnLike aws:SourceArn` on `arn:aws:bedrock-agentcore:{region}:{account}:*` in the service principal's trust. The role's construct ID and name stay, so CloudFormation updates the policy in place. Risk: the managed harness might not send `aws:SourceArn` on assume. The dev smoke invoke of task 11 checks it, and a failure narrows the managed role to `aws:SourceAccount` by a recorded decision.
+Alternatives: Runtime only (the same confused-deputy gap stays on the managed role).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts`, `packages/cdk/test/constructs/agent-identity.construct.test.ts`.
+Supersedes: None.
+
+### D107: The Guardrail_Condition compares `bedrock:GuardrailIdentifier` with the guardrail ARN
+Question: What does the guardrail condition of the invoke statements compare? (K4)
+Decision: The guardrail ARN, with no version suffix for DRAFT, for `openclaw` and `agentcore-runtime`; `agentcore-managed` has no condition. The `openclaw` path compared the bare ID and had never run against AWS. The spike confirmed it: a call that passed the bare ID passed a condition that holds only the ARN, so the condition key holds the ARN for both request forms.
+Alternatives: keep the bare ID (the Bedrock guide's examples use the ARN).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts`, `packages/cdk/lib/stacks/agent-config.stack.ts`.
+Supersedes: The bare-ID condition of D95.
+
+### D108: The Agent_Contract is seven `AGENT_*` variables and a JSON request and response, kept in step by a round-trip test
+Question: How do the platform and the Runtime agent agree on their interface without sharing code? (K5)
+Decision: The platform serializes the contract (`toAgentContractEnv`) and the agent parses it (`parseContract`). Neither imports the other, and `test/contract/agent-contract.property.test.ts` round-trips one through the other.
+Alternatives: a shared contract module (the agent may not import `@hecaton/*`, D94).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/config/agent-contract.ts`, `packages/examples/agents/runtime-strands/src/contract.ts`, `test/contract/agent-contract.property.test.ts`.
+Supersedes: None.
+
+### D109: The Runtime_Seed names its entry by a path relative to the Seed file
+Question: How does a Runtime seed point at its agent code? (K6)
+Decision: `runtimeConfig.entry` is relative to the Seed file. `loadSeeds` resolves it to an absolute path and fails with the Seed path and the entry when the file is missing. The examples entry stays unchanged (D101).
+Alternatives: a new `composeStage` option for agent directories (edits the examples entry for each agent).
+Decided: 2026-12-24
+Code: `packages/cdk/lib/app/load-seeds.ts`, `packages/examples/seeds/example-agentcore-runtime.json`.
+Supersedes: None.
+
+### D110: The Runtime_Floor has no memory, workload token or S3 action and no `logs:PutResourcePolicy`
+Question: Which permissions does an `agentcore-runtime` role carry beyond the Operating_Policy? (K7, K13)
+Decision: The documented logs, X-Ray and `bedrock-agentcore` metric actions, scoped to the stack's account and Region and to the log groups `/aws/bedrock-agentcore/runtimes/{runtimeName}-*`. The spike confirmed that a session got its workload identity, logged and called the model with no workload token action and no S3 read on the role. The AgentCore control plane session called `logs:PutResourcePolicy`, was denied, and the Runtime still reached `READY`, logged and answered, so least privilege keeps it denied (K13, user approved 2026-12-24).
+Alternatives: copy the guide's whole execution role (ECR, workload tokens for user IDs); allow `logs:PutResourcePolicy` on `*`.
+Decided: 2026-12-24
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts`, `packages/cdk/test/fixtures/agent-identity/managed-statements.json`.
+Supersedes: None. Narrows D95.
+
+### D111: A budget trip reaches every armed agent of the stage, and re-arm stays allowed afterwards
+Question: What does the Budget_Tripper trip, and can an operator re-arm while spend is still over budget? (K8)
+Decision: It trips every agent whose breaker state is `armed`, in sequence, with the budget name as the alarm name, and never stops at the first failure: it throws `BudgetTripIncomplete` after all were tried, so SNS retries (the retry is idempotent). Re-arm stays allowed after a budget trip, recorded as GAP-P3-65.
+Alternatives: block re-arm while over budget (needs a Budgets read in the re-arm path; no operator asked for it).
+Decided: 2026-12-24
+Code: `packages/api/src/use-cases/trip-stage-breakers.ts`, `packages/api/src/handlers/budget-trip.event.ts`.
+Supersedes: None.
+
+### D112: The Runtime_Agent builds a new Strands `Agent` for each invocation
+Question: Does the Runtime example agent keep history across invocations? (K9)
+Decision: No. Each invocation builds an `Agent` with no tools and no history, so it makes one model turn and its input size does not grow.
+Alternatives: one long-lived agent per session (history grows the input tokens of every later call).
+Decided: 2026-12-24
+Code: `packages/examples/agents/runtime-strands/src/turn.ts`.
+Supersedes: None.
+
+### D113: The Runtime_Agent never answers a model error with a 5xx status
+Question: Which status does the Runtime example agent answer on a model error? (K10)
+Decision: 424 `model-error`, and 403 `access-denied` for an IAM deny. In the spike, AgentCore re-sent a request whose answer was 5xx: on a new session a 502 was re-sent about every 2 s for 120 s (65 model calls), while a 400 or 403 answer was sent once. This replaces the 502 row of the Agent_Contract. Approved by the user 2026-12-24.
+Alternatives: answer 502 (each Governed_Invocation could repeat its model call dozens of times, which breaks the Spend_Bound); answer 400 (hides a dependency failure as a caller error).
+Decided: 2026-12-24
+Code: `packages/examples/agents/runtime-strands/src/errors.ts`, `packages/examples/agents/runtime-strands/src/server.ts`.
+Supersedes: The 502 row of the Agent_Contract in the 3.1-3b design.
+
+### D114: The Runtime_Agent answers 200 with the partial text at the output token cap
+Question: What happens when the model hits the output token cap? (K11)
+Decision: The agent catches Strands `MaxTokensError` and answers 200 with the text of its `partialMessage` and the stop reason `maxTokens`. Strands throws at the cap instead of returning a result, and the spike saw every capped call become a 5xx that AgentCore re-sent. Approved by the user 2026-12-24.
+Alternatives: answer 4xx at the cap (the live tier caps output at 64 tokens, so a normal answer that hits the cap would fail the test); let the error reach the 5xx path.
+Decided: 2026-12-24
+Code: `packages/examples/agents/runtime-strands/src/turn.ts`.
+Supersedes: None.
+
+### D115: The `access-denied` mapping checks `err.cause.name` as well as `err.name`
+Question: How does the agent recognize an IAM deny from Bedrock? (K12)
+Decision: Strands wraps the IAM deny in `ModelError`, whose `cause.name` is `AccessDeniedException`; `err.name` alone never is. The mapping checks both and never returns the message. Approved by the user 2026-12-24.
+Alternatives: match the error message text (fragile, and the message must not be returned).
+Decided: 2026-12-24
+Code: `packages/examples/agents/runtime-strands/src/errors.ts`.
+Supersedes: None.
+
+### D116: The Spend_Budget is account-wide, with no principal filter
+Question: What does the Spend_Budget count? (K14, Requirement 1.10 gate)
+Decision: An AI cost budget with the `USAGE_TYPE_GROUP` `Bedrock: Inference Model (Token)` and `RECORD_TYPE` `CONTAINS` `Usage` clauses and no `IAM_PRINCIPAL` clause. The per-principal filter is deferred because no accepted form matched the AgentCore role's assumed-role spend in the spike. On a shared account the budget counts every stage's Bedrock token spend, so a stage can trip on another stage's usage: recorded as GAP-P3-66. Decided by the user on 2026-12-25.
+Alternatives: keep the `IAM_PRINCIPAL` `STARTS_WITH` filter (never matched); the role ARN `EQUALS` filter (0.0 USD observed; re-check later); defer the whole Spend_Budget (the unfiltered shape works end to end).
+Decided: 2026-12-25
+Code: `packages/cdk/lib/constructs/spend-backstop.construct.ts`, `packages/cdk/test/constructs/spend-backstop.construct.test.ts`.
+Supersedes: None.
+
+### D117: The examples package carries zod 4 for the Strands SDK and the AWS SDK clients are one release
+Question: How do the Strands peer ranges fit the repository's pins? (3.1-3b task 6.1, found at the task 7 checkpoint)
+Decision: `@strands-agents/sdk` 1.30.0 requires `zod` ^4 as a peer, so `packages/examples` declares `zod` ^4.5.4 and the majors test allows 4 there only; core, api and cdk stay on zod 3. The agent bundle is self-contained (esbuild), so the two zod majors never meet in one process. The same SDK pins `@aws-sdk/client-bedrock-runtime` exactly at 3.1197.0, so the root, api and cdk `@aws-sdk/client-*` pins moved from 3.1194.0 to 3.1197.0 to keep one release in the lockfile (Property 15 of the toolchain refresh).
+Alternatives: a pnpm override of the Strands SDK's pin to 3.1194.0 (runs the SDK on a version it was not released with); zod 3 for the agent (breaks the Strands peer).
+Decided: 2026-12-25
+Code: `packages/examples/package.json`, `package.json`, `packages/api/package.json`, `packages/cdk/package.json`, `test/synth/repo-consistency.test.ts`.
+Supersedes: None.

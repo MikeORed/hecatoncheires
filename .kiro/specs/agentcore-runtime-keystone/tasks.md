@@ -39,37 +39,37 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Record the stack artifact IDs per scenario in `notes.md`
     - _Requirements: 10.1_
 
-- [ ] 2. Core names
-  - [ ] 2.1 Add the Runtime and budget names
+- [x] 2. Core names
+  - [x] 2.1 Add the Runtime and budget names
     - In `packages/core/src/constants/naming.ts` add `runtimeName(configName)`, `spendBudgetName()` and `budgetTopicName()` as in the design. Add `RUNTIME_NAME_PATTERN` and `isValidRuntimeName(name)` and export them from `public-api.ts`
     - Add example tests to `naming.test.ts` for each name
     - _Requirements: 3.3, 3.4, 9.1_
-  - [ ] 2.2 Write property test for Runtime names
+  - [x] 2.2 Write property test for Runtime names
     - **Property 1: Runtime names are derived and checked consistently**
     - **Validates: Requirements 3.3, 3.4**
     - Add `naming.runtime-name.property.test.ts`, with stage and config name generators that cover the pattern limits
 
-- [ ] 3. Platform config helpers
-  - [ ] 3.1 Add `validateRuntimeConfig`
+- [x] 3. Platform config helpers
+  - [x] 3.1 Add `validateRuntimeConfig`
     - Create `packages/cdk/lib/config/runtime-config.ts` with `RuntimeConfig`, `RuntimeConfigResult` and the fixed-order validation of the design
     - _Requirements: 3.12_
-  - [ ] 3.2 Write property test for Runtime_Config validation
+  - [x] 3.2 Write property test for Runtime_Config validation
     - **Property 2: Runtime_Config validation reports the first invalid field**
     - **Validates: Requirements 3.12**
     - Add `runtime-config.property.test.ts` beside the module
-  - [ ] 3.3 Add the Agent_Contract serializer
+  - [x] 3.3 Add the Agent_Contract serializer
     - Create `packages/cdk/lib/config/agent-contract.ts` with `AgentContract`, `AGENT_CONTRACT_VARIABLES` and `toAgentContractEnv`, and add example tests
     - _Requirements: 3.8_
-  - [ ] 3.4 Add `resolveSpendBudget`
+  - [x] 3.4 Add `resolveSpendBudget`
     - Create `packages/cdk/lib/config/spend-budget.ts` with `SPEND_BUDGET_CONTEXT_KEY` and `resolveSpendBudget` as in the design
     - _Requirements: 9.6_
-  - [ ] 3.5 Write property test for the Spend_Budget_Key
+  - [x] 3.5 Write property test for the Spend_Budget_Key
     - **Property 10: The Spend_Budget_Key accepts exactly the allowed amounts**
     - **Validates: Requirements 9.6**
     - Add `spend-budget.property.test.ts`, with generators for numbers, numeric strings, `NaN`, infinities, booleans and objects
 
-- [ ] 4. Agent identity
-  - [ ] 4.1 Change `AgentIdentity`
+- [x] 4. Agent identity
+  - [x] 4.1 Change `AgentIdentity`
     - Add the `guardrailArn` and `runtimeName` props. Pass `guardrail.attrGuardrailArn` and, for Runtime, the runtime name from `AgentConfigStack`. Throw when the type is `agentcore-runtime` and `runtimeName` is missing
     - Build the Guardrail_Condition from `guardrailArn` for `openclaw` and `agentcore-runtime` on both invoke statements. Leave `agentcore-managed` with no condition
     - For `agentcore-runtime`, replace the `/aws/bedrock/*` logs, the S3 and the memory statements in the boundary and the Base_Policy with the Runtime_Floor that task 1.3 recorded, scoped to the stack's account and Region and to the log groups `/aws/bedrock-agentcore/runtimes/{runtimeName}-*`, with no workload token action, no S3 action and no `logs:PutResourcePolicy` (K13)
@@ -78,13 +78,13 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Add a test that serializes the managed boundary and Base_Policy statements and compares them with a snapshot taken from the code before this task
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 5.1, 5.2, 5.3_
 
-- [ ] 5. Runtime stack and composition
-  - [ ] 5.1 Add `buildAgentBundle`
+- [x] 5. Runtime stack and composition
+  - [x] 5.1 Add `buildAgentBundle`
     - Create `packages/cdk/lib/constructs/agent-bundle.ts` with the local esbuild bundling of the design, in the format task 1.3 recorded. The output is `index.js` (plus `package.json` for ESM). It fails on a `.node` file in the output, and its Docker fallback throws
     - Mock the module in `packages/cdk/test/setup.ts` so that it returns an `Asset` of a fixture directory, and add `packages/cdk/test/fixtures/agent-bundle/index.js`
     - Add a test that runs the real bundler (unmocked, in its own test file with `vi.unmock`) on a two-file fixture agent and checks that the output is one file with no `.node` file
     - _Requirements: 3.5, 3.14_
-  - [ ] 5.2 Add `AgentCoreRuntimeStack`
+  - [x] 5.2 Add `AgentCoreRuntimeStack`
     - Create `packages/cdk/lib/stacks/agentcore-runtime.stack.ts` following the design's constructor order
     - Add `packages/cdk/test/stacks/agentcore-runtime.stack.test.ts`:
       - The wrong-type error and each invalid Runtime_Config field error, in the fixed order
@@ -93,11 +93,11 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
       - Exactly the `AGENT_*` environment keys, the agent tags, `DependsOn` on the role and the Base_Policy, the two outputs
       - The inherited profile, guardrail, identity, alarm, registry seed and dashboard resources
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.11, 3.12_
-  - [ ] 5.3 Resolve the Runtime_Entry in `loadSeeds`
+  - [x] 5.3 Resolve the Runtime_Entry in `loadSeeds`
     - Change `packages/cdk/lib/app/load-seeds.ts` as in the design
     - Add tests to `packages/cdk/test/app/load-seeds.test.ts`: a runtime Seed's `runtimeConfig.entry` comes back absolute and relative to its Seed file; a missing entry fails naming the Seed path and the entry; a managed Seed is returned unchanged
     - _Requirements: 2.3, 2.4_
-  - [ ] 5.4 Compose Runtime stacks and export them
+  - [x] 5.4 Compose Runtime stacks and export them
     - In `compose-stage.ts`, run the alarm projection, detection resolution and detection checks over managed and runtime Seeds. Build one `AgentCoreRuntimeStack` per runtime Seed with the same stack ID scheme and a SharedInfra dependency. Add `runtimeStacks` to `ComposedStage`. Read `spendBudgetUsd` with `resolveSpendBudget` and pass it to `SharedInfraStack`
     - Export `AgentCoreRuntimeStack`, `AgentCoreRuntimeStackProps`, `RuntimeConfig`, `AgentContract`, `toAgentContractEnv` and `SPEND_BUDGET_CONTEXT_KEY` from `public-api.ts` by name
     - Extend `packages/cdk/test/app/compose-stage.test.ts`:
@@ -107,77 +107,77 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Confirm `git diff packages/examples/bin/app.ts` is empty
     - _Requirements: 2.5, 2.6, 2.7, 2.8, 2.9, 3.13, 9.6_
 
-- [ ] 6. The Runtime_Agent
-  - [ ] 6.1 Add the agent dependencies and test project
+- [x] 6. The Runtime_Agent
+  - [x] 6.1 Add the agent dependencies and test project
     - In `packages/examples/package.json` add `@strands-agents/sdk` at `1.30.0`, the exact version the spike used, and its required peer `zod` at `^4.5.4`, plus `fast-check` and `vitest` as dev dependencies. Run `pnpm install`
     - Add a `vitest.config.ts` to `packages/examples` and an `examples` project to `vitest.workspace.ts`, so `pnpm test` runs the agent tests
     - _Requirements: 6.1, 6.15_
-  - [ ] 6.2 Add `parseContract`
+  - [x] 6.2 Add `parseContract`
     - Create `packages/examples/agents/runtime-strands/src/contract.ts` with the seven variables of the design. A failure names the variable and never includes its value
     - _Requirements: 6.3, 6.4_
-  - [ ] 6.3 Write property test for contract failures
+  - [x] 6.3 Write property test for contract failures
     - **Property 4: A bad contract names the variable and hides its value**
     - **Validates: Requirements 6.4**
     - Add `contract.property.test.ts`
-  - [ ] 6.4 Add `parseRequest` and `buildModelCall`
+  - [x] 6.4 Add `parseRequest` and `buildModelCall`
     - Create `src/request.ts` and `src/model-call.ts` as in the design
     - _Requirements: 6.6, 6.7, 6.8, 6.9, 6.10, 6.11_
-  - [ ] 6.5 Write property test for model call options
+  - [x] 6.5 Write property test for model call options
     - **Property 5: Every model call carries the guardrail, the right model and a capped token count**
     - **Validates: Requirements 6.6, 6.7, 6.8, 6.11**
     - Add `model-call.property.test.ts`
-  - [ ] 6.6 Write property test for request parsing
+  - [x] 6.6 Write property test for request parsing
     - **Property 6: Request parsing rejects bad bodies and unknown labels**
     - **Validates: Requirements 6.9, 6.10**
     - Add `request.property.test.ts`, with a generator for arbitrary JSON values
-  - [ ] 6.7 Add `toErrorResponse`
+  - [x] 6.7 Add `toErrorResponse`
     - Create `src/errors.ts` as in the design
     - _Requirements: 6.12, 6.13_
-  - [ ] 6.8 Write property test for error mapping
+  - [x] 6.8 Write property test for error mapping
     - **Property 7: Model errors map to a status without leaking the message**
     - **Validates: Requirements 6.12, 6.13**
     - Add `errors.property.test.ts`
-  - [ ] 6.9 Add the turn, the server and the entry
+  - [x] 6.9 Add the turn, the server and the entry
     - Create `src/turn.ts` (the only Strands import, a new `Agent` per call with no tools and the option names task 1.2 recorded), `src/server.ts` (`createServer(deps)` on `node:http`) and `src/main.ts` (parse the contract or log the variable name and exit 1, then listen on `0.0.0.0:8080`)
     - In `src/turn.ts`, catch Strands `MaxTokensError` and return the partial turn with stop reason `maxTokens` through the pure `fromMaxTokensError` of the design (K11). Never answer 5xx for a model error (K10)
     - Add `server.test.ts` on an ephemeral port with a fake `runTurn`: `/ping` gives 200 `Healthy`; a bad body and an unknown label give 400 and no `runTurn` call; a valid body gives 200 with output, label, model ID, stop reason and usage; an error whose `cause.name` is `AccessDeniedException` from `runTurn` gives 403 `access-denied`; any other error gives 424 `model-error`
     - Add `turn.test.ts`: `fromMaxTokensError` on a constructed `MaxTokensError` gives the partial text and stop reason `maxTokens`, with no model call
     - _Requirements: 6.2, 6.3, 6.4, 6.5, 6.12, 6.13, 6.16_
-  - [ ] 6.10 Add the README and the Runtime_Seed
+  - [x] 6.10 Add the README and the Runtime_Seed
     - Create `packages/examples/agents/runtime-strands/README.md` with the Agent_Contract tables, and update `packages/examples/agents/README.md` to list the agent
     - Create `packages/examples/seeds/example-agentcore-runtime.json` as in the design's data model
     - Add cases to `test/synth/package-layout.test.ts`: the runtime Seed exists with `configName` `test-runtime`, one `default` binding, `maxOutputTokens` at most 64, an idle timeout at most 300 and a lifetime at most 900
     - _Requirements: 2.1, 2.2, 6.14_
-  - [ ] 6.11 Write property test for the Agent_Contract round trip
+  - [x] 6.11 Write property test for the Agent_Contract round trip
     - **Property 3: The Agent_Contract round-trips**
     - **Validates: Requirements 6.3, 3.8**
     - Add `test/contract/agent-contract.property.test.ts`. It imports `toAgentContractEnv` and `AGENT_CONTRACT_VARIABLES` from `@hecaton/cdk` and `parseContract` from the agent source by a relative path. If the `@hecaton/cdk` import fails in the contract project, import from `packages/cdk/lib/config/agent-contract.ts` by relative path, as the existing contract tests do for their sources
 
-- [ ] 7. Checkpoint: the Runtime harness synthesizes
+- [x] 7. Checkpoint: the Runtime harness synthesizes
   - Run `pnpm build`, `pnpm lint`, `pnpm typecheck:test` and `pnpm test`. All must pass
   - Synthesize the `default` scenario from `packages/examples` with bundling on. Confirm `Hecaton-Synth-AgentConfig-TestRuntime` is present and its asset zip holds `index.js` and no `.node` file
   - Ask the user if anything is unclear before the spend backstop work
 
-- [ ] 8. Spend backstop
-  - [ ] 8.1 Add `parseBudgetNotification`
+- [x] 8. Spend backstop
+  - [x] 8.1 Add `parseBudgetNotification`
     - Create `packages/api/src/adapters/sns/dto/budget-notification.dto.ts` as in the design. Add a fixture test: the captured message from task 1.2 matches the budget name it carries, and the same message does not match another stage's name. The fixture exists (task 1.3) and carries the budget name `spike-runtime-ai-budget-nofilter`, so the test reads the name from the fixture
     - _Requirements: 9.8_
-  - [ ] 8.2 Write property test for foreign notifications
+  - [x] 8.2 Write property test for foreign notifications
     - **Property 12: Foreign notifications trip nothing**
     - **Validates: Requirements 9.8**
     - Add `budget-notification.property.test.ts`. It covers generated SNS events, malformed values and names that hold the budget name as a substring but not as a whole token
-  - [ ] 8.3 Add `tripStageBreakers`
+  - [x] 8.3 Add `tripStageBreakers`
     - Create `packages/api/src/use-cases/trip-stage-breakers.ts` as in the design. It reuses `tripBreaker` and makes no early exit
     - _Requirements: 9.7, 9.9_
-  - [ ] 8.4 Write property test for stage trips
+  - [x] 8.4 Write property test for stage trips
     - **Property 11: A budget trip reaches every armed agent and reports every failure**
     - **Validates: Requirements 9.7, 9.9**
     - Add `trip-stage-breakers.property.test.ts` with fake registry, operating policy, metric and bus ports (adapters mocked at the boundary)
-  - [ ] 8.5 Add the `budget-trip.event` handler
+  - [x] 8.5 Add the `budget-trip.event` handler
     - Create `packages/api/src/handlers/budget-trip.event.ts`. On `ignore` it logs `budget-notification-ignored` and returns. On `match` it runs the use-case and throws `BudgetTripIncomplete` when any trip failed. It reads `SPEND_BUDGET_NAME` and the breaker dependencies from the environment
     - Add handler tests: an ignored event makes no port call; a match with one failing agent throws after all agents were tried; a match with all agents tripped already makes no write
     - _Requirements: 9.7, 9.8, 9.9_
-  - [ ] 8.6 Add the `SpendBackstop` construct and wire it into SharedInfra
+  - [x] 8.6 Add the `SpendBackstop` construct and wire it into SharedInfra
     - Create `packages/cdk/lib/constructs/spend-backstop.construct.ts` as in the design, with the topic and its policy, the `CfnBudget` with the account-wide filter of design K14 (no `IAM_PRINCIPAL` clause), the 100 percent `ACTUAL` notification, the `NodejsFunction` with its scoped permissions and the subscription
     - In `SharedInfraStack` take an optional `spendBudgetUsd` prop. Create the construct only when it is set, add the tripper role ARN to the drift Lambda's `KNOWN_PRINCIPALS` only then, and add the `BudgetTopicArn` output only then
     - Add `packages/cdk/test/constructs/spend-backstop.construct.test.ts`: the budget name, `DAILY`, the amount, `PublicOnDemandCost`, the filter (the two `And` clauses and no `IAM_PRINCIPAL` clause), the notification and subscriber; the topic policy with `aws:SourceAccount`; the Lambda name, entry and environment; the subscription
@@ -185,24 +185,24 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Extend `test/synth/iam-scope.test.ts` with the Budget_Tripper's allowed actions and resources
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.10, 9.14_
 
-- [ ] 9. Live harness
-  - [ ] 9.1 Add the Spend_Ledger
+- [x] 9. Live harness
+  - [x] 9.1 Add the Spend_Ledger
     - Create `test/support/spend-ledger.ts` with `createSpendLedger` and `reserveInvocation` as in the design, including the lock, the 5 s timeout and the error texts
     - Add `test/support/spend-ledger.test.ts`: two child processes (`node --import tsx`) reserve in sequence against one ledger, and the totals are correct; a held lock times out with the lock path in the error
     - _Requirements: 8.1, 8.2, 8.4_
-  - [ ] 9.2 Write property test for the Spend_Ledger
+  - [x] 9.2 Write property test for the Spend_Ledger
     - **Property 8: The Spend_Ledger never grants more than the cap**
     - **Validates: Requirements 8.3**
     - Add `test/support/spend-ledger.property.test.ts`. Each run uses a fresh temp file
-  - [ ] 9.3 Add the run cap, prices and Spend_Bound to the Live_Budget
+  - [x] 9.3 Add the run cap, prices and Spend_Bound to the Live_Budget
     - In `test/live/budget.ts` add the constants and `spendBound()` of the design. Read the current Bedrock prices for both Seed models, the guardrail policy price and the AgentCore Runtime compute rates from the AWS pricing pages, and record each with its URL and the date read
     - Extend `test/support/budget.test.ts`: `spendBound() <= LIVE_BUDGET_CEILING_USD`; every model of both Seeds has a price entry; `MAX_OUTPUT_TOKENS_PER_INVOCATION` is at most the Runtime_Seed's `maxOutputTokens`
     - _Requirements: 8.5, 8.6, 8.7, 8.9_
-  - [ ] 9.4 Write property test for the Spend_Bound
+  - [x] 9.4 Write property test for the Spend_Bound
     - **Property 9: The Spend_Bound is monotone in its inputs**
     - **Validates: Requirements 8.6**
     - Add `test/support/budget.property.test.ts`. `spendBound` takes an input object, so the test can vary it
-  - [ ] 9.5 Wire the ledger, the key and the cleanup into the live setup
+  - [x] 9.5 Wire the ledger, the key and the cleanup into the live setup
     - In `test/live/global-setup.ts`:
       - Create the ledger in a run directory and `provide` its path.
       - Add `-c spendBudgetUsd=${LIVE_BUDGET_CEILING_USD}` to `contextArgs`.
@@ -211,7 +211,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - In `breaker-and-expiry`, `detection-and-speed` and `governed-fleet`, call `reserveInvocation` before each `InvokeHarnessCommand`, including the unassigned-profile call
     - Extend `test/support/live-web-context.test.ts` or the `contextArgs` tests so that they assert the key, and extend the cleanup step tests for the runtime log groups
     - _Requirements: 8.1, 8.2, 8.8, 9.11, 11.7_
-  - [ ] 9.6 Add the Runtime live file
+  - [x] 9.6 Add the Runtime live file
     - Create `test/live/runtime-agent.live.test.ts` covering each check of Requirement 7:
       - It reads `RuntimeArn` and `RuntimeId` from the stack outputs and uses one session ID of at least 33 characters.
       - Each invoke calls `reserveInvocation` with kind `runtime` and passes `maxTokens: MAX_OUTPUT_TOKENS_PER_INVOCATION`. A 200 answer is the body. A non-2xx agent answer arrives as `RuntimeClientError` (HTTP 424) with the body lost, so `readRuntimeAnswer` reads the agent status from `/Received error \((\d{3})\)/` in the message, and `access-denied` is agent status 403.
@@ -219,14 +219,14 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
       - Trip and re-arm use `SetAlarmState` on the Composite_Alarm, then Re_Arm, like `breaker-and-expiry`.
       - In `afterAll` it stops the session, re-arms if tripped and revokes any grant it made.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.11, 7.12, 8.2, 8.9_
-  - [ ] 9.7 Add the spend backstop live file
+  - [x] 9.7 Add the spend backstop live file
     - Create `test/live/spend-backstop.live.test.ts`:
       - Publish the task 1.2 fixture, with the itest budget name, to `BudgetTopicArn`.
       - Poll `GET /fleet` until `test-managed` and `test-runtime` are both tripped.
       - Re-arm each and poll until both are armed. In `afterAll`, re-arm any config still tripped.
     - _Requirements: 9.12, 9.13_
 
-- [ ] 10. Checkpoint and template comparison
+- [x] 10. Checkpoint and template comparison
   - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth`. All must pass
   - Run `synth-all.ps1` with side `after` from `packages/examples` and `compare.mjs` against the baseline:
     - Expect one new `Hecaton-{Stage}-AgentConfig-TestRuntime` stack per scenario.
@@ -249,10 +249,11 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
   - _Requirements: 5.4, 7.1, 9.11, 9.12, 9.13, 11.4, 11.5, 11.6, 11.7_
 
 - [ ] 13. Definition of done
-  - [ ] 13.1 Record the decisions
+  - [x] 13.1 Record the decisions
     - Append a section per K1 to K14 to `.initial-planning/decisions.md` with the next free D numbers. K1 supersedes D45 and K2 amends the timing in D93. Add a section for any decision taken at a stop gate in tasks 10 or 11 (the task 1.3 gate is K14)
     - _Requirements: 12.3_
   - [ ] 13.2 Update the register
+    - Done 2026-12-25: K4 closed gap (GAP-P3-67), K8 and K14 open gaps (GAP-P3-65, GAP-P3-66), per-principal filter deferral (DEF-P3-45), GAP-P3-68 (prices), the re-evaluation rows, the DEF-P3-01 review, the S18 note. Remaining (pending live proof of tasks 11 and 12): close GAP-P3-59 and GAP-P3-60, close S18 in its section and in the Phase 3 plan stragglers table
     - In `architecture.md`, close GAP-P3-59 and GAP-P3-60 with the date and the evidence from tasks 11 and 12
     - Add a closed gap row for the guardrail condition that compared the bare ID (K4)
     - Add an open gap row for re-arm after a budget trip while spend is still over budget (K8), with its trigger
@@ -264,10 +265,10 @@ Scratch files live under `$env:TEMP\hecaton-3-1-3b\` and are never committed.
     - Record any other deferral with its reason and target, and any other gap found during this spec
     - _Requirements: 12.4, 12.5, 12.6, 12.7, 12.8, 12.10_
   - [ ] 13.3 Update the status documents and steering
-    - Update the README status table, `Hecatoncheires.md`, the 3.1-3b marker row and section 2 of `phase3-plan.md`, and the `architecture.md` Next steps, to mark 3.1-3b delivered
+    - Done 2026-12-25: structure.md, 	ech.md. Remaining (pending live proof of tasks 11 and 12): mark 3.1-3b delivered in the README status table, Hecatoncheires.md, phase3-plan.md and the rchitecture.md Next steps, and update product.md`n    - Update the README status table, `Hecatoncheires.md`, the 3.1-3b marker row and section 2 of `phase3-plan.md`, and the `architecture.md` Next steps, to mark 3.1-3b delivered
     - Update `.kiro/steering/structure.md` (the Runtime stack, `agents/runtime-strands`, the spend backstop construct, the `budget-trip.event` handler), `.kiro/steering/tech.md` (`@strands-agents/sdk`, the `spendBudgetUsd` context key) and `.kiro/steering/product.md` (the Runtime harness delivered, S18 closed)
     - _Requirements: 12.9_
-  - [ ] 13.4 Run the final checks
+  - [x] 13.4 Run the final checks
     - Run `pnpm test:synth` (Hygiene_Check), then `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test` and `pnpm test`. Each must exit 0. Record the counts in `notes.md`
     - _Requirements: 12.1, 12.2_
 

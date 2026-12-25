@@ -149,9 +149,12 @@ describe('dependency alignment', () => {
       astro: 5,
       '@astrojs/mdx': 4,
     };
+    // The examples package carries the Runtime agent, and its Strands SDK requires zod 4 as a
+    // peer (3.1-3b, D-record in agentcore-runtime-keystone/notes.md). core, api and cdk stay on 3.
+    const packageMajor: Record<string, Record<string, number>> = { zod: { examples: 4 } };
     for (const [name, major] of Object.entries(expected)) {
       for (const { where, range } of declaredRanges(name)) {
-        expect(majorOf(range), `${name} in ${where}`).toBe(major);
+        expect(majorOf(range), `${name} in ${where}`).toBe(packageMajor[name]?.[where] ?? major);
       }
     }
   });

@@ -16,13 +16,17 @@
   "dependencies": {
     "@hecaton/cdk": "workspace:*",
     "@hecaton/core": "workspace:*",
+    "@strands-agents/sdk": "1.30.0",
     "aws-cdk-lib": "^2.279.0",
-    "constructs": "^10.8.1"
+    "constructs": "^10.8.1",
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "aws-cdk": "^2.1151.0",
     "esbuild": "^0.28",
-    "tsx": "^4.23.16"
+    "fast-check": "^3.23.2",
+    "tsx": "^4.23.16",
+    "vitest": "^4.1.12"
   }
 }

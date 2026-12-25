@@ -51,6 +51,7 @@ import {
   MAX_SYNTHETIC_RECORDS,
 } from './budget.js';
 import { LIVE_LOG_TAP_VARIABLE, isLiveLogTapEnabled } from '../support/live-guard.js';
+import { reserveInvocation } from '../support/spend-ledger.js';
 import { CDK_PACKAGE_DIR, MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
@@ -305,6 +306,10 @@ let harnessInvocations = 0;
 async function invokeHarnessOnce(): Promise<void> {
   harnessInvocations += 1;
   expect(harnessInvocations).toBeLessThanOrEqual(MAX_HARNESS_INVOCATIONS);
+  await reserveInvocation(inject('spendLedgerPath'), {
+    file: 'detection-and-speed',
+    kind: 'harness',
+  });
   const harnessArn = output(agentStackPurpose, 'HarnessArn');
   const client = new BedrockAgentCoreClient({ region });
   const response = await pollUntil(

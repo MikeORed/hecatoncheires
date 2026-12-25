@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NamingGenerator } from './naming.js';
+import { NamingGenerator, isValidRuntimeName } from './naming.js';
 import { ValidationError } from '../errors/index.js';
 
 describe('NamingGenerator', () => {
@@ -85,6 +85,26 @@ describe('NamingGenerator', () => {
       const name = naming.harnessName(configName);
       expect(name).toBe('hecaton_dev_sre_ops_harness');
       expect(name).toMatch(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/);
+    });
+
+    it('runtimeName produces an underscore-delimited name that passes the Runtime pattern', () => {
+      const name = naming.runtimeName(configName);
+      expect(name).toBe('hecaton_dev_sre_ops_runtime');
+      expect(isValidRuntimeName(name)).toBe(true);
+    });
+
+    it('isValidRuntimeName rejects hyphens, a leading digit and names over 48 characters', () => {
+      expect(isValidRuntimeName('hecaton-dev')).toBe(false);
+      expect(isValidRuntimeName('1abc')).toBe(false);
+      expect(isValidRuntimeName('a'.repeat(48))).toBe(true);
+      expect(isValidRuntimeName('a'.repeat(49))).toBe(false);
+      expect(isValidRuntimeName('')).toBe(false);
+    });
+
+    it('spendBudgetName and budgetTopicName produce correct patterns', () => {
+      expect(naming.spendBudgetName()).toBe('hecaton-dev-spend-budget');
+      expect(naming.budgetTopicName()).toBe('hecaton-dev-spend-budget-alerts');
+      expect(naming.lambdaName('budget-trip')).toBe('hecaton-dev-budget-trip');
     });
 
     it('stackName capitalizes first letter of stage', () => {
