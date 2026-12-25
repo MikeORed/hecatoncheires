@@ -1,5 +1,6 @@
 import { ValidationError } from '../errors/index.js';
 import type { AgentType } from '../types/index.js';
+import { AWS_IAM_ROLE_NAME_MAX_LENGTH } from './limits.js';
 
 /** Options for agent-scoped tag helpers. */
 export interface AgentTagOptions {
@@ -42,9 +43,19 @@ export class NamingGenerator {
     return `${this.projectPrefix}-operating-policy`;
   }
 
-  /** Pattern: hecaton-{stage}-{configName}-agent-role */
+  /**
+   * Pattern: hecaton-{stage}-{configName}-agent-role. Throws a ValidationError when the name
+   * exceeds the IAM role name limit, so an over-long config name fails at synth.
+   */
   roleName(configName: string): string {
-    return `${this.projectPrefix}-${this.stage}-${configName}-agent-role`;
+    const name = `${this.projectPrefix}-${this.stage}-${configName}-agent-role`;
+    if (name.length > AWS_IAM_ROLE_NAME_MAX_LENGTH) {
+      throw new ValidationError(
+        `Role name for stage "${this.stage}" and config "${configName}" is ${name.length} ` +
+          `characters; the IAM limit is ${AWS_IAM_ROLE_NAME_MAX_LENGTH}`,
+      );
+    }
+    return name;
   }
 
   /** Permission boundary managed policy. Pattern: hecaton-{stage}-{configName}-agent-boundary */

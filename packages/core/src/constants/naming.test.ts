@@ -17,6 +17,25 @@ describe('NamingGenerator', () => {
     });
   });
 
+  describe('roleName length limit', () => {
+    const naming = new NamingGenerator('dev');
+
+    it('returns a 64-character name unchanged', () => {
+      const configName = 'a'.repeat(41);
+      const name = naming.roleName(configName);
+      expect(name).toBe(`hecaton-dev-${configName}-agent-role`);
+      expect(name).toHaveLength(64);
+    });
+
+    it('throws a ValidationError naming the stage, config, length and limit at 65 characters', () => {
+      const configName = 'a'.repeat(42);
+      expect(() => naming.roleName(configName)).toThrow(ValidationError);
+      expect(() => naming.roleName(configName)).toThrow(
+        `Role name for stage "dev" and config "${configName}" is 65 characters; the IAM limit is 64`,
+      );
+    });
+  });
+
   describe('with stage "dev" and configName "sre-ops"', () => {
     const naming = new NamingGenerator('dev');
     const configName = 'sre-ops';

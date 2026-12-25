@@ -13,6 +13,8 @@ import fc from 'fast-check';
 import { NamingGenerator } from './naming.js';
 import { ValidationError } from '../errors/index.js';
 import type { AgentType } from '../types/index.js';
+import { AWS_IAM_ROLE_NAME_MAX_LENGTH } from './limits.js';
+import { ConfigNamePattern } from '../schemas/index.js';
 
 /**
  * Generator for valid configNames matching ^[a-z][a-z0-9-]*[a-z0-9]$, 2–40 chars.
@@ -25,6 +27,20 @@ const validConfigName = fc
  * Generator for non-empty, non-whitespace-only stage strings.
  */
 const validStage = fc.string({ minLength: 1 }).filter((s) => s.trim().length > 0);
+
+/** Characters of an agent role name outside the stage and config name. */
+const ROLE_NAME_FIXED_LENGTH = 'hecaton-'.length + '-'.length + '-agent-role'.length;
+
+/**
+ * A stage and a config name whose agent role name fits the IAM role name limit, for the
+ * properties that call `roleName`.
+ */
+const stageAndRoleConfigName = fc
+  .tuple(validStage, validConfigName)
+  .filter(
+    ([stage, configName]) =>
+      ROLE_NAME_FIXED_LENGTH + stage.length + configName.length <= AWS_IAM_ROLE_NAME_MAX_LENGTH,
+  );
 
 /**
  * Generator for handler names (non-empty alphanumeric + dashes).
@@ -53,7 +69,7 @@ describe('NamingGenerator property tests', () => {
   describe('Property 10: Naming generator produces pattern-conforming resource names', () => {
     it('roleName matches hecaton-{stage}-{configName}-agent-role', () => {
       fc.assert(
-        fc.property(validStage, validConfigName, (stage, configName) => {
+        fc.property(stageAndRoleConfigName, ([stage, configName]) => {
           const naming = new NamingGenerator(stage);
           expect(naming.roleName(configName)).toBe(`hecaton-${stage}-${configName}-agent-role`);
         }),
@@ -312,7 +328,7 @@ describe('NamingGenerator extension property tests', () => {
   describe('Property 2: NamingGenerator methods produce unique names across different methods', () => {
     it('no two NamingGenerator methods produce the same output for identical inputs', () => {
       fc.assert(
-        fc.property(validStage, validConfigName, (stage, configName) => {
+        fc.property(stageAndRoleConfigName, ([stage, configName]) => {
           const naming = new NamingGenerator(stage);
 
           // Collect all outputs from methods that take configName
@@ -381,11 +397,10 @@ describe('Magic String Cleanup Properties', () => {
     it('all resource name methods contain projectPrefix as substring', () => {
       fc.assert(
         fc.property(
-          validStage,
-          validConfigName,
+          stageAndRoleConfigName,
           validHandlerName,
           validPurpose,
-          (stage, configName, handlerName, purpose) => {
+          ([stage, configName], handlerName, purpose) => {
             const naming = new NamingGenerator(stage);
 
             // All name methods should contain projectPrefix
@@ -692,6 +707,78 @@ describe('Phase 3.1: config dashboard names', () => {
       }),
       { numRuns: 100 },
     );
+  });
+});
+
+describe('role name guard', () => {
+  // Invariant: an agent role name within the IAM role name limit passes unchanged; a longer one
+  // throws a ValidationError that names the stage, the config name, the built length and the
+  // limit.
+  const guardStage = fc.stringMatching(/^[a-z][a-z0-9]{0,30}$/);
+  const LOWER = 'abcdefghijklmnopqrstuvwxyz'.split('');
+  const LOWER_DIGIT = [...LOWER, ...'0123456789'.split('')];
+
+  /** A config name of exactly `length` characters (at least 2) matching ConfigNamePattern. */
+  const configNameOfLength = (length: number): fc.Arbitrary<string> =>
+    fc
+      .tuple(
+        fc.constantFrom(...LOWER),
+        fc.array(fc.constantFrom(...LOWER_DIGIT, '-'), {
+          minLength: length - 2,
+          maxLength: length - 2,
+        }),
+        fc.constantFrom(...LOWER_DIGIT),
+      )
+      .map(([first, middle, last]) => `${first}${middle.join('')}${last}`);
+
+  /**
+   * A stage and a config name of 2 to 60 characters. The `fits` flag picks the config name
+   * length range on one side of the limit, so every run lands on a known side and both sides
+   * are generated without discarding cases.
+   */
+  const stageAndConfigName = fc.tuple(guardStage, fc.boolean()).chain(([stage, fits]) => {
+    const maxFitting = AWS_IAM_ROLE_NAME_MAX_LENGTH - ROLE_NAME_FIXED_LENGTH - stage.length;
+    const range = fits
+      ? { min: 2, max: Math.min(60, maxFitting) }
+      : { min: Math.max(2, maxFitting + 1), max: 60 };
+    return fc
+      .integer(range)
+      .chain(configNameOfLength)
+      .map((configName) => ({ stage, configName }));
+  });
+
+  it('returns the built name within the limit and throws a descriptive error above it', () => {
+    let accepted = 0;
+    let rejected = 0;
+    fc.assert(
+      fc.property(stageAndConfigName, ({ stage, configName }) => {
+        expect(configName).toMatch(ConfigNamePattern);
+        const built = `hecaton-${stage}-${configName}-agent-role`;
+        const naming = new NamingGenerator(stage);
+        if (built.length <= AWS_IAM_ROLE_NAME_MAX_LENGTH) {
+          accepted += 1;
+          expect(naming.roleName(configName)).toBe(built);
+          return;
+        }
+        rejected += 1;
+        let caught: unknown;
+        try {
+          naming.roleName(configName);
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught).toBeInstanceOf(ValidationError);
+        const message = (caught as ValidationError).message;
+        expect(message).toContain(`"${stage}"`);
+        expect(message).toContain(`"${configName}"`);
+        expect(message).toContain(`${built.length}`);
+        expect(message).toContain(`${AWS_IAM_ROLE_NAME_MAX_LENGTH}`);
+      }),
+      { numRuns: 100 },
+    );
+    // Both sides of the limit were exercised.
+    expect(accepted).toBeGreaterThan(0);
+    expect(rejected).toBeGreaterThan(0);
   });
 });
 

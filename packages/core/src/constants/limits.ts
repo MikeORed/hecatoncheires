@@ -13,5 +13,5 @@ export const AWS_IAM_ROLE_NAME_MAX_LENGTH = 64;
 /** Maximum number of policy versions that can exist for a managed policy. */
 export const AWS_IAM_POLICY_VERSION_MAX_COUNT = 5;
 
-/** Maximum number of managed policies that can be attached to an IAM role. */
-export const AWS_MANAGED_POLICIES_PER_ROLE_MAX = 10;
+/** IAM managed policies attached to one role. AWS default 20, adjustable to 25. */
+export const AWS_MANAGED_POLICIES_PER_ROLE_MAX = 20;

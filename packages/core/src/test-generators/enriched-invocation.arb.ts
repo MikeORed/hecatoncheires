@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 
-import { NamingGenerator } from '../constants/index.js';
+import { AWS_IAM_ROLE_NAME_MAX_LENGTH, NamingGenerator } from '../constants/index.js';
 import { GuardrailOutcomeSchema } from '../schemas/index.js';
 import type { EnrichedInvocation, GuardrailOutcome } from '../types/index.js';
 import { arbConfigName, arbModelBindingLabel } from './agent-configuration.arb.js';
@@ -38,6 +38,9 @@ const arbOperation = fc.constantFrom(
 
 /** Lowercase stage names such as `dev` or `itest-a1`. */
 const arbStage = fc.stringMatching(/^[a-z][a-z0-9-]{0,15}$/);
+
+/** Characters of an agent role name outside the stage and config name. */
+const ROLE_NAME_FIXED_LENGTH = 'hecaton-'.length + '-'.length + '-agent-role'.length;
 
 /** Twelve lowercase letters and digits: the form of profile entity IDs and guardrail IDs. */
 const arbResourceId = fc.stringMatching(/^[a-z0-9]{12}$/);
@@ -243,8 +246,12 @@ export function arbEnrichedInvocationWith(
       region: fc.option(arbRegion, { nil: null }),
       inferenceRegion: fc.option(arbRegion, { nil: null }),
       operation: fc.option(arbOperation, { nil: null }),
-      stage: arbStage,
-      configName: arbWithMode(arbConfigName, configName),
+      names: fc
+        .tuple(arbStage, arbWithMode(arbConfigName, configName))
+        .filter(
+          ([stage, name]) =>
+            ROLE_NAME_FIXED_LENGTH + stage.length + name.length <= AWS_IAM_ROLE_NAME_MAX_LENGTH,
+        ),
       agentId: fc.uuid(),
       profileEntityId: arbResourceId,
       profileLabel: arbModelBindingLabel,
@@ -263,6 +270,7 @@ export function arbEnrichedInvocationWith(
       // Both counts are present or both absent. Present counts sum to at most `toolUseCount`.
       const notifyToolCount = f.notifySeed % (f.body.toolUseCount + 1);
       const tripToolCount = f.tripSeed % (f.body.toolUseCount - notifyToolCount + 1);
+      const [stage, config] = f.names;
       return {
         canonicalVersion: 1,
         invocationId: `bedrock:${f.requestId}`,
@@ -272,10 +280,10 @@ export function arbEnrichedInvocationWith(
         region: f.region,
         inferenceRegion: f.inferenceRegion,
         operation: f.operation,
-        stage: f.stage,
-        configName: f.configName,
+        stage,
+        configName: config,
         agentId: f.agentId,
-        roleName: new NamingGenerator(f.stage).roleName(f.configName),
+        roleName: new NamingGenerator(stage).roleName(config),
         profileEntityId: f.profileEntityId,
         profileLabel: f.profileLabel,
         foundationModelId: f.foundationModelId,
