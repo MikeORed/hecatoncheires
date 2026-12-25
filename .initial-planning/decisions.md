@@ -1035,3 +1035,99 @@ Alternatives: keep everything and add a summary (the noise stays); delete withou
 Decided: 2026-12-25
 Code: None yet. Plan row 3.1-5 in `.phase3-planning/phase3-plan.md`.
 Supersedes: None.
+
+### D119: Operations documents live in `docs/operations/`
+Question: Where do the 3.1-4 runbooks and the limits document live? (K1)
+Decision: In `docs/operations/`, with the runbooks in `docs/operations/runbooks/`. The folder sits outside the Planning_Docs that 3.1-5 culls (D118), and the files are plain Markdown that a test can read. The owner chose this (owner decision 1).
+Alternatives: inside `.initial-planning/` (3.1-5 deletes or renames it).
+Decided: 2026-12-25
+Code: `docs/operations/README.md`, `docs/operations/runbooks/`.
+Supersedes: None.
+
+### D120: P3-11 is a Quota_Inventory plus a synthetic pipeline load test
+Question: How is the P3-11 limits item answered? (K2)
+Decision: A Quota_Inventory with a Headroom_Table for count quotas, and a synthetic load test of the telemetry pipeline that compares the measured rate with the rate quotas. A real-model burst is not run, because it would need a new spend cap and the pipeline is the part whose limits are unmeasured. The owner chose this (owner decision 2).
+Alternatives: a real-model burst against Bedrock (needs a new spend cap); a document with no measurement.
+Decided: 2026-12-25
+Code: `docs/operations/service-limits.md`, `test/live/pipeline-load.live.test.ts`.
+Supersedes: None.
+
+### D121: MFA is documented in the operator access runbook and DEF-P3-31 stays open
+Question: Does 3.1-4 turn MFA on? (K3)
+Decision: No. The operator access runbook gives the manual steps. DEF-P3-31 stays open with the trigger of a second human operator, because there is one admin user. A later SharedInfra deploy may reset a manual MFA setting to `OFF` (the construct sets `Mfa.OFF`); this was not tested on AWS. The owner chose this (owner decision 3).
+Alternatives: turn MFA on in the construct now.
+Decided: 2026-12-25
+Code: `docs/operations/runbooks/operator-access.md`.
+Supersedes: None.
+
+### D122: The Doc_Reference_Check is a Synth_Tier test built from pure functions
+Question: Where does the check of the operations documents run? (K4)
+Decision: As a Synth_Tier test, `test/synth/operations-docs.test.ts`, over pure functions in `test/support/operations-docs.ts`. The Synth_Tier runs in CI and in the definition of done and already holds the Hygiene_Check. The owner chose this (owner decision 4).
+Alternatives: a CI script outside the test runner.
+Decided: 2026-12-25
+Code: `test/support/operations-docs.ts`, `test/synth/operations-docs.test.ts`.
+Supersedes: None.
+
+### D123: Load records target the `default` profile of `test-managed` and the Speed_Alarm is expected to trip
+Question: What do the Load_Test records look like, and what happens to the Speed_Alarm? (K5)
+Decision: Records name the `default` profile of `test-managed` on itest, with zero token counts, no guardrail block and no tool use. The Speed_Alarm (20 records per 60 s on itest) is expected to trip at the first step. The test records the trip, keeps sending, and after the last step waits for the Composite_Alarm to leave `ALARM` and re-arms. Unknown-profile records are skipped by the Enrichment_Lambda (`unknown-profile`), so a registered profile is needed to exercise the store, metric and event writes. Zero tokens keep the 3,600 s token alarm in `OK`, so the trip clears within minutes.
+Alternatives: an unknown profile (skipped, exercises nothing); real token counts (trip the token alarm for an hour).
+Decided: 2026-12-25
+Code: `test/support/synthetic-records.ts`, `test/live/pipeline-load.live.test.ts`.
+Supersedes: None.
+
+### D124: The Load_Profile is four steps of 60 s with a cap of 10,000 records
+Question: How much load does the test send? (K6)
+Decision: Four steps of 60 s at 5, 15, 40 and 100 records per second, 9,600 records in total. Load_Record_Cap 10,000. Batches of 10 records per asynchronous invoke. This covers two orders of magnitude for a small cost, and 100 records per second is about 20 times the default Speed_Alarm threshold (5 per second).
+Alternatives: a single burst; a longer ramp (more cost, no new information before the first stop condition).
+Decided: 2026-12-25
+Code: `test/live/budget.ts` (`LOAD_PROFILE`, `LOAD_RECORD_CAP`, `LOAD_BATCH_SIZE`).
+Supersedes: None.
+
+### D125: Stored records are counted with a DynamoDB `Query` and metrics are read after a settle wait
+Question: How does the Load_Test measure what the pipeline did? (K7)
+Decision: A `Query` with `Select: COUNT` on the Invocation_Store day partition `INV#test-managed#{day}` and the step's `occurredAt` window. A count query reads keys only and pages at 1 MB, while `GET /invocations` returns at most 500 records a page. CloudWatch metrics are read with `GetMetricStatistics` at a 60 s period after a settle wait, because Lambda and DynamoDB metrics arrive at 1-minute granularity with a delay.
+Alternatives: page through `GET /invocations` (500 a page); read metrics with no wait (undercounts).
+Decided: 2026-12-25
+Code: `test/live/pipeline-load.live.test.ts`, `test/support/pipeline-load.ts`.
+Supersedes: None.
+
+### D126: The Load_Bound is added to the Spend_Bound under one ceiling
+Question: How is the cost of the load run capped? (K8)
+Decision: `loadBound()` is computed from the Load_Record_Cap and unit prices for Lambda requests and duration, DynamoDB on-demand writes, EventBridge custom events, `PutMetricData` requests and CloudWatch Logs ingestion, with a per-record count of each. The Synth_Tier checks `spendBound() + loadBound() <= LIVE_BUDGET_CEILING_USD`. It is the same pattern as the Spend_Bound (D104), with one ceiling for the whole run. Headroom is thin: 2.8504 + 0.1228 = 2.973 of 3 USD. The EventBridge and `PutMetricData` prices were read from AWS pages on 2026-12-25; Lambda, DynamoDB writes and Logs ingestion are `unverified-conservative` (GAP-P3-77). If the live run shows a larger enriched item than 4 WRU and 4 KB of logs per record, raise the units and the ceiling together.
+Alternatives: a separate ceiling for the load test.
+Decided: 2026-12-25
+Code: `test/live/budget.ts`, `test/support/budget.test.ts`.
+Supersedes: None.
+
+### D127: The "Verified limits" table moves into the Limits_Doc
+Question: Where does the single table of limits live? (K9)
+Decision: In `docs/operations/service-limits.md`. `architecture.md` keeps the "Verified limits" heading with one sentence and a link, so anchors that point at the heading keep working.
+Alternatives: keep the table in both places (two sources drift).
+Decided: 2026-12-25
+Code: `docs/operations/service-limits.md`, `.initial-planning/architecture.md`.
+Supersedes: None.
+
+### D128: The Headroom_Table unit is one `test-managed` agent stack from the `default` scenario
+Question: What counts as one agent for the headroom figures? (K10)
+Decision: One `test-managed` agent stack (two bindings) from the `default` Synth_Tier scenario. Per-stage figures come from `Hecaton-Synth-SharedInfra` in the same scenario. A row's "Derived from" cell names `scenario/stack/resource type`. The managed Seed is the larger of the two example agents, so the figure errs high. The first quota to bind is AppConfig deployment strategies (20, one per agent stack) at 21 agents.
+Alternatives: the Runtime seed as the unit (smaller, so it errs low).
+Decided: 2026-12-25
+Code: `docs/operations/service-limits.md`, `test/synth/operations-docs.test.ts`.
+Supersedes: None.
+
+### D129: The Doc_Reference_Check holds a coverage table for the runbooks
+Question: How do the content requirements of the runbooks stay true? (K11)
+Decision: For each runbook file a constant map lists the tokens that must appear in it (context keys, register IDs, live switch names, script paths). A later edit that drops a required item fails the check. The live switch names come from the `live-guard.ts` constants, so a renamed switch fails it too.
+Alternatives: review only.
+Decided: 2026-12-25
+Code: `test/synth/operations-docs.test.ts`.
+Supersedes: None.
+
+### D130: The synthetic record helpers are new and read the Phase 2 fixture directory
+Question: Where do the Load_Test record builders live, and what do they read? (K12)
+Decision: New helpers in `test/support/synthetic-records.ts`, used by the Load_Test only. `detection-and-speed.live.test.ts` is not changed, because changing a passing live file needs another live run to prove it. The helpers read the base record from `.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/`, a folder that 3.1-5 deletes. Recorded as GAP-P3-78 for 3.1-5.
+Alternatives: refactor the detection test to share the builder (needs a live run); copy the fixtures now (3.1-5 moves them with the test regroup).
+Decided: 2026-12-25
+Code: `test/support/synthetic-records.ts`.
+Supersedes: None.

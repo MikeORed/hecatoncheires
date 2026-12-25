@@ -14,13 +14,14 @@ How to read it:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | IAM | Roles per account | - | 1,000 roles | Unverified (GAP-P3-24) | yes, up to 10,000 | - | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | Each agent stack makes 3 roles and SharedInfra makes 14. One retained API Gateway account role stays per live run (GAP-P3-27). |
 | IAM | Customer managed policies per account | - | 1,500 policies | Unverified (GAP-P3-24) | yes, up to 10,000 | - | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | One managed policy per agent stack. |
-| IAM | Managed policies attached to one role | - | 20 policies | Unverified (GAP-P3-24) | yes, up to 25 | - | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | The code constant `AWS_MANAGED_POLICIES_PER_ROLE_MAX` is 10, the older default. It is stricter than the live default and is not compared here. |
+| IAM | Managed policies attached to one role | - | 20 policies | Unverified (GAP-P3-24) | yes, up to 25 | - | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | The code constant `AWS_MANAGED_POLICIES_PER_ROLE_MAX` is 10, the older default. It is stricter than the live default and is not compared here. Constant only: no code uses it, so no guard enforces it. |
+| IAM | Versions of one customer managed policy | - | 5 versions | Unverified (GAP-P3-24) | no | `@hecaton/core#AWS_IAM_POLICY_VERSION_MAX_COUNT` | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | The agent managed policy is rewritten on each change. Constant only: no guard enforces it. |
 | IAM | Inline policy size per role (all inline policies together, white space not counted) | - | 10,240 characters | Unverified (GAP-P3-24) | no | `@hecaton/core#AWS_INLINE_POLICY_SIZE_LIMIT` | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | The Operating_Policy of one agent role. `validatePolicySize` refuses a larger one. The code counts bytes of the compact JSON, so it is stricter. |
-| IAM | Role name length | - | 64 characters | Unverified (GAP-P3-24) | no | `@hecaton/core#AWS_IAM_ROLE_NAME_MAX_LENGTH` | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | Agent role names `hecaton-{stage}-{configName}-agent-role`. |
+| IAM | Role name length | - | 64 characters | Unverified (GAP-P3-24) | no | `@hecaton/core#AWS_IAM_ROLE_NAME_MAX_LENGTH` | [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html) | 2026-12-25 | Agent role names `hecaton-{stage}-{configName}-agent-role`. Constant only: no code uses it, so no guard enforces it. |
 | Lambda | Concurrent executions per Region | L-B99A9384 | 1,000 executions | Unverified (GAP-P3-24) | yes | - | [Lambda quotas](https://docs.aws.amazon.com/general/latest/gr/lambda-service.html) | 2026-12-25 | The Enrichment_Lambda and the operator API Lambdas share it. A new account can start lower. |
 | Lambda | Asynchronous invocation payload | - | 1,024 KB | Unverified (GAP-P3-24) | no | - | [Lambda quotas](https://docs.aws.amazon.com/general/latest/gr/lambda-service.html) | 2026-12-25 | The CloudWatch Logs subscription delivers each batch to the Enrichment_Lambda as one asynchronous event. |
 | Lambda | Environment variable size | - | 4,096 bytes | Unverified (GAP-P3-24) | no | `@hecaton/core#TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes` | [Lambda quotas](https://docs.aws.amazon.com/general/latest/gr/lambda-service.html) | 2026-12-25 | Synth guard `assertLambdaEnvironmentSize`. About 20 sensitive tool catalog entries fit. |
-| Lambda | Function and layer storage | - | 300 GB | Unverified (GAP-P3-24) | yes | - | [Lambda quotas](https://docs.aws.amazon.com/general/latest/gr/lambda-service.html) | 2026-12-25 | Twelve platform functions per stage and two per agent stack. Not binding. |
+| Lambda | Function and layer storage | - | 300 GB | Unverified (GAP-P3-24) | yes | - | [Lambda quotas](https://docs.aws.amazon.com/general/latest/gr/lambda-service.html) | 2026-12-25 | Not binding. |
 | DynamoDB | Tables per account per Region | - | 2,500 tables | Unverified (GAP-P3-24) | yes, up to 10,000 | - | [DynamoDB quotas](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html) | 2026-12-25 | Three tables per stage. |
 | DynamoDB | Write throughput per partition key | - | 1,000 write units per second | Unverified (GAP-P3-24) | no | - | [Partition key design](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html) | 2026-12-25 | The Invocation_Store partition key is `INV#{config}#{day}`, so one config writes one partition per day. The Load_Test measures it. |
 | CloudWatch | Underlying alarms of one composite alarm | - | 100 alarms | Unverified (GAP-P3-24) | no | `@hecaton/core#DETECTION_LIMITS.maxCompositeComponents` | [CloudWatch composite alarms](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-combining.html) | 2026-12-21 | Synth guard `assertCompositeWithinLimits`. Components are 3 per profile plus the speed and tool alarms. |
@@ -36,8 +37,9 @@ How to read it:
 | CloudWatch Logs | Resource policies per account and Region | - | 10 policies | Unverified (GAP-P3-24) | no | - | [CloudWatch Logs quotas](https://docs.aws.amazon.com/general/latest/gr/cwl_region.html) | 2026-12-25 | SharedInfra creates one log resource policy per stage. |
 | CloudWatch Logs | PutLogEvents requests per second | L-7E1FAE88 | 5,000 per second | Unverified (GAP-P3-24) | yes | - | [CloudWatch Logs quotas](https://docs.aws.amazon.com/general/latest/gr/cwl_region.html) | 2026-12-25 | Bedrock invocation logging, Lambda logs and runtime logs write to the Region. |
 | CloudWatch Logs | Log event size | - | 1,024 KB | Unverified (GAP-P3-24) | no | - | [CloudWatch Logs quotas](https://docs.aws.amazon.com/general/latest/gr/cwl_region.html) | 2026-12-25 | Bedrock writes larger bodies to the Overflow_Bucket. |
-| EventBridge | Rules per event bus | L-244521F2 | 300 rules | Unverified (GAP-P3-24) | yes | - | [EventBridge quotas](https://docs.aws.amazon.com/general/latest/gr/ev.html) | 2026-12-25 | SharedInfra makes 7 rules. The Ops_Bus holds about ten. Not binding. |
+| EventBridge | Rules per event bus | L-244521F2 | 300 rules | Unverified (GAP-P3-24) | yes | - | [EventBridge quotas](https://docs.aws.amazon.com/general/latest/gr/ev.html) | 2026-12-25 | SharedInfra makes 7 rules (see Headroom). Not binding. |
 | EventBridge | PutEvents requests per second | L-9B653E91 | 10,000 per second in us-east-1 | Unverified (GAP-P3-24) | yes | - | [EventBridge quotas](https://docs.aws.amazon.com/general/latest/gr/ev.html) | 2026-12-25 | The Enrichment_Lambda sends batches of up to 10 entries. |
+| EventBridge | Rule invocations (events sent to targets) per second | L-5540C5E3 | 18,750 per second in us-east-1 | Unverified (GAP-P3-24) | yes | - | [EventBridge quotas](https://docs.aws.amazon.com/general/latest/gr/ev.html) | 2026-12-25 | Every enriched event the Ops_Bus rules match counts. The Load_Test compares the Enrichment_Lambda rate with it. Throttled invocations are delayed, not lost. |
 | EventBridge | PutEvents entries per request | - | 10 entries | Unverified (GAP-P3-24) | no | `@hecaton/core#TELEMETRY_LIMITS.putEventsMaxEntries` | [PutEvents API reference](https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutEvents.html) | - | `put-events-batches.ts` splits batches by this count. Not re-read from AWS on 2026-12-25. |
 | EventBridge | PutEvents request size | - | 1,048,576 bytes | Unverified (GAP-P3-24) | no | `@hecaton/core#TELEMETRY_LIMITS.putEventsMaxRequestBytes` | [PutEvents API reference](https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutEvents.html) | - | The batch splitter keeps each request under it. Not re-read from AWS on 2026-12-25. |
 | SNS | Subscriptions per standard topic | - | 12,500,000 subscriptions | Unverified (GAP-P3-24) | yes | - | [SNS quotas](https://docs.aws.amazon.com/general/latest/gr/sns.html) | 2026-12-25 | One notification topic per stage with a handful of subscribers. Not binding. |
@@ -95,7 +97,7 @@ These quotas grow with agents, but AWS publishes no count for them (GAP-P3-24). 
 
 ## First binding quota
 
-The first quota to bind is **AppConfig deployment strategies**, at 21 agents: per stage 0, per agent 1, limit 20, so n = floor((20 - 0) / 1) + 1 = 21. It is adjustable, and AWS approves a raise to 100 without review. The agent stack creates one deployment strategy each, which a shared strategy would remove. Nothing changes that today.
+The first quota to bind is **AppConfig deployment strategies**, at 21 agents: per stage 0, per agent 1, limit 20, so n = floor((20 - 0) / 1) + 1 = 21. It is adjustable, and AWS approves a raise to 100 without review. The agent stack creates one deployment strategy each, which a shared strategy would remove. Nothing changes that today. The limit is per account and Region, so the agents of every stage in the account count toward it (`dev`, `itest` and any other stage), not only one stage.
 
 Next, in order of the agent count at which each binds:
 
@@ -104,10 +106,10 @@ Next, in order of the agent count at which each binds:
 | AppConfig deployment strategies | 21 agents | yes |
 | Bedrock guardrails | 101 agents | no |
 | AppConfig configuration profiles per application | 101 agents | yes |
-| IAM roles | 330 agents | yes |
+| IAM roles | 329 agents | yes |
 | Bedrock inference profiles | 501 agents | yes |
-| IAM customer managed policies | 1501 agents | yes |
 | AgentCore agents | 1001 agents | yes |
+| IAM customer managed policies | 1501 agents | yes |
 
 The first quota that cannot be raised is the Bedrock guardrail count: 100 agents is the hard ceiling of one account and Region with one guardrail per agent. Phase 4 onboarding work should settle whether agents share a guardrail before the fleet nears that number.
 
@@ -120,8 +122,8 @@ Checks in `packages/` that refuse a value near an AWS limit.
 | `assertCompositeWithinLimits` | 100 underlying alarms and 10,240 characters of rule per composite alarm | `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts` |
 | `assertLambdaEnvironmentSize` | 4,096 bytes of Lambda environment | `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts` |
 | `validatePolicySize` | 10,240 bytes of inline policy on a role. Grant, revoke and re-arm call it before they write. | `packages/core/src/validators/policy-size.validator.ts` |
-| Model binding count (`MAX_MODEL_BINDINGS`) | 5 bindings per agent configuration, which bounds alarms, profiles and composite components per agent | `packages/core/src/schemas/agent-configuration.schema.ts` |
-| `splitPutEventsBatches` and the entry caps in `TELEMETRY_LIMITS` | 10 entries and 1 MiB per `PutEvents` request, 256 KiB per entry | `packages/core/src/domain/telemetry/put-events-batches.ts` |
+| Model binding count (`MAX_MODEL_BINDINGS`, a private constant of the schema file) | 5 bindings per agent configuration, which bounds alarms, profiles and composite components per agent | `packages/core/src/schemas/agent-configuration.schema.ts` |
+| `planPutEventsBatches` and the entry caps in `TELEMETRY_LIMITS` | 10 entries and 1 MiB per `PutEvents` request, 256 KiB per entry | `packages/core/src/domain/telemetry/put-events-batches.ts` |
 | Invocation_Store item cap (`invocationStoreMaxItemBytes`) | The 400 KB DynamoDB item limit, with margin | `packages/api/src/adapters/dynamo/invocation-store.adapter.ts` |
 | `resolveSpendBudget` | A Spend_Budget above 0 and at most 1,000 USD | `packages/cdk/lib/config/spend-budget.ts` |
 

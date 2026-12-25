@@ -2,7 +2,7 @@
 
 One section per run of `test/live/pipeline-load.live.test.ts`. The test drives the telemetry pipeline on itest with synthetic records at stepped rates and sends no model call. Run it with `HECATON_LIVE=1 HECATON_LIVE_LOAD=1`, see [Run the live tier](./runbooks/live-tier-run.md).
 
-No run yet. The test is not written (tasks 9 and 11 of the hardening-docs spec). A run section has this layout:
+No run yet. The test exists and has not run on AWS (task 11 of the hardening-docs spec). A run section has this layout:
 
 ```markdown
 ## Run 2026-12-NN on itest (commit abc1234)

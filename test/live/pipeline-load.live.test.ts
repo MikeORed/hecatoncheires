@@ -39,6 +39,8 @@ import {
   evaluateStep,
   formatObservedLimit,
   formatStepLine,
+  formatTripLine,
+  metricWindowStart,
   planStep,
   type StepMeasurements,
 } from '../support/pipeline-load.js';
@@ -139,9 +141,13 @@ function registerLoadTest(): void {
     return JSON.parse(text) as unknown;
   }
 
-  async function fetchAgent(): Promise<FleetAgent> {
+  async function fetchFleet(): Promise<FleetAgent[]> {
     const envelope = (await call('GET', 'fleet')) as Envelope<FleetAgent[]>;
-    const agent = envelope.data.find((a) => a.configName === configName);
+    return envelope.data;
+  }
+
+  async function fetchAgent(): Promise<FleetAgent> {
+    const agent = (await fetchFleet()).find((a) => a.configName === configName);
     if (!agent) throw new Error(`Agent ${configName} not found in fleet state.`);
     return agent;
   }
@@ -220,7 +226,7 @@ function registerLoadTest(): void {
         Namespace: namespace,
         MetricName: metricName,
         Dimensions: dimensions,
-        StartTime: new Date(fromMs - 60_000),
+        StartTime: new Date(fromMs),
         EndTime: new Date(Date.now() + 60_000),
         Period: METRIC_PERIOD_SECONDS,
         Statistics: [statistic],
@@ -234,16 +240,23 @@ function registerLoadTest(): void {
 
   interface Trip {
     readonly step: number;
-    readonly secondsFromFirstRecord: number;
+    readonly secondsFromStepStart: number;
   }
   interface RunState {
     agentId: string;
-    grantIds: string[];
+    grantsByConfig: Record<string, string[]>;
     tableName: string;
     profileEntityId: string;
     base: JsonObject;
   }
   let run: RunState | undefined;
+
+  /** Sorted grant IDs of every config in the fleet (13.7: for each config). */
+  function grantsByConfig(fleet: FleetAgent[]): Record<string, string[]> {
+    return Object.fromEntries(
+      fleet.map((a) => [a.configName, a.grants.map((g) => g.grantId).sort()]),
+    );
+  }
 
   /** Sends one step's plan with at most MAX_IN_FLIGHT calls in flight. Returns send counts. */
   async function sendStep(
@@ -303,7 +316,7 @@ function registerLoadTest(): void {
     return { sent, sendErrors, endedAtMs: Date.now() };
   }
 
-  async function readStepMetrics(firstSendMs: number): Promise<{
+  async function readStepMetrics(windowStartMs: number): Promise<{
     lambdaErrors: number;
     lambdaThrottles: number;
     maxConcurrency: number | undefined;
@@ -312,21 +325,21 @@ function registerLoadTest(): void {
   }> {
     const fn = [{ Name: 'FunctionName', Value: lambdaName }];
     const table = [{ Name: 'TableName', Value: run?.tableName ?? '' }];
-    const lambdaErrors = await readMetric('AWS/Lambda', 'Errors', fn, 'Sum', firstSendMs);
-    const lambdaThrottles = await readMetric('AWS/Lambda', 'Throttles', fn, 'Sum', firstSendMs);
+    const lambdaErrors = await readMetric('AWS/Lambda', 'Errors', fn, 'Sum', windowStartMs);
+    const lambdaThrottles = await readMetric('AWS/Lambda', 'Throttles', fn, 'Sum', windowStartMs);
     const maxConcurrency = await readMetric(
       'AWS/Lambda',
       'ConcurrentExecutions',
       fn,
       'Maximum',
-      firstSendMs,
+      windowStartMs,
     );
     const writeThrottleEvents = await readMetric(
       'AWS/DynamoDB',
       'WriteThrottleEvents',
       table,
       'Sum',
-      firstSendMs,
+      windowStartMs,
     );
     let recordsFailed = 0;
     for (const sink of FAILED_SINK_VALUES) {
@@ -339,7 +352,7 @@ function registerLoadTest(): void {
             { Name: 'Sink', Value: sink },
           ],
           'Sum',
-          firstSendMs,
+          windowStartMs,
         )) ?? 0;
     }
     return {
@@ -368,7 +381,7 @@ function registerLoadTest(): void {
     }
     run = {
       agentId: agent.agentId,
-      grantIds: agent.grants.map((g) => g.grantId).sort(),
+      grantsByConfig: grantsByConfig(await fetchFleet()),
       tableName: output('SharedInfra', 'InvocationStoreTableName'),
       profileEntityId,
       base: readBaseRecord(SYNTHETIC_FIXTURE_DIR, 'plain-invocation.json'),
@@ -385,19 +398,35 @@ function registerLoadTest(): void {
   afterAll(async () => {
     if (run === undefined) return;
     // Runs after a failure too: leave the stage armed with its grants unchanged (13.6, 13.7).
-    await pollUntil(
-      'the Composite_Alarm to leave ALARM',
-      readCompositeState,
-      (s) => s !== 'ALARM',
-      LOAD_ALARM_CLEAR_TIMEOUT_MS,
-      15_000,
-    );
+    // The re-arm is tried even when the alarm wait times out, and is retried on a 409.
+    let waitError: unknown;
+    try {
+      await pollUntil(
+        'the Composite_Alarm to leave ALARM',
+        readCompositeState,
+        (s) => s !== 'ALARM',
+        LOAD_ALARM_CLEAR_TIMEOUT_MS,
+        15_000,
+      );
+    } catch (err) {
+      waitError = err;
+    }
     let agent = await fetchAgent();
     if (agent.breakerState === 'tripped') {
-      await call('POST', 'breakers/rearm', {
-        agentId: run.agentId,
-        reason: 'Load_Test re-arm after the run.',
-      });
+      const rearmDeadline = Date.now() + REARM_TIMEOUT_MS;
+      for (;;) {
+        try {
+          await call('POST', 'breakers/rearm', {
+            agentId: run.agentId,
+            reason: 'Load_Test re-arm after the run.',
+          });
+          break;
+        } catch (err) {
+          // 409 BREAKER_ALARM_ACTIVE: the alarm has not cleared yet.
+          if (!String(err).includes('HTTP 409') || Date.now() > rearmDeadline) throw err;
+          await sleep(15_000);
+        }
+      }
       agent = await pollUntil(
         'the breaker to be armed',
         fetchAgent,
@@ -405,8 +434,9 @@ function registerLoadTest(): void {
         REARM_TIMEOUT_MS,
       );
     }
+    if (waitError !== undefined) throw waitError;
     expect(agent.breakerState).toBe('armed');
-    expect(agent.grants.map((g) => g.grantId).sort()).toEqual(run.grantIds);
+    expect(grantsByConfig(await fetchFleet())).toEqual(run.grantsByConfig);
   });
 
   describe('pipeline load (live)', () => {
@@ -418,11 +448,12 @@ function registerLoadTest(): void {
         const lines: string[] = [];
         const tripLines: string[] = [];
         let trip: Trip | undefined;
+        let wasTripped = false;
         let remainingCap = LOAD_RECORD_CAP;
         let totalSent = 0;
         let stoppedAt: number | undefined;
         let stopReason: string | undefined;
-        const firstRecordMs = Date.now();
+        let stepStartMs = Date.now();
 
         let polling = true;
         let currentStep = 0;
@@ -430,16 +461,15 @@ function registerLoadTest(): void {
           while (polling) {
             try {
               const agent = await fetchAgent();
-              if (agent.breakerState === 'tripped' && trip === undefined) {
+              const tripped = agent.breakerState === 'tripped';
+              if (tripped && !wasTripped) {
                 trip = {
                   step: currentStep,
-                  secondsFromFirstRecord: Math.round((Date.now() - firstRecordMs) / 1000),
+                  secondsFromStepStart: (Date.now() - stepStartMs) / 1000,
                 };
-                tripLines.push(
-                  `[load] breaker trip: step ${trip.step}, ${configName}, ` +
-                    `${trip.secondsFromFirstRecord} s from the first record`,
-                );
+                tripLines.push(formatTripLine(trip.step, configName, trip.secondsFromStepStart));
               }
+              wasTripped = tripped;
             } catch (err) {
               console.log(`[load] fleet poll failed: ${String(err)}`);
             }
@@ -452,7 +482,7 @@ function registerLoadTest(): void {
             const index = i + 1;
             currentStep = index;
             const plan = planStep(step, LOAD_BATCH_SIZE, remainingCap);
-            const stepStartMs = Date.now();
+            stepStartMs = Date.now();
             const sendResult = await sendStep(plan.batches, state);
             totalSent += sendResult.sent;
             remainingCap -= plan.batches.reduce((s, b) => s + b.size, 0);
@@ -474,7 +504,7 @@ function registerLoadTest(): void {
             const drainMs = drained ? Date.now() - drainStart : undefined;
 
             await sleep(LOAD_METRIC_SETTLE_MS);
-            const metrics = await readStepMetrics(stepStartMs);
+            const metrics = await readStepMetrics(metricWindowStart(stepStartMs, index));
             // A drain timeout with under 99 % stored counts the missing records as failed.
             const lost = !drained && stored < 0.99 * sendResult.sent ? sendResult.sent - stored : 0;
             const measurements: StepMeasurements = {

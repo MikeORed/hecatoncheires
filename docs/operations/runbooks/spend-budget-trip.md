@@ -35,7 +35,7 @@ The stage was deployed with `-c spendBudgetUsd=<amount>`, and every armed breake
    The budget is a daily AI cost budget on Bedrock token spend. It resets each UTC day. Budgets reports spend with a delay. In the Zip_Spike a new budget showed no spend for several minutes after the calls, and an existing one updated every few minutes.
 
 3. Know the scope. The budget is account-wide. It counts the Bedrock token spend of every stage and every principal in the account, so another stage's usage can trip this stage's breakers (GAP-P3-66, D116). Only the budget name scopes the trip to the stage.
-4. Find the spend. Cost Explorer groups by principal and shows who spent it.
+4. Find the spend. Cost Explorer groups by principal (the `IAM_PRINCIPAL` dimension) and shows who spent it. A budget filter on the principal did not match in the live run, so do not rely on the budget for this.
 5. Re-arm each agent with the steps of [Respond to a breaker trip](./breaker-trip.md), once the spend cause is dealt with. Re-arm is not blocked while spend is still over the budget (GAP-P3-65). An agent re-armed during a breach stays armed until the next notification, which can arrive within minutes.
 
 ## Verify

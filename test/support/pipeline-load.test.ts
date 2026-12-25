@@ -3,6 +3,8 @@ import {
   evaluateStep,
   formatObservedLimit,
   formatStepLine,
+  formatTripLine,
+  metricWindowStart,
   planStep,
   type StepMeasurements,
 } from './pipeline-load.js';
@@ -82,5 +84,23 @@ describe('formatStepLine and formatObservedLimit', () => {
     expect(formatObservedLimit(3, 'lambda-throttle')).toBe(
       'Observed_Limit: step 3 (lambda-throttle).',
     );
+  });
+});
+
+describe('formatTripLine', () => {
+  it('prints the step, the config and whole seconds', () => {
+    expect(formatTripLine(2, 'test-managed', 41.4)).toBe(
+      '[load] breaker trip: step 2, test-managed, 41 s from the first record',
+    );
+  });
+});
+
+describe('metricWindowStart', () => {
+  const t = Date.parse('2026-01-01T00:10:37Z');
+  it('rounds down to the minute for a later step', () => {
+    expect(metricWindowStart(t, 2)).toBe(Date.parse('2026-01-01T00:10:00Z'));
+  });
+  it('adds one minute before for step 1', () => {
+    expect(metricWindowStart(t, 1)).toBe(Date.parse('2026-01-01T00:09:00Z'));
   });
 });

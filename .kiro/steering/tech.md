@@ -81,7 +81,7 @@ pnpm --filter @hecaton/api test
 pnpm --filter @hecaton/examples synth
 
 # CDK deploy
-pnpm --filter @hecaton/examples deploy --all
+pnpm --filter @hecaton/examples run deploy --all
 ```
 
 `@hecaton/cdk` has no app entry. `packages/examples/cdk.json` runs `pnpm exec tsx --conditions=hecaton-source bin/app.ts`. The `hecaton-source` export condition makes `@hecaton/cdk` load from `packages/cdk/lib/public-api.ts`, so every Platform_Asset path (Lambda entries, edge sources, default Telemetry_Config) resolves from the source tree (D100). Without the condition Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` (GAP-P3-61). `aws-cdk`, `tsx` and `esbuild` are dev dependencies of `@hecaton/examples`.
@@ -96,6 +96,7 @@ pnpm --filter @hecaton/examples deploy --all
 | `-c manageBedrockLogging=false` | cdk context | The stage does not write the account Bedrock logging configuration. Required on `itest*` stages: `composeStage` throws without it (D103) |
 | `-c spendBudgetUsd=<amount>` | cdk context | Opt-in daily Spend_Budget in USD (a number above 0 and at most 1000). Creates the account-wide AI cost budget, its SNS topic and the Budget_Tripper Lambda in SharedInfra. Absent: no resource and an unchanged template. The live deploy passes the Live_Budget_Ceiling (D104, D116) |
 | `-c bedrockLogTapGroup=<log group>` | cdk context | Log_Tap: subscribes the stage's Enrichment_Lambda to another stage's invocation log group as well. Needs `manageBedrockLogging=false` (D103) |
+| `HECATON_LIVE_LOAD=1` | env, with `HECATON_LIVE=1` | Runs `test/live/pipeline-load.live.test.ts` only: the Load_Test sends synthetic records to the `test-managed` Enrichment_Lambda in four steps (5, 15, 40 and 100 records per second, at most 10,000 records) and records the Observed_Limit. It costs money under the Load_Bound, which is added to the Spend_Bound below the Live_Budget ceiling (D126). It has not run yet (DEF-P3-48) |
 | `HECATON_LIVE_LOG_TAP=1` | env, with `HECATON_LIVE=1` | Adds the Log_Tap on the account logging owner's log group (dev) to the live deploy and runs the real-invocation step of `detection-and-speed.live.test.ts` |
 
 ## TypeScript Configuration

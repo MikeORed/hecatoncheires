@@ -8,7 +8,7 @@ Handle a drift event: an agent role that was changed outside the platform, or th
 
 ## When to use
 
-A notification names a role and says `DriftDetected` or `drift.state-detected`. Both paths are detective. They report a change and do not undo it.
+A notification names a role and carries the detail-type `drift.detected` (CloudTrail path) or `drift.state-detected` (Config path). Both paths are detective. They report a change and do not undo it.
 
 ## Prerequisites
 
@@ -21,7 +21,7 @@ There are two detection paths.
 
 | Path | Event | Sees | Latency |
 | --- | --- | --- | --- |
-| CloudTrail | `DriftDetected` with `roleName`, `apiAction`, `modifyingPrincipalArn`, `timestamp` | An IAM write to an agent role by anyone other than the platform, including an inline policy change | Detection floor about 110 s |
+| CloudTrail | Detail-type `drift.detected` (the `DriftDetected` event) with `roleName`, `apiAction`, `modifyingPrincipalArn`, `timestamp` | An IAM write to an agent role by anyone other than the platform, including an inline policy change | Detection floor about 110 s |
 | AWS Config rule | `drift.state-detected` with a list of findings | Tags and the permission boundary of every agent role. It does not evaluate inline policies. | 82 s and 92 s from a tag removal in the live runs |
 
 The Config rule findings are `missing-tag`, `wrong-tag-value`, `missing-boundary` and `wrong-boundary`. `wrong-boundary` means the boundary policy attached to the role has a different name than `hecaton-{stage}-{configName}-agent-boundary`. The rule compares the name only, so an edit of the boundary policy's own document is not detected (GAP-P3-35).

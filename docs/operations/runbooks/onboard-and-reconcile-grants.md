@@ -66,9 +66,11 @@ A rebuilt agent stack brings a role with a deny-all policy. The ledger and the r
 3. Delete the stale ledger rows and registry rows. This deletes data.
 
    ```powershell
-   aws dynamodb delete-item --table-name hecaton-dev-grant-ledger --key '<key-json>'
-   aws dynamodb delete-item --table-name hecaton-dev-agent-registry --key '<key-json>'
+   aws dynamodb delete-item --table-name hecaton-dev-grant-ledger --key file://ledger-key.json
+   aws dynamodb delete-item --table-name hecaton-dev-agent-registry --key file://registry-key.json
    ```
+
+   Each key file holds the key attributes of the row as DynamoDB JSON. An inline `--key '{"pk":...}'` loses its double quotes in Windows PowerShell 5.1 and in PowerShell 7.2 and older.
 
 4. Grant again, with the script or the UI.
 

@@ -14,6 +14,7 @@ hecatoncheires/
 │   └── web/           Operator SPA (Layer 4; hosted by the opt-in Web stack, D85)
 ├── test/              Cross-package integration tests
 ├── .github/workflows/ CI per package (core, api, cdk, examples, web)
+└── docs/operations/    Operator documents: index, limits, runbooks, load results (D119)
 └── .initial-planning/ Architecture docs and project planning
 ```
 
@@ -100,7 +101,7 @@ seeds/                 Seed JSON files (example-agentcore-managed.json, example-
 agents/                Example agent code: runtime-strands/ is the Runtime_Agent (Strands TypeScript SDK on node:http, zip-deployed, imports no @hecaton/* package) with its own vitest project
 ```
 
-Synth, diff and deploy run from this package: `pnpm --filter @hecaton/examples synth` and `deploy --all`.
+Synth, diff and deploy run from this package: `pnpm --filter @hecaton/examples synth` and `run deploy --all` (the bare `deploy` is a pnpm built-in).
 
 ## packages/web - Operator SPA
 
@@ -120,6 +121,17 @@ src/
 Resolution is `Bundler`, not `Node16` (D78). Relative imports keep the `.js` extension. A contract test in `test/contract/` checks the lib against the api schemas (D69).
 
 Hosting is no longer local only. `packages/cdk` builds the `Hecaton-{Stage}-Web` stack (`lib/stacks/web.stack.ts`) from `HostedSite` (private S3 bucket, CloudFront distribution with origin access control, the two CloudFront Functions of `lib/edge/`, the Headers_Policy, the two-step site upload) and `HostedClient` (the SPA app client with the distribution URL as callback). The stack uploads `packages/web/dist/app` and a deploy-time `config.json`, and exists only with `-c deployWeb=true` (D85). The rewrite source is checked against `API_PATH_CASES` in `test/contract/`.
+
+## docs/operations - Operator documents
+
+```
+README.md              Operations_Index: links every document
+service-limits.md      Limits_Doc: Quota_Inventory, Headroom_Table, first binding quota, guards, Log_Tap bound
+load-test-results.md   Load_Results_Doc: one section per live load run (no run yet)
+runbooks/              Ten runbooks, each with the seven level-2 sections and a Last_Verified_Line
+```
+
+`test/synth/operations-docs.test.ts` is the Doc_Reference_Check. It runs in the Synth_Tier and fails on a link, script, package script, register ID, decision ID or code constant that does not resolve, on a runbook with the wrong shape, on an account ID, email or token in a document, and when a Headroom_Table count differs from the `default` synth scenario. Its pure functions are in `test/support/operations-docs.ts`. The Load_Test is `test/live/pipeline-load.live.test.ts` (helpers in `test/support/pipeline-load.ts` and `synthetic-records.ts`). It runs only with `HECATON_LIVE=1` and `HECATON_LIVE_LOAD=1`.
 
 ## Naming Conventions
 

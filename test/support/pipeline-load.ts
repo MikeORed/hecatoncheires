@@ -91,3 +91,18 @@ export function formatObservedLimit(stoppedAt: number | undefined, reason?: stri
   if (stoppedAt === undefined) return 'Observed_Limit: none reached.';
   return `Observed_Limit: step ${stoppedAt} (${reason ?? 'unknown'}).`;
 }
+
+/** The line for one breaker trip. seconds counts from the first record of the step that was running. */
+export function formatTripLine(step: number, configName: string, seconds: number): string {
+  return `[load] breaker trip: step ${step}, ${configName}, ${Math.round(seconds)} s from the first record`;
+}
+
+/**
+ * Start of the metric window of a step: the step start rounded down to the minute. Step 1 also
+ * reads the minute before it, so the first points are not cut. Later steps do not, so errors of an
+ * earlier step or file cannot count as this step's limit.
+ */
+export function metricWindowStart(stepStartMs: number, stepIndex: number): number {
+  const minute = Math.floor(stepStartMs / 60_000) * 60_000;
+  return stepIndex === 1 ? minute - 60_000 : minute;
+}

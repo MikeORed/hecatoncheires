@@ -277,13 +277,28 @@ export function checkRunbookShape(file: string, markdown: string): DocFailure[] 
 
 const ALLOWED_ACCOUNT = '123456789012';
 
-/** Reports 12-digit numbers other than the synth account and addresses outside example.com. */
+/** Access key IDs, session key IDs, JWT-like tokens and the secret key variable name. */
+const SECRET_PATTERNS: readonly RegExp[] = [
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+  /eyJ[A-Za-z0-9_-]{20,}/g,
+  /aws_secret_access_key/gi,
+];
+
+/**
+ * Reports 12-digit numbers other than the synth account, addresses outside example.com, access
+ * key IDs, JWT-like tokens and `aws_secret_access_key`.
+ */
 export function checkSecrets(file: string, text: string): DocFailure[] {
   const failures: DocFailure[] = [];
   text.split(/\r?\n/).forEach((lineText, index) => {
     const line = index + 1;
     for (const m of lineText.matchAll(/\b\d{12}\b/g)) {
       if (m[0] !== ALLOWED_ACCOUNT) failures.push({ file, line, kind: 'secret', reference: m[0] });
+    }
+    for (const pattern of SECRET_PATTERNS) {
+      for (const m of lineText.matchAll(pattern)) {
+        failures.push({ file, line, kind: 'secret', reference: m[0] });
+      }
     }
     for (const m of lineText.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
       const domain = (m[1] as string).toLowerCase();
@@ -422,6 +437,105 @@ export function headroomCells(
   if (perAgent <= 0) return base;
   const n = Math.max(1, Math.floor((limit - perStage) / perAgent) + 1);
   return n <= HEADROOM_SEARCH_LIMIT ? { ...base, bindsAt: n } : base;
+}
+
+const ID_PATTERN = /\b(?:(?:DEF|GAP)-P[23]-\d{2}|G-\d{2}|D\d{2,3})\b/g;
+
+/** Every Register_ID or Decision_ID named before the Related section must be named in it. */
+export function checkRelated(file: string, markdown: string): DocFailure[] {
+  const failures: DocFailure[] = [];
+  const lines = scanLines(markdown);
+  const relatedAt = lines.findIndex((info) => !info.inFence && /^## +Related\s*$/.test(info.text));
+  if (relatedAt === -1) return failures;
+  const related = new Set<string>();
+  for (const info of lines.slice(relatedAt)) {
+    for (const m of info.text.matchAll(ID_PATTERN)) related.add(m[0]);
+  }
+  const reported = new Set<string>();
+  lines.slice(0, relatedAt).forEach((info, index) => {
+    for (const m of info.text.matchAll(ID_PATTERN)) {
+      if (!related.has(m[0]) && !reported.has(m[0])) {
+        reported.add(m[0]);
+        failures.push({
+          file,
+          line: index + 1,
+          kind: 'coverage',
+          reference: `${m[0]} not under Related`,
+        });
+      }
+    }
+  });
+  return failures;
+}
+
+/**
+ * The "Binds at" table under "First binding quota": every row must name a Headroom row, carry
+ * that row's computed agent count, and follow the order of the agent count. Every Headroom row
+ * that binds must be in the table.
+ */
+export function checkBindsAt(file: string, markdown: string): DocFailure[] {
+  const failures: DocFailure[] = [];
+  const add = (line: number, reference: string): void => {
+    failures.push({ file, line, kind: 'headroom', reference });
+  };
+  const computed = new Map<string, number>();
+  for (const { cells } of parseMarkdownTableWithLines(markdown, 'Headroom')) {
+    const [quota = '', limit, perAgent, perStage] = cells;
+    const at = headroomCells(Number(limit), Number(perStage), Number(perAgent)).bindsAt;
+    if (at !== undefined) computed.set(quota, at);
+  }
+  const rows = parseMarkdownTableWithLines(markdown, 'First binding quota');
+  if (rows.length === 0) add(0, 'First binding quota has no Binds at table');
+  const listed = new Set<string>();
+  let previous = 0;
+  for (const { line, cells } of rows) {
+    const [quota = '', bindsAt = ''] = cells;
+    listed.add(quota);
+    const expected = computed.get(quota);
+    const documented = parseLeadingNumber(bindsAt);
+    if (expected === undefined) {
+      add(line, `${quota}: no binding row in Headroom`);
+    } else if (documented !== expected) {
+      add(line, `${quota}: binds at ${expected} agents, not ${bindsAt}`);
+    }
+    if (documented !== undefined) {
+      if (documented < previous) add(line, `${quota}: rows are not in order of the agent count`);
+      previous = documented;
+    }
+  }
+  for (const quota of computed.keys()) {
+    if (rows.length > 0 && !listed.has(quota)) add(0, `${quota}: missing from the Binds at table`);
+  }
+  return failures;
+}
+
+/**
+ * Each Guards row: the file must be tracked, and every backticked identifier in the guard cell
+ * must occur in that file. `readFile` returns undefined for an unreadable path.
+ */
+export function checkGuards(
+  file: string,
+  rows: readonly { line: number; cells: string[] }[],
+  facts: RepoFacts,
+  readFile: (path: string) => string | undefined,
+): DocFailure[] {
+  const failures: DocFailure[] = [];
+  if (rows.length === 0)
+    return [{ file, line: 0, kind: 'code-constant', reference: 'no Guards rows' }];
+  for (const { line, cells } of rows) {
+    const path = (cells[2] ?? '').replace(/`/g, '').trim();
+    const source = facts.trackedPaths.has(path) ? readFile(path) : undefined;
+    if (source === undefined) {
+      failures.push({ file, line, kind: 'code-constant', reference: `guard file ${path}` });
+      continue;
+    }
+    for (const m of (cells[0] ?? '').matchAll(/`([A-Za-z_]\w*)`/g)) {
+      if (!source.includes(m[1] as string)) {
+        failures.push({ file, line, kind: 'code-constant', reference: `${m[1]} not in ${path}` });
+      }
+    }
+  }
+  return failures;
 }
 
 /** One `file:line kind reference` line per failure. */

@@ -138,21 +138,21 @@ Scratch files live under `$env:TEMP\hecaton-3-1-4\` and are never committed.
     - Create `docs/operations/load-test-results.md` with the run section layout of the design and no run yet
     - _Requirements: 14.1_
 
-- [ ] 8. Wire the Doc_Reference_Check
+- [x] 8. Wire the Doc_Reference_Check
   - Create `test/synth/operations-docs.test.ts` with the wiring steps 1 to 7 of the design: `RepoFacts` from the repository, the reference and secret checks on every file, the runbook shape check, the index and README checks, the code constant check against the `@hecaton/core` barrel, the headroom check against the `default` scenario templates, the coverage table (K11) and the architecture check
   - Run `pnpm test:synth` and fix every reported failure in the documents
   - _Requirements: 1.1, 1.3, 1.4, 9.2, 9.6, 10.2, 10.3, 10.4, 15.1 to 15.8_
 
-- [ ] 9. The Load_Test
+- [x] 9. The Load_Test
   - [x] 9.1 Add `test/live/pipeline-load.live.test.ts`
     - Implement the flow of the design: skip without the Load_Switch; snapshot and precondition in `beforeAll`; the steps with `planStep`, asynchronous invokes through a pool of at most 20 in-flight calls, the fleet poll for trips, the count query on the Invocation_Store day partition, the settle wait and the metrics of the design's table; `evaluateStep`; the printed lines; the cleanup in `afterAll`
     - The file imports no model invoke command and no `reserveInvocation`
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 13.5, 13.6, 13.7_
-  - [ ] 9.2 Add the static check of the Load_Test
+  - [x] 9.2 Add the static check of the Load_Test
     - Extend `test/synth/operations-docs.test.ts`: `pipeline-load.live.test.ts` imports no `InvokeHarnessCommand`, no `InvokeAgentRuntimeCommand`, no `@aws-sdk/client-bedrock-runtime` and no `reserveInvocation`, and passes `InvocationType: 'Event'` to its `InvokeCommand`
     - _Requirements: 11.3, 11.6_
 
-- [ ] 10. Checkpoint: offline checks
+- [x] 10. Checkpoint: offline checks
   - Run `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth`. All must pass
   - Ask the user if anything is unclear before the AWS run
 
@@ -171,7 +171,7 @@ Scratch files live under `$env:TEMP\hecaton-3-1-4\` and are never committed.
   - _Requirements: 14.1, 14.2, 14.3, 14.4_
 
 - [ ] 13. Definition of done
-  - [ ] 13.1 Record the decisions
+  - [x] 13.1 Record the decisions
     - Append a section per K1 to K12 of the design to `.initial-planning/decisions.md` with the next free Decision_IDs (from D119), and one for any decision taken at a stop gate in tasks 10 or 11
     - _Requirements: 17.2_
   - [ ] 13.2 Update the register
@@ -184,11 +184,13 @@ Scratch files live under `$env:TEMP\hecaton-3-1-4\` and are never committed.
     - Mark P3-9, P3-10 and P3-11 delivered in `.initial-planning/Hecatoncheires.md`, and 3.1-4 delivered in the README status table, `.phase3-planning/phase3-plan.md` (section 2 summary, marker row) and the `architecture.md` Next steps
     - Update `.kiro/steering/product.md` (3.1-4 delivered), `.kiro/steering/structure.md` (`docs/operations/`, the Load_Test, the Doc_Reference_Check) and `.kiro/steering/tech.md` (the `HECATON_LIVE_LOAD` switch)
     - _Requirements: 17.6, 17.7_
-  - [ ] 13.4 Run the final checks
+  - [x] 13.4 Run the final checks
     - Run `pnpm test:synth` (Hygiene_Check and Doc_Reference_Check), then `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test` and `pnpm test`. Each must exit 0. Record the counts in `notes.md`
     - _Requirements: 17.1_
 
 ## Notes
+
+- Status 2026-12-25 (worker D): tasks 6, 11 and 12 are NOT done. They need AWS and the user's approval (task 11 also cost). 13.2 and 13.3 stay unticked: their offline parts are done (decisions D119 to D130; register rows GAP-P3-72 to GAP-P3-78, DEF-P3-47 to DEF-P3-49; G-01 closed with the runbook added to each member row; status docs and steering say delivered except live proof), but the GAP-P3-24 result of task 6, the DEF-P3-21 review of task 12 and the plain delivered marks need the load results. Task 10 and 13.4 ran offline only; the user question of task 10 was not asked.
 
 - Tasks 6 and 11 call AWS and need the user's approval and profile each time. Task 6 is read-only.
 - The property tests map one to one to design Properties 1 to 13.

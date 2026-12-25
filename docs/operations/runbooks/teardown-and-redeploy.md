@@ -1,6 +1,6 @@
 # Tear down and redeploy a stage
 
-Last verified: 2026-12-25, `.kiro/specs/agentcore-runtime-keystone/notes.md` (task 12)
+Last verified: Not yet run end to end.
 
 ## Purpose
 
@@ -21,9 +21,11 @@ A stage is being removed, a stage is being rebuilt, or a deploy fails on a name 
 
 1. Delete the stacks in this order: agent stacks, then the Web stack if it exists, then SharedInfra. This deletes AWS resources.
 
+   Every `cdk` command needs the context of the deploy, because the app refuses to synthesize without `adminEmail` on a stage other than `itest*`. The Web stack exists only with `-c deployWeb=true`, so leave that flag and the Web stack name out when the stage has no Web stack.
+
    ```powershell
-   pnpm --filter @hecaton/examples exec cdk destroy Hecaton-Dev-AgentConfig-TestManaged Hecaton-Dev-AgentConfig-TestRuntime Hecaton-Dev-Web --force
-   pnpm --filter @hecaton/examples exec cdk destroy Hecaton-Dev-SharedInfra --force
+   pnpm --filter @hecaton/examples exec cdk destroy Hecaton-Dev-AgentConfig-TestManaged Hecaton-Dev-AgentConfig-TestRuntime Hecaton-Dev-Web -c stage=dev -c manageConfigRecorder=true -c adminEmail=<admin-email> -c deployWeb=true --force
+   pnpm --filter @hecaton/examples exec cdk destroy Hecaton-Dev-SharedInfra -c stage=dev -c manageConfigRecorder=true -c adminEmail=<admin-email> -c deployWeb=true --force
    ```
 
    On a stage other than `itest*`, AppConfig deletion protection can refuse the SharedInfra delete (GAP-P3-70). The stack then ends in `DELETE_FAILED` on `AppConfigEnvironment`, with the message `Environment ... is actively being used`. Delete the environment with the protection check bypassed, then delete the stack again:
@@ -46,9 +48,15 @@ A stage is being removed, a stage is being rebuilt, or a deploy fails on a name 
    ./scripts/cleanup-retained-resources.ps1 -Stage dev -Account <account-id> -Region us-east-1 -Profile default
    ```
 
-   The script leaves the account Bedrock logging configuration unless you add `-IncludeBedrockLoggingConfig`. It does not touch the retained API Gateway account roles and it does not touch the Invocation_Store table. Check that table, and every other table, by hand (step 4).
+   The script leaves the account Bedrock logging configuration unless you add `-IncludeBedrockLoggingConfig`. It does not touch the retained API Gateway account roles and it does not touch the Invocation_Store table (GAP-P3-75). Delete that table by hand (step 4).
 
-4. Wait for the table deletes, which are asynchronous.
+4. Delete the Invocation_Store table. The stack retains it (`RemovalPolicy.RETAIN`) and the script does not delete it, so a redeploy fails with `already exists` on `hecaton-dev-invocation-store` until it is gone. This deletes the telemetry history. Point-in-time recovery is on, but it goes with the table.
+
+   ```powershell
+   aws dynamodb delete-table --table-name hecaton-dev-invocation-store
+   ```
+
+5. Wait for the table deletes, which are asynchronous.
 
    ```powershell
    aws dynamodb describe-table --table-name hecaton-dev-grant-ledger
@@ -56,7 +64,7 @@ A stage is being removed, a stage is being rebuilt, or a deploy fails on a name 
 
    Expect `ResourceNotFoundException`. Repeat for `hecaton-dev-agent-registry` and `hecaton-dev-invocation-store`.
 
-5. Redeploy with [Deploy or update a stage](./deploy-a-stage.md).
+6. Redeploy with [Deploy or update a stage](./deploy-a-stage.md).
 
 ### Resources that outlive the stacks
 
@@ -72,18 +80,19 @@ A stage is being removed, a stage is being rebuilt, or a deploy fails on a name 
 ```powershell
 aws cloudformation list-stacks --query "StackSummaries[?starts_with(StackName,'Hecaton-Dev-') && StackStatus!='DELETE_COMPLETE'].[StackName,StackStatus]" --output text
 aws cognito-idp list-user-pools --max-results 60 --query "UserPools[?Name=='hecaton-dev-operators'].Id" --output text
+aws dynamodb list-tables --query "TableNames[?starts_with(@,'hecaton-dev-')]" --output text
 aws secretsmanager describe-secret --secret-id hecaton/dev/machine-client
 aws logs describe-log-groups --log-group-name-prefix /aws/bedrock/invocations/dev
 ```
 
-The first command lists nothing, the second prints nothing, and the last two report that the secret and the log group do not exist.
+The first command lists nothing, the second prints nothing, the third prints no `hecaton-dev-` table (grant ledger, agent registry and invocation store are all gone), and the last two report that the secret and the log group do not exist.
 
 ## Recover
 
 - A stack stays in `DELETE_FAILED`: read `aws cloudformation describe-stack-events --stack-name <stack>`, remove the named resource, then delete the stack again. For a Config recorder or a role that is still in use, detach the user first.
-- The redeploy fails with `already exists`: the message names the resource. Delete it by hand if the script does not cover it, and record the gap.
+- The redeploy fails with `already exists`: the message names the resource. Delete it by hand if the script does not cover it (the Invocation_Store table is one, GAP-P3-75), and record the gap.
 - The cleanup removed the wrong stage: the stage name is part of every name it derives, so only that stage is affected. The tables and the pool cannot be restored. Redeploy and onboard the agents again with [Onboard an agent and reconcile grants](./onboard-and-reconcile-grants.md).
 
 ## Related
 
-[Deploy or update a stage](./deploy-a-stage.md), [Run the live tier](./live-tier-run.md), GAP-P3-27, GAP-P3-40, GAP-P3-63, GAP-P3-64, GAP-P3-70, D52, D103.
+[Deploy or update a stage](./deploy-a-stage.md), [Run the live tier](./live-tier-run.md), GAP-P3-27, GAP-P3-40, GAP-P3-63, GAP-P3-64, GAP-P3-70, GAP-P3-75, D52, D103.

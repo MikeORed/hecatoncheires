@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkBindsAt,
   checkCodeConstants,
+  checkGuards,
+  checkRelated,
   checkReferences,
   checkRunbookShape,
   checkSecrets,
@@ -215,5 +218,95 @@ describe('formatFailures', () => {
       { file: 'b.md', line: 0, kind: 'secret', reference: 'y' },
     ]);
     expect(out).toBe('a.md:3 link x.md\nb.md:0 secret y');
+  });
+});
+
+describe('checkBindsAt', () => {
+  const doc = (rows: string): string =>
+    [
+      '## Headroom',
+      '',
+      '| Quota | Limit | Per agent | Per stage |',
+      '| --- | --- | --- | --- |',
+      '| A | 20 | 1 | 0 |',
+      '| B | 1000 | 3 | 14 |',
+      '',
+      '## First binding quota',
+      '',
+      '| Quota | Binds at | Adjustable |',
+      '| --- | --- | --- |',
+      rows,
+    ].join('\n');
+
+  it('accepts the computed counts in order', () => {
+    expect(checkBindsAt('l.md', doc('| A | 21 agents | yes |\n| B | 329 agents | yes |'))).toEqual(
+      [],
+    );
+  });
+
+  it('fails a wrong count, a wrong order and a missing row', () => {
+    const wrong = checkBindsAt('l.md', doc('| A | 21 agents | yes |\n| B | 330 agents | yes |'));
+    expect(wrong.map((f) => f.reference)).toEqual(['B: binds at 329 agents, not 330 agents']);
+    const order = checkBindsAt('l.md', doc('| B | 329 agents | yes |\n| A | 21 agents | yes |'));
+    expect(order.some((f) => f.reference.includes('not in order'))).toBe(true);
+    const missing = checkBindsAt('l.md', doc('| A | 21 agents | yes |'));
+    expect(missing.map((f) => f.reference)).toEqual(['B: missing from the Binds at table']);
+  });
+});
+
+describe('checkGuards', () => {
+  const trackedFacts = facts({ trackedPaths: new Set(['p/a.ts']) });
+  const rows = (guard: string, path = '`p/a.ts`') => [{ line: 5, cells: [guard, 'x', path] }];
+
+  it('accepts a symbol found in a tracked file', () => {
+    expect(
+      checkGuards('l.md', rows('`planIt`'), trackedFacts, () => 'function planIt() {}'),
+    ).toEqual([]);
+  });
+
+  it('fails a missing symbol, an untracked file and an empty table', () => {
+    expect(
+      checkGuards('l.md', rows('`splitIt`'), trackedFacts, () => 'function planIt() {}'),
+    ).toHaveLength(1);
+    expect(
+      checkGuards('l.md', rows('`planIt`', '`p/b.ts`'), trackedFacts, () => 'planIt'),
+    ).toHaveLength(1);
+    expect(checkGuards('l.md', [], trackedFacts, () => '')).toHaveLength(1);
+  });
+});
+
+describe('checkRelated', () => {
+  const body = (related: string): string =>
+    [
+      '# T',
+      '',
+      'Last verified: Not yet run end to end.',
+      '',
+      '## Steps',
+      '',
+      'See GAP-P3-07 and D52.',
+      '',
+      '## Related',
+      '',
+      related,
+    ].join('\n');
+
+  it('accepts IDs that are all listed under Related', () => {
+    expect(checkRelated('r.md', body('GAP-P3-07, D52.'))).toEqual([]);
+  });
+
+  it('fails an ID that is missing under Related', () => {
+    expect(checkRelated('r.md', body('GAP-P3-07.')).map((f) => f.reference)).toEqual([
+      'D52 not under Related',
+    ]);
+  });
+});
+
+describe('checkSecrets key patterns', () => {
+  it('reports access key IDs, JWT-like tokens and the secret key variable', () => {
+    const text =
+      'AKIAABCDEFGHIJKLMNOP\nASIAABCDEFGHIJKLMNOP\neyJhbGciOiJIUzI1NiIsInR5cCI6\nAWS_SECRET_ACCESS_KEY';
+    expect(checkSecrets('f.md', text).map((f) => f.line)).toEqual([1, 2, 3, 4]);
+    expect(checkSecrets('f.md', 'AKIA is a prefix')).toEqual([]);
   });
 });

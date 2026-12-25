@@ -20,8 +20,18 @@ A seed `modelId` changes. `cdk diff` then shows the application inference profil
 
 1. Check that the account can invoke the target model before any seed change. An accepted model agreement and an `AVAILABLE` agreement status do not prove it (DEF-P3-46). On 2026-12-25 the agreements for three 5.x models were accepted and shown as available, and every `Converse` call was still refused with `is not available for this account`.
 
+   Put the request in a file, because Windows PowerShell 5.1 and PowerShell 7.2 and older drop the inner double quotes of an inline JSON argument. `converse.json`:
+
+   ```json
+   {
+     "modelId": "<target-model-id>",
+     "messages": [{ "role": "user", "content": [{ "text": "Say hello." }] }],
+     "inferenceConfig": { "maxTokens": 20 }
+   }
+   ```
+
    ```powershell
-   aws bedrock-runtime converse --model-id <target-model-id> --messages '[{"role":"user","content":[{"text":"Say hello."}]}]' --inference-config '{"maxTokens":20}'
+   aws bedrock-runtime converse --cli-input-json file://converse.json
    ```
 
    Stop if it fails. Do not change the seed.
@@ -38,7 +48,7 @@ A seed `modelId` changes. `cdk diff` then shows the application inference profil
 4. Destroy the agent stacks of the stage. This deletes AWS resources and the telemetry link of the old profiles.
 
    ```powershell
-   pnpm --filter @hecaton/examples exec cdk destroy Hecaton-Dev-AgentConfig-TestManaged Hecaton-Dev-AgentConfig-TestRuntime --force
+   pnpm --filter @hecaton/examples exec cdk destroy Hecaton-Dev-AgentConfig-TestManaged Hecaton-Dev-AgentConfig-TestRuntime -c stage=dev -c manageConfigRecorder=true -c adminEmail=<admin-email> -c deployWeb=true --force
    ```
 
 5. Deploy again, with the command of [Deploy or update a stage](./deploy-a-stage.md).

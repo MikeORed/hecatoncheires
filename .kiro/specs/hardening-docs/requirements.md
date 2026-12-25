@@ -44,7 +44,7 @@ Out of scope: enabling MFA (DEF-P3-31); a real-model load burst or a raise of th
 - **Agent_Registry**: the DynamoDB table `hecaton-{stage}-agent-registry`.
 - **Operating_Policy**: the inline policy `hecaton-operating-policy` on an agent role that the platform modulates (deny by default, grants, deny-all on a trip).
 - **Breaker**: the deny-all trip of one agent, written by the `trip-breaker` use-case.
-- **Re_Arm**: `POST /breakers/{agentId}/rearm`, the `rearm-breaker` use-case.
+- **Re_Arm**: `POST /breakers/rearm` with the JSON body `{ agentId, reason }`, the `rearm-breaker` use-case.
 - **Composite_Alarm**: the per-agent alarm `hecaton-{stage}-{configName}-composite` that triggers the Breaker.
 - **Speed_Alarm**: the Composite_Alarm component that counts records per config per period (P3-5).
 - **Spend_Budget**: the optional daily AI cost budget that SharedInfra creates when the CDK context key `spendBudgetUsd` is set (D104).

@@ -52,8 +52,10 @@ Re-arm rewrites the Operating_Policy from the Grant_Ledger. It is refused while 
 
 Use the re-arm action of the operator UI when it is available, or call the API. This changes AWS state: it rewrites the agent role's policy.
 
+The route is `POST /breakers/rearm` and the agent ID goes in the JSON body. The backslashes keep the double quotes in Windows PowerShell 5.1 and in PowerShell 7.2 and older. In PowerShell 7.3 and later drop the backslashes.
+
 ```powershell
-curl.exe -X POST "<api-url>breakers/<agent-id>/rearm" -H "Authorization: Bearer <access-token>"
+curl.exe -X POST "<api-url>breakers/rearm" -H "Authorization: Bearer <access-token>" -H "Content-Type: application/json" -d '{\"agentId\":\"<agent-id>\",\"reason\":\"<why>\"}'
 ```
 
 ## Verify

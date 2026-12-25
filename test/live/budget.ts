@@ -220,9 +220,6 @@ export const MAX_ALARM_WAITS = 4;
 // DynamoDB, EventBridge, CloudWatch metrics and log ingestion at synthetic-record volume.
 // ---------------------------------------------------------------------------------------------
 
-/** The config whose profile the Load_Test targets (K5). */
-export const LOAD_PROFILE_CONFIG = 'test-managed';
-
 /** Load_Profile (K6): four steps of 60 s at 5, 15, 40 and 100 records per second, 9,600 in total. */
 export const LOAD_PROFILE: readonly LoadStep[] = [
   { ratePerSecond: 5, durationSeconds: 60 },
@@ -275,7 +272,7 @@ export interface LoadUnitPrice {
  * - EventBridge events: 1 per record (billed per 64 KB chunk; one chunk).
  * - PutMetricData requests: 1 per record.
  * - Logs ingestion: 4 KB per record, in GB (handler log lines per record).
- * The Spend_Bound leaves about 0.15 USD under the ceiling, which sets how conservative these can be.
+ * The Spend_Bound leaves about 0.15 USD under the ceiling; the Load_Bound takes all but about 0.027 USD of it, which sets how conservative these can be.
  */
 export const LOAD_UNIT_PRICES: Readonly<
   Record<

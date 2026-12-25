@@ -90,7 +90,7 @@ sequenceDiagram
   end
   T->>T: print one line per step and the Observed_Limit
   T->>C: wait until Composite_Alarm leaves ALARM
-  T->>API: POST /breakers/{agentId}/rearm (if tripped)
+  T->>API: POST /breakers/rearm {agentId, reason} (if tripped)
   T->>API: GET /fleet (armed, grants equal snapshot)
 ```
 
@@ -105,7 +105,7 @@ sequenceDiagram
 | `runbooks/teardown-and-redeploy.md` | `cdk destroy` order; `scripts/cleanup-retained-resources.ps1` and what it removes; the retained user pool and secret (GAP-P3-40); the shared API Gateway account role (GAP-P3-27); the logging configuration (GAP-P3-64); AppConfig deletion protection (GAP-P3-70, `--deletion-protection-check BYPASS`). | 3.4 to 3.7 |
 | `runbooks/onboard-and-reconcile-grants.md` | UI grant and revoke; `packages/api/scripts/onboard-agent-grant.mjs` with every argument and `STAGE`; finding and deleting stale Grant_Ledger and Agent_Registry rows after a rebuild (the 3.1-3b procedure); comparing the Operating_Policy with the ledger; two policy writers (GAP-P3-07). | 4.1 to 4.4 |
 | `runbooks/grant-expiry-sweep.md` | The sweep schedule; the `Cannot read from backfilling global secondary index` log line; recovery when `expiry-index` is ACTIVE (GAP-P3-30). | 4.5 |
-| `runbooks/breaker-trip.md` | Composite_Alarm components per profile and per config, reading `DescribeAlarms` and alarm history, masking, Re_Arm through `POST /breakers/{agentId}/rearm`, refusal while `ALARM` (GAP-P3-15). | 5.1, 5.2 |
+| `runbooks/breaker-trip.md` | Composite_Alarm components per profile and per config, reading `DescribeAlarms` and alarm history, masking, Re_Arm through `POST /breakers/rearm` with the JSON body `{ agentId, reason }`, refusal while `ALARM` (GAP-P3-15). | 5.1, 5.2 |
 | `runbooks/spend-budget-trip.md` | The Budget_Tripper path, reading the budget, account-wide scope (GAP-P3-66), re-arm during a breach (GAP-P3-65), the Budgets reporting delay seen in the Zip_Spike. | 5.3, 5.4 |
 | `runbooks/role-drift.md` | `DriftDetected` (CloudTrail path) and `drift.state-detected` (Config rule path) events, the `wrong-boundary` result (D52, GAP-P3-35), restoring the role from the stack. | 5.5 |
 | `runbooks/model-change.md` | Direct `Converse` access check first; agreement status is not proof (DEF-P3-46); GAP-P3-69 interim procedure; lost record linkage; `MODEL_PRICES` and `INPUT_TOKEN_ESTIMATE` in `test/live/budget.ts`. | 6.1 to 6.6 |

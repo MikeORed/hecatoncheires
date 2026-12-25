@@ -15,7 +15,7 @@ After a change to the platform, an agent harness or the telemetry pipeline that 
 - AWS profile: the default profile, Region `us-east-1`. The run prints the account ID and Region at the start.
 - The account is CDK bootstrapped, has an AWS Config recorder (deploy dev with `-c manageConfigRecorder=true`), and has account Bedrock invocation logging enabled by the `dev` stage. The live stage never writes the logging configuration.
 - `pnpm build` has run.
-- Time: about 55 minutes for the normal run (deploy about 13 minutes, tests about 43 minutes in the 2026-12-25 run). The pipeline load test adds about 30 minutes.
+- Time: about 55 minutes for the normal run (deploy about 13 minutes, tests about 43 minutes in the 2026-12-25 run). The pipeline load test adds an estimate of 15 to 55 minutes (four 60 s steps, a drain and a 150 s settle for each, and up to two 20 minute alarm waits). No run backs the figure yet.
 
 ### Switches
 
