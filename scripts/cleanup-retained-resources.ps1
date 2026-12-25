@@ -12,9 +12,11 @@
   redeployed clean. It is idempotent: resources already gone are skipped, not
   treated as errors.
 
-  Authored against commit: 514fc0dd79d1b6624209feaf79ee2e0e9e7c9818 plus the
-  phase-3-1-closeout working tree (Invocation_Store table, API Gateway account
-  role and AppConfig application steps, GAP-P3-75).
+  Authored against commit: 2e4c7c1b5b22583e9a3dcd45709df3c5fc3f8a72 (the commit
+  that adds the Invocation_Store table, API Gateway account role and AppConfig
+  application steps, GAP-P3-75).
+  Earlier stamp: 514fc0dd79d1b6624209feaf79ee2e0e9e7c9818 plus the
+  phase-3-1-closeout working tree (the same steps, before they were committed).
   Earlier stamp: f7120de8d7919ab3da8cd4c43a5fc8cd0fa4d684 plus the
   cognito-auth-migration working tree (user pool and machine client secret steps).
   Earlier stamp: 4b915781edb0b785575de39f89ec2228e2d53233
