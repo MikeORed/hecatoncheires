@@ -3,23 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { checkReferences, type ReferenceKind, type RepoFacts } from './operations-docs.js';
 
 const FILE = 'docs/operations/runbooks/x.md';
-type Kind = 'link' | 'fragment' | 'script' | 'pnpm-script' | 'register-id' | 'decision-id';
+type Kind = 'link' | 'fragment' | 'script' | 'pnpm-script';
 
 const item = fc.record({
-  kind: fc.constantFrom<Kind>(
-    'link',
-    'fragment',
-    'script',
-    'pnpm-script',
-    'register-id',
-    'decision-id',
-  ),
+  kind: fc.constantFrom<Kind>('link', 'fragment', 'script', 'pnpm-script'),
   ok: fc.boolean(),
   inFence: fc.boolean(),
 });
 
 function text(kind: Kind, ok: boolean, i: number, inFence: boolean): string {
-  const id = String(i).padStart(2, '0');
   switch (kind) {
     case 'link':
       return `see [t](../${ok ? 'ok' : `missing${i}`}.md)`;
@@ -29,10 +21,6 @@ function text(kind: Kind, ok: boolean, i: number, inFence: boolean): string {
       return `run scripts/s${i}.ps1 now`;
     case 'pnpm-script':
       return inFence ? `pnpm name${i}` : `run \`pnpm name${i}\` now`;
-    case 'register-id':
-      return `see GAP-P3-${id}`;
-    case 'decision-id':
-      return `see D${100 + i}`;
   }
 }
 
@@ -42,8 +30,6 @@ describe('Property 2: The reference check reports exactly the unresolved referen
       fc.property(fc.array(item, { maxLength: 30 }), (items) => {
         const tracked = new Set(['docs/operations/ok.md']);
         const rootScripts = new Set<string>();
-        const registerIds = new Set<string>();
-        const decisionIds = new Set<string>();
         const lines: string[] = [];
         const expected: string[] = [];
         items.forEach((it, i) => {
@@ -52,8 +38,6 @@ describe('Property 2: The reference check reports exactly the unresolved referen
           if (it.ok) {
             if (it.kind === 'script') tracked.add(`scripts/s${i}.ps1`);
             if (it.kind === 'pnpm-script') rootScripts.add(`name${i}`);
-            if (it.kind === 'register-id') registerIds.add(`GAP-P3-${String(i).padStart(2, '0')}`);
-            if (it.kind === 'decision-id') decisionIds.add(`D${100 + i}`);
           }
           if (inFence) lines.push('```bash');
           lines.push(text(it.kind, it.ok, i, inFence));
@@ -66,8 +50,8 @@ describe('Property 2: The reference check reports exactly the unresolved referen
           headingSlugs: (p) => (p === 'docs/operations/ok.md' ? new Set(['h']) : undefined),
           rootScripts,
           packageScripts: new Map(),
-          registerIds,
-          decisionIds,
+          registerIds: new Set(),
+          decisionIds: new Set(),
         };
         const got = checkReferences(FILE, lines.join('\n'), facts).map(
           (f: { line: number; kind: ReferenceKind }) => `${f.line}:${f.kind}`,

@@ -4,7 +4,7 @@ export const MANAGE_BEDROCK_LOGGING_CONTEXT_KEY = 'manageBedrockLogging';
 /**
  * CDK context key of the Log_Tap: `-c bedrockLogTapGroup=<log group name>`. The stage subscribes
  * its Enrichment_Lambda to that log group as well as its own, to receive real invocation records
- * while another stage owns the account logging configuration (GAP-P3-63).
+ * while another stage owns the account logging configuration (D103).
  */
 export const BEDROCK_LOG_TAP_CONTEXT_KEY = 'bedrockLogTapGroup';
 
@@ -19,7 +19,7 @@ export function resolveManageBedrockLogging(raw: unknown): boolean {
 /**
  * Throws when an `itest*` stage would own the account Bedrock logging configuration. The
  * configuration is one per account and Region, and an itest teardown deletes the role it names,
- * so dev then gets no invocation records (GAP-P3-63).
+ * so dev then gets no invocation records (D103).
  */
 export function assertLoggingOwner(stage: string, manageBedrockLogging: boolean): void {
   if (manageBedrockLogging && stage.startsWith('itest')) {

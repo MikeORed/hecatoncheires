@@ -240,3 +240,220 @@ D45 by D104 is the only line with no partial hint. The design treats it as a par
 4d. "superseded by" / "reversed by" / "replaced by": one hit, D44 ("Property 5 of the Phase 1 design ... is superseded by the core factory tests"). It refers to a design property, not a decision.
 
 No `Supersedes:` line names a decision as replaced in full. Whether a later decision reverses an earlier one in full without saying so on its `Supersedes:` line has to be read during the decisions conversion; the tool finds only the explicit cases.
+
+## Task 5.5: Open_Items_Doc (2026-12-25)
+
+### Content
+
+`docs/product/open-items.md` holds the sections of design section 6. Source: the three Register tables at the Rollback_Tag, GAP-P3-57 treated as closed.
+
+| Table at the tag | Open_Rows | Omitted (closed by this spec) | Rows in the Open_Items_Doc |
+|---|---|---|---|
+| Phase 2 deferrals (tracked) | 4 | 0 | 4 |
+| Phase 3 deferrals and known gaps (tracked) | 93 | 5 (GAP-P3-72, -73, -75, -76, -78) | 88 |
+| Register groups | 5 (G-02 to G-06; G-01 closed) | 0 | 5 |
+
+One table "Open deferrals and gaps" (92 rows, Register order, Phase 2 first) and one "Groups" table (5 rows). Each Register_ID appears once as a row. Every Register_ID the document names has a row, and every Decision_ID it names is one of D11, D24, D30, D49, D50, D51, D52, D55, D58, D60, D62, D67, D69, D74, D80, D81, D82, D85, D87, D96, D97, D100, D111, D116, D121 (task 5.4 must keep these, or this file needs an edit).
+
+Conversion rules applied:
+
+- "Raised in" dropped; the "Target" column of the groups table dropped (the design layout has none).
+- Status rewritten to one current-state statement starting with `Open.`; no spec name, task or date history. DEF-P3-33: "Open. Accepted on dev; prod is not deployed." GAP-P3-44: "Open. Measured and accepted: ...".
+- `Group` column from the `grouped:` suffix with G-01 removed. GAP-P3-27, GAP-P3-30 and GAP-P3-40 were in G-01 only, so their Group is `-`. GAP-P3-07 and DEF-P3-31 keep G-02.
+- Item, reason and trigger kept, with these edits: spec, task, requirement, property and notes.md references removed (e.g. "Spec E", "task 8.1", "Requirement 10.2", "Property 12", "notes.md Task 3.4"); spec design keys (K1, K7, K8, K14) removed; dated correction notes ("Corrected 2026-12-24, D99 ...") reduced to the current fact; links re-pointed from `../docs/operations/...` to `../operations/...`; the link to `Hecatoncheires.md` and the "Detection limitations" and "services evaluation" section names replaced by a file link to `architecture.md` (no heading fragment, because task 5.3 is rewriting the headings).
+- Triggers that already fired or passed rewritten to the remaining trigger: DEF-P3-01 (Phase 3.1 Runtime work done, second-pattern trigger did not fire), DEF-P3-21 ("A Phase 3.1 or P3-1 finding"), DEF-P3-31 ("Phase 3.1-4 hardening documents"), GAP-P3-35 ("with the Phase 3.1 hardening documents"), GAP-P3-36 (task 8.1 run; the open part is the unverified 60 s period), GAP-P3-40 ("Runbook (3.1-4)").
+- Current facts updated from the working tree: GAP-P3-14 client pin 3.1197.0 (was 3.1194.0 at the tag; `util-dynamodb` still 3.996.11), G-06 shared trigger "the client's version line"; GAP-P3-27 status names the Cleanup_Script role deletion with the active-role and stack-owned skips (task 3.5); GAP-P3-40 status names the Cleanup_Script pool and secret delete; GAP-P3-54 status carries the `spendBudgetUsd` note from the "Next steps" section; GAP-P3-64 status names `-IncludeBedrockLoggingConfig`; GAP-P3-69 status links `model-change.md`.
+- No Register_ID of a closed or omitted row is named: DEF-P3-07 no longer names DEF-P3-10 (closed), GAP-P3-27 no longer names GAP-P3-75 or G-01.
+
+Defined_Terms used (task 5.3's Terms_Section must define each, or the Defined_Term check flags this file): Bus_Rule_Contract, Canonical_Archive, Cleanup_Script, Composite_Alarm, Content_Fields, Detection_Floor, Enriched_Invocations, Enrichment_Lambda, Expiry_Index, Grant_Ledger, Hot_Window, Invocation_Store, Invocation_View, Last_Verified_Line, Load_Bound, Machine_Client, Ops_Bus, Ops_Event, Ops_Event_Envelope, Ops_Events, Platform_Assets, Request_Lookup, Routing_DLQ, Runtime_Seed, Runtime_Tunables, Site_Bucket, Sizing_Script, Speed_Alarm, Spend_Bound, Spend_Budget, Telemetry_Config, Tripped_Guard. "Zip_Spike" was replaced by "a spike on the account".
+
+### Future work
+
+Phase 4 (with the onboarding route), multi-account deployment, the OpenClaw keystone (DEF-P3-01 stays a row), S10, S15, S20, cost allocation tag activation, synth-time warnings, deploy preflight check, and one bullet for the unphased enhancements of `Hecatoncheires.md` (per-instance profiles and breakers, Grafana, shape taxonomy, invocation shim), so they survive the vision fold-in.
+
+TODO.md check (read at the tag). Design section 6 says the logging and preflight items are delivered (D103, 3.1-0). Reading TODO.md and the code:
+
+- Bedrock invocation logging: delivered, and automated beyond the TODO's "document the manual step". The `BedrockLoggingConfig` custom resource in `shared-infra.stack.ts` calls `PutModelInvocationLoggingConfiguration`, `manageBedrockLogging` chooses the owning stage (D103), and `deploy-a-stage.md` and `live-tier-run.md` document it. Not carried.
+- Preflight check: not delivered. 3.1-0 is the "pre-flight hardening" spec (D52: account ID guard, boundary by name), not a deploy preflight. No `preflight` script exists in any `package.json` or `scripts/`. The only read of the logging configuration is `readAccountLogging` in `test/live/global-setup.ts`, for the live tier. No cost tag check exists. Carried as "Deploy preflight check" (Requirement 9.5). This differs from the design text.
+- Cost allocation tag activation and synth-time warnings: open, carried as the design says. `cdk.Annotations.addWarning` appears nowhere under `packages/`.
+
+### Deletions
+
+`git rm TODO.md .phase3-planning/phase3-plan.md` (staged, not committed; the `.phase3-planning/` folder is gone). The first attempt with `git rm -r` was blocked by the tool guard, and the owner approved the two-file `git rm`.
+
+`.initial-planning/` still holds one tracked file, `Hecatoncheires.md`; task 5.3 deletes it. Nothing else remains in that folder.
+
+### Links to TODO.md and .phase3-planning in tracked files outside `.kiro/specs/` (before the delete)
+
+Markdown links:
+
+- `README.md:235`: `[TODO.md](TODO.md)` (task 5.10).
+
+Text mentions in code spans (no link):
+
+- `README.md:27`: `.phase3-planning/phase3-plan.md`, section 2 (task 5.10).
+- `docs/operations/README.md:3`: `.initial-planning/` and `.phase3-planning/` as the home of history and decisions (task 5.10).
+- `.kiro/steering/product.md:29`: `.phase3-planning/phase3-plan.md` section 2 (steering task).
+- `docs/product/architecture.md:270` and `:1021`; `docs/product/decisions.md:513`, `:529`, `:641`, `:822`, `:1033`, `:1036` (tasks 5.3 and 5.4, not edited here).
+- `.initial-planning/Hecatoncheires.md:74`, `:367` (deleted by task 5.3).
+- `semantic-review/2026-12-22-162550-pr-local-phase-3-drift-and-closeout.md:77` (deleted with the `semantic-review` folders).
+
+No code, test, workflow or hook reads either file. `docs/product/README.md` has no link to them and was not edited.
+
+### Register diff (after the Open_Items_Doc)
+
+`node .kiro/specs/phase-3-1-closeout/tools/register-diff.mjs`:
+
+- Register at the tag: 15 / 130 / 6 rows; 4 / 93 / 5 open; total 151 rows, 102 open. Override applied: GAP-P3-57 to closed. No warning.
+- Open_Items_Doc: present, 92 rows, 5 groups.
+- List 1 (Open_Rows missing): 5, all `(expected)`: GAP-P3-72, GAP-P3-73, GAP-P3-75, GAP-P3-76, GAP-P3-78. GAP-P3-57 does not show (closed by the override and omitted).
+- List 2 (rows closed or absent at the tag): 0.
+- List 3 (group members that are not Open_Rows): 0.
+- List 4: unchanged from task 5.1.
+
+## Task 5.4: Decisions_Doc cull (2026-12-25)
+
+### Counts
+
+| | `###` entries | `Dnn` | `Onn` | No ID |
+|---|---|---|---|---|
+| Before (`pre-docs-crush`) | 152 | 131 | 13 | 8 |
+| After (`docs/product/decisions.md`) | 151 | 130 | 13 | 8 |
+
+No heading was renamed, so every existing `decisions.md#...` anchor still resolves. 28 entries gained an `Amended by:` line. One section was added: "Phase 3 scoping answers".
+
+### Dropped (paste into the commit message)
+
+```text
+Dropped decisions (Requirement 8.6):
+- D40 "S18 stays open": superseded by D45 (restated it with the guards and
+  the bound) and D104 (replaced the "no enforcement" part: S18 is closed by
+  the Run_Invocation_Cap, the Spend_Bound and the opt-in Spend_Budget).
+```
+
+Citations of D40 in tracked files outside `.kiro/specs/` (`git grep -n "\bD40\b"`): only `.phase3-planning/phase3-plan.md:51`, which task 5.5 deletes. The one citation inside `decisions.md` (D41: "3 in D40") now points at D45. D45's `Supersedes:` line names D40, and that line is skipped by the ID check. Nothing needs re-pointing in 5.6 or 5.10.
+
+### Judgment of the 5.1 candidates (all kept)
+
+| Candidate | By | Judgment |
+|---|---|---|
+| Keystone section (no ID) | D11, D93 | Partial: placements and the container premise changed; the keystone idea stands |
+| D8 | D14 | Partial: the deferral ended; the positioning stands |
+| D49 | D63 | Partial: usage plan clause only |
+| D50 | D64 | Partial: item 4 only |
+| D48 | D72 | Partial: the `/api/*` routing sentence only |
+| D4 | D83 | Partial: the dev ledger only |
+| D11 | D93 | Partial: container premise only |
+| D16 | D95 | Partial: Runtime agents only |
+| D91 | D102 | Partial: branching only |
+| D45 | D104 | Partial, as the design says: the "no enforcement" decision is replaced, the Detection_Floor account and the per-file guards stand |
+| D93 | D105 | Partial: timing only |
+| D95 | D107, D110 | Partial: condition form and the Runtime_Floor |
+
+Implicit full reversals were looked for in every entry. D40 is the only one: everything it said is restated in D45 or replaced by D104. O12 is overtaken by a register closure, not by a decision, so it is kept with a "Current state" sentence and no `Amended by:` line.
+
+### Kept entries that gained `Amended by:`
+
+| Entry | Amended by | Current rule stated |
+|---|---|---|
+| Grant ledger (no ID) | D17 | No TTL; `expiry-index` and sweep |
+| Permission boundary (no ID) | D52 | Boundary policy has an explicit name |
+| One breaker Lambda (no ID) | D31 | Alarm action is on the Composite_Alarm |
+| Keystone section (no ID) | D11, D93 | Current placements, zip |
+| O4 | D11 | No OpenClaw stack or seed |
+| O5 | D103 | `itest*` may not own logging; Log_Tap |
+| O8 | D21 | Expired rows do not count; extension is DEF-P3-06 |
+| O11 | D41 | Hot reload closed as not planned |
+| D1 | D53, D54 | State shown per config by the `BreakerState` gauge |
+| D2 | D34, D42 | Five rules pinned by the synth test |
+| D4 | D83 | One manual dev repair; still no script |
+| D5 | D41 | Hot reload closed as not planned |
+| D7 | D36, D54 | Three projections enabled; series count not recomputed |
+| D8 | D14 | Evaluation done |
+| D11 | D93 | Zip, no container |
+| D14 | D17 | TTL row is now `build` |
+| D16 | D95 | Condition on `openclaw` and `agentcore-runtime` |
+| D30 | D49 | Cognito `hecaton/read`, no API key |
+| D45 | D104 | S18 closed by two backstops; floor stands |
+| D47 | D104 | Run-wide cap on top of per-file caps |
+| D48 | D72, D85 | `/api/*` function; Web stack opt-in |
+| D49 | D61, D62, D63 | Actor `{kind}:{sub}`; admin not on `itest*`; stage throttling |
+| D50 | D64 | No test client |
+| D90 | D118 | Register is `open-items.md`, open rows only |
+| D91 | D102 | One branch and PR |
+| D93 | D105 | Zip_Spike passed |
+| D94 | D108 | Seven `AGENT_*` variables |
+| D95 | D107, D110 | ARN condition; Runtime_Floor |
+
+### Entries with no ID
+
+- The 8 early decisions are all in force. They stay without an ID under a new `## Early decisions (no ID)` heading, with a one-line note that they are cited by title. Four of them gained `Amended by:` lines (table above).
+- O1 to O13 are decisions of the Phase 2 spec. All 13 are in force and kept under their O IDs, and the section intro now says so. O4, O5, O8 and O11 gained `Amended by:` lines. O12 states that the `DeleteEvent` action was added on 2026-12-21 (the closed register row, no decision). O9's mojibake (`â€¦`) is replaced by `...`. O1 and O6 no longer claim that `architecture.md` holds the key layout note.
+
+### Phase 3 scoping answers
+
+Q1 to Q12 are recorded by in-force decisions (Q1 D14; Q2 D12, D19, D20; Q3 D12; Q4 D17, D18; Q5 D24, D27; Q6 D10; Q7 D11; Q8 D15; Q9 D13, D36; Q10 D37, D41; Q11 D10; Q12 D10). Only Q13 (housekeeping inside the first Phase 3 spec) had no decision. The new section at the end of the file gives Q13 in full and a pointer for each of the others.
+
+### Paths and stale statements
+
+- `Code:` lines that pointed at `.initial-planning/architecture.md` (old lines 237, 281, 814, 885, 1108: D8, D14, D90, D99, D127) now point at `docs/product/architecture.md` or `docs/product/open-items.md`. The six `packages/cdk/bin/app.ts` paths now name `packages/cdk/lib/app/compose-stage.ts`, and the D47 seed path names `packages/examples/seeds/`. Every `Code:` path in the file exists (checked with `Test-Path`; `open-items.md` exists from task 5.5).
+- No `.initial-planning`, `.phase3-planning`, `.kiro/specs` or `Hecatoncheires.md` string is left. The header link to `Hecatoncheires.md` is replaced by `architecture.md` and `open-items.md`, the front matter `parent` by `[[architecture]]`, and the maintenance note now describes the drop and `Amended by:` rules. Evidence that lived in spec folders (D46, D105, D131) is described as kept at the tag `pre-docs-crush`. D130 names `test/fixtures/invocation-logs/`.
+- Stale "None yet" and "not yet deployed" statements were replaced with the delivered code or the 2026-12-24/25 verification: D12, D13, D48, D49, D50, D66, D70, D72, D76, D92 to D98, D99, D104, D106, D118, D127.
+- Every Decision_ID named in the file outside `Supersedes:` and `Amended by:` lines has a `### Dnn:` heading (scripted check).
+
+### For task 5.6: closed Register_IDs still named in decisions.md
+
+These IDs appear outside `Supersedes:`/`Amended by:` lines and are not Open_Rows at the tag, so the register-id check will flag them. Left as written because rewording them is the 5.6 fix:
+
+| Entry | IDs |
+|---|---|
+| D13, D36 | DEF-P2-06 |
+| D23 | DEF-P3-02 |
+| D44 | GAP-P3-02 |
+| D52 | GAP-P3-05, GAP-P3-31, GAP-P3-34 |
+| D53 | DEF-P2-13 |
+| D68 | DEF-P3-32, DEF-P3-34 |
+| D73 | DEF-P3-30 |
+| D80 | DEF-P2-03 |
+| D84 | DEF-P3-35 |
+| D90 | G-01, GAP-P3-37 |
+| D99 | DEF-P2-14, GAP-P3-57, GAP-P3-58, GAP-P3-59, GAP-P3-60 |
+
+### Checks run
+
+- `test/synth/operations-docs.test.ts`: 4 passed, 1 failed, all on register-id findings in `docs/operations/` from the parallel tasks; no finding names `decisions.md`.
+- `test/support/repo-hygiene.test.ts`: 33 passed.
+- Not committed (task 5.6 commits 5.3 to 5.6).
+
+### Not done
+
+- Entries that never had an `Alternatives:` or `Supersedes:` line (the early ones and most of D1 to D41) were not given invented ones. Requirement 8.4 is met for the lines each entry has.
+
+## Task 5.6: Doc_Reference_Check re-pointed (2026-12-25)
+
+### Check changes
+
+- `test/support/operations-docs.ts`: new `IdReference`, `findIdReferences(text)` (Register_IDs `\b(?:DEF|GAP)-P[23]-\d{2}\b` and `\bG-0\d\b`, Decision_IDs `\bD\d{1,3}\b`, lines starting with `Supersedes:` or `Amended by:` skipped, optionally after a list marker or `**`), `checkIdReferences(file, refs, facts)`, `parseRegisterIds(file, markdown)` (first cell of every table row in the Open_Items_Doc; a second row with the same ID fails with kind `register-id`, reference `duplicate <ID>`) and `parseDecisionIds(markdown)` (`### Dnn:` headings outside fences).
+- `checkReferences` no longer checks IDs, so a Markdown file is not reported twice and the `Supersedes:` skip applies everywhere. Its property test (`operations-docs.references.property.test.ts`) lost the `register-id` and `decision-id` kinds; task 5.7 adds the ID property.
+- `test/synth/operations-docs.test.ts`: `RepoFacts.registerIds` from `docs/product/open-items.md` (97 IDs: 92 rows and 5 groups), `decisionIds` from `docs/product/decisions.md` (130). New tests: the ID check over the design's file set (720 files: Code_Tree `.ts/.tsx/.mjs/.js/.ps1` under `packages/`, `test/`, `scripts/`; `README.md`; `docs/**/*.md`; `.kiro/steering/*.md`; `.github/**`; `.kiro/hooks/**`; `.kiro/specs/**` excluded), the five-file `docs/product/` layout, and no `.initial-planning/`, `.phase3-planning/` or `TODO.md` on disk or in the path list. The spec folder and the removed paths are built from segments. The Limits_Doc link and "Verified limits" checks read `docs/product/architecture.md` (they already did since task 5.2; now through a constant).
+- The check's own unit tests build their unknown fixture IDs at runtime (`NO_GAP`, `NO_DECISION`), so the repository scan does not read them. No file is excluded from the ID check besides `.kiro/specs/**`. README.md and `.kiro/steering/product.md` were fixed, not excluded.
+- Coverage tokens `GAP-P3-70` and `GAP-P3-75` removed from the `teardown-and-redeploy.md` row (both closed).
+
+### Findings fixed (80 at the first run, 0 now)
+
+| File | Findings | Fix |
+|---|---|---|
+| `docs/product/decisions.md` | 22 | D13, D36 (DEF-P2-06), D23 (DEF-P3-02), D44 (GAP-P3-02, heading and text), D52 (GAP-P3-31, -34, -05), D53 (DEF-P2-13), D68 (DEF-P3-32, -34), D73 (DEF-P3-30), D80 (DEF-P2-03), D84 (DEF-P3-35), D90 (G-01 twice, GAP-P3-37), D99 (DEF-P2-14, GAP-P3-57, -58, -59, -60) reworded to describe the closed item. D44's heading is now "The Phase 1 event mapper is dropped"; no file links its anchor. |
+| `docs/operations/runbooks/*.md` | 12 | Closed IDs dropped from body and Related lines: GAP-P3-70 (deploy, live-tier, teardown), GAP-P3-63, -71 (live-tier), GAP-P3-63, -75 (teardown), DEF-P3-34 (onboard), DEF-P3-32 (operator-access). |
+| Code comments and test titles | 18 | GAP-P3-63 replaced by D103 (the decision that closed it) in `compose-stage.ts`, `bedrock-logging.ts` (2), `telemetry-pipeline.construct.ts`, `shared-infra.stack.ts`, `telemetry-pipeline.construct.test.ts` (describe title), `detection-and-speed.live.test.ts` (2), `global-setup.ts`, `live-guard.ts`, `live-guard.test.ts` (describe title). DEF-P2-02 dropped in `agent-identity.construct.ts` and its test header. GAP-P3-57 dropped in `auth.live.test.ts`. `cleanup-retained-resources.ps1`: GAP-P3-75 dropped from the header (stamp unchanged), GAP-P3-70 replaced by "AppConfig deletion protection". |
+| `README.md` | 11 | ID parentheticals removed from the status paragraph and the live-tier section (DEF-P3-32, -34, -35, -47, -48, GAP-P3-57, -58, -62, -63). |
+| `.kiro/steering/product.md`, `tech.md` | 5 | GAP-P3-62, GAP-P3-63, DEF-P3-47, DEF-P3-48 removed. |
+| Check tests (`operations-docs.test.ts`, synth test) | 12 | Fixture IDs built at runtime; `G-01` and `DEF-P2-01` fixtures changed to open IDs; coverage tokens above. |
+
+No Decision_ID finding outside the fixtures: nothing outside `.kiro/specs/` cites D40, and the wider `\bD\d{1,3}\b` pattern found no false hit in the Code_Tree.
+
+### Checks run
+
+- `pnpm typecheck:test` exit 0; `eslint` and `prettier --write` on the four check files clean.
+- `pnpm test:synth` (run-and-capture): 50 files, 401 tests passed (392 before; +6 example tests in `operations-docs.test.ts`, +3 synth tests).
+- Core was not rebuilt: this task changed no core source.

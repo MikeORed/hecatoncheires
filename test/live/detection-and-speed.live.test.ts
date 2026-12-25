@@ -16,7 +16,7 @@
  *
  * One real harness invocation at the end (1 of MAX_HARNESS_INVOCATIONS) reads the real
  * LogDeliveryLagMs datum. It is the only model spend of this file. It runs only with
- * `HECATON_LIVE_LOG_TAP=1`, which subscribes the live stage to the owner's log group (GAP-P3-63).
+ * `HECATON_LIVE_LOG_TAP=1`, which subscribes the live stage to the owner's log group (D103).
  *
  * Budget (./budget.ts): records are counted when sent (25 + 1 + 1 = 27 of MAX_SYNTHETIC_RECORDS).
  * Waits for an alarm to change state are counted when they start (enter ALARM, leave ALARM, enter
@@ -561,7 +561,7 @@ describe('detection and speed (live)', () => {
         // Step 6. One real harness invocation. Its log record reaches the pipeline through the
         // Log_Tap on the Logging_Owner_Stage's log group, so the LogDeliveryLagMs datum is the real
         // delivery lag. The live stage does not own account logging, so without the Log_Tap its
-        // own log group gets no record and the step is skipped (GAP-P3-63).
+        // own log group gets no record and the step is skipped (D103).
         if (isLiveLogTapEnabled(process.env)) {
           const invokeStartedAtMs = Date.now();
           await invokeHarnessOnce();

@@ -83,7 +83,7 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    * Log_Tap: the name of another stage's Invocation_Log_Group, already validated by
    * `resolveLogTap`. The Enrichment_Lambda is subscribed to it as well, so a stage that does not
    * own logging still receives real invocation records. Records of other stages' profiles are
-   * skipped as `unknown-profile` (GAP-P3-63).
+   * skipped as `unknown-profile` (D103).
    * @default - no Log_Tap
    */
   bedrockLogTapGroupName?: string;

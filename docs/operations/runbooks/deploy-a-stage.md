@@ -75,4 +75,4 @@ Every stack is `CREATE_COMPLETE` or `UPDATE_COMPLETE`. The smoke check passes: e
 
 ## Related
 
-[Service limits](../service-limits.md), GAP-P3-61, GAP-P3-69, GAP-P3-70, D85, D100, D103, D104.
+[Service limits](../service-limits.md), GAP-P3-61, GAP-P3-69, D85, D100, D103, D104.

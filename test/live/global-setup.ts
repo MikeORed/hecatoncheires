@@ -108,7 +108,7 @@ const LOG_GROUP_NAME = /^[A-Za-z0-9_\-/.#]{1,512}$/;
 
 /**
  * Context for deploy and destroy. A low speed threshold keeps the burst within the budget.
- * `logTapGroup` adds the Log_Tap (GAP-P3-63); destroy does not need it.
+ * `logTapGroup` adds the Log_Tap (D103); destroy does not need it.
  */
 export function contextArgs(
   stage: string,

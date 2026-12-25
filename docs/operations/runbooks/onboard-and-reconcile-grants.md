@@ -105,4 +105,4 @@ Expect a model answer. For a Runtime agent, call the runtime with a SigV4 reques
 
 ## Related
 
-[Respond to a breaker trip](./breaker-trip.md), [Change the model of a binding](./model-change.md), GAP-P3-07, GAP-P3-69, DEF-P3-34.
+[Respond to a breaker trip](./breaker-trip.md), [Change the model of a binding](./model-change.md), GAP-P3-07, GAP-P3-69.

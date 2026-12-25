@@ -214,7 +214,7 @@ describe('TelemetryPipeline construct', () => {
   });
 });
 
-describe('TelemetryPipeline Log_Tap (GAP-P3-63)', () => {
+describe('TelemetryPipeline Log_Tap (D103)', () => {
   const TAP = '/aws/bedrock/invocations/dev';
   const tapped = synth(false, undefined, CONFIG_JSON, TAP);
 

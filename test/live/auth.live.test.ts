@@ -247,7 +247,7 @@ const WANTED_ACTIONS = ['granted', 'revoked'] as const;
  * Reads the queue until a GrantChanged event of each wanted action (granted, revoked) for the
  * grant has arrived, or the timeout passes. Events are keyed by action and the first one seen is
  * kept, so a redelivered message (the loop does not delete what it reads) or a duplicate
- * EventBridge delivery cannot stand in for the missing action (GAP-P3-57).
+ * EventBridge delivery cannot stand in for the missing action.
  */
 async function collectGrantEvents(
   queueUrl: string,

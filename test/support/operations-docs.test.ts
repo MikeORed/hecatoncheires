@@ -7,19 +7,26 @@ import {
   checkReferences,
   checkRunbookShape,
   checkSecrets,
+  checkIdReferences,
   countResources,
+  findIdReferences,
   formatFailures,
   githubSlug,
   headingSlugs,
   headroomCells,
   parseLeadingNumber,
+  parseDecisionIds,
   parseMarkdownTable,
+  parseRegisterIds,
   renderMarkdownTable,
   RUNBOOK_SECTIONS,
   type RepoFacts,
 } from './operations-docs.js';
 
 const FILE = 'docs/operations/runbooks/x.md';
+/** IDs that resolve nowhere, joined at runtime so the repository ID check skips them. */
+const NO_GAP = ['GAP', 'P3', '99'].join('-');
+const NO_DECISION = ['D', '999'].join('');
 
 function facts(overrides: Partial<RepoFacts> = {}): RepoFacts {
   return {
@@ -32,7 +39,7 @@ function facts(overrides: Partial<RepoFacts> = {}): RepoFacts {
       path === 'docs/operations/service-limits.md' ? new Set(['quota-inventory']) : undefined,
     rootScripts: new Set(['test:synth', 'build']),
     packageScripts: new Map([['@hecaton/examples', new Set(['synth'])]]),
-    registerIds: new Set(['GAP-P3-24', 'G-01']),
+    registerIds: new Set(['GAP-P3-24', 'G-02']),
     decisionIds: new Set(['D104']),
     ...overrides,
   };
@@ -89,15 +96,69 @@ describe('checkReferences', () => {
     expect(kinds('pnpm nope outside code')).toEqual([]);
   });
 
-  it('checks register and decision IDs', () => {
-    expect(kinds('GAP-P3-24 and G-01')).toEqual([]);
-    expect(kinds('GAP-P3-99 and G-02 and DEF-P2-01')).toEqual([
-      '1:register-id',
-      '1:register-id',
-      '1:register-id',
+  it('leaves register and decision IDs to the ID check', () => {
+    expect(kinds(`${NO_GAP} and ${NO_DECISION}`)).toEqual([]);
+  });
+});
+
+describe('findIdReferences and checkIdReferences', () => {
+  const ids = (text: string): string[] =>
+    findIdReferences(text).map((r) => `${r.line}:${r.kind}:${r.id}`);
+
+  it('finds register and decision IDs in order, with their lines', () => {
+    expect(ids('GAP-P3-24 and D7\nDEF-P2-09, G-02 and D104')).toEqual([
+      '1:register-id:GAP-P3-24',
+      '1:decision-id:D7',
+      '2:register-id:DEF-P2-09',
+      '2:register-id:G-02',
+      '2:decision-id:D104',
     ]);
-    expect(kinds('D104')).toEqual([]);
-    expect(kinds('D999')).toEqual(['1:decision-id']);
+  });
+
+  it('ignores near misses', () => {
+    expect(ids('#D1D5DB, D1234, GAP-P4-01, GAP-P3-1, G-10, XD12, D12x')).toEqual([]);
+  });
+
+  it('skips Supersedes and Amended by lines', () => {
+    const text = `Supersedes: D45\nAmended by: D104, D107\n- **Supersedes:** D9\nSee ${NO_DECISION}`;
+    expect(ids(text)).toEqual([`4:decision-id:${NO_DECISION}`]);
+  });
+
+  it('reports each unknown ID on its line', () => {
+    const refs = findIdReferences(`GAP-P3-24 and ${NO_GAP}\nD104 and ${NO_DECISION}`);
+    expect(checkIdReferences(FILE, refs, facts())).toEqual([
+      { file: FILE, line: 1, kind: 'register-id', reference: NO_GAP },
+      { file: FILE, line: 2, kind: 'decision-id', reference: NO_DECISION },
+    ]);
+  });
+});
+
+describe('parseRegisterIds and parseDecisionIds', () => {
+  const OPEN_ITEMS = 'docs/product/open-items.md';
+
+  it('reads the first column of every table and fails on a duplicate', () => {
+    const md = [
+      '## Open deferrals and gaps',
+      '| ID | Item |',
+      '| --- | --- |',
+      '| DEF-P2-09 | a |',
+      `| GAP-P3-07 | b, see ${NO_GAP} |`,
+      '## Groups',
+      '| Group | Name |',
+      '| --- | --- |',
+      '| G-02 | c |',
+      '| GAP-P3-07 | again |',
+    ].join('\n');
+    const { ids, failures } = parseRegisterIds(OPEN_ITEMS, md);
+    expect([...ids]).toEqual(['DEF-P2-09', 'GAP-P3-07', 'G-02']);
+    expect(failures).toEqual([
+      { file: OPEN_ITEMS, line: 10, kind: 'register-id', reference: 'duplicate GAP-P3-07' },
+    ]);
+  });
+
+  it('reads Dnn headings only', () => {
+    const md = '### D1: a\n### D104: b\n### O4: c\n## D5: d\n```md\n### D9: e\n```\nD7';
+    expect([...parseDecisionIds(md)]).toEqual(['D1', 'D104']);
   });
 });
 

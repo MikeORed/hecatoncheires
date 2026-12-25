@@ -40,7 +40,7 @@ export function isLiveWebEnabled(env: LiveEnv): boolean {
 export const LIVE_LOG_TAP_VARIABLE = 'HECATON_LIVE_LOG_TAP';
 /**
  * True only when `HECATON_LIVE_LOG_TAP` is exactly `1`. The live stage then subscribes to the
- * Logging_Owner_Stage's log group (Log_Tap, GAP-P3-63), and the real-invocation step of
+ * Logging_Owner_Stage's log group (Log_Tap, D103), and the real-invocation step of
  * `detection-and-speed.live.test.ts` runs.
  */
 export function isLiveLogTapEnabled(env: LiveEnv): boolean {

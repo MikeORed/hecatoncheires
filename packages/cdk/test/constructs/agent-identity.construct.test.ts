@@ -5,7 +5,7 @@ import { AgentIdentity } from '../../lib/constructs/agent-identity.construct.js'
 import type { AgentIdentityProps } from '../../lib/constructs/agent-identity.construct.js';
 
 // ---------------------------------------------------------------------------
-// AgentCoreMemory floor statements (DEF-P2-02)
+// AgentCoreMemory floor statements
 // Validates: pre-phase-3-cleanup Requirements 3.1, 3.2, 3.3, 3.4
 //
 // The managed harness calls bedrock-agentcore:DeleteEvent after a guardrail

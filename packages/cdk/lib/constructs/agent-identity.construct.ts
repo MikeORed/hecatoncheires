@@ -269,7 +269,7 @@ export class AgentIdentity extends Construct {
               // AgentCore Memory every turn, so without this the harness cannot
               // complete an invocation (observed: AccessDenied on ListEvents).
               // When a guardrail blocks a request, the managed harness rewrites the
-              // blocked message in memory and calls DeleteEvent (DEF-P2-02).
+              // blocked message in memory and calls DeleteEvent.
               // Scoped to this stage's memory resources by naming convention.
               new iam.PolicyStatement({
                 sid: 'AgentCoreMemory',

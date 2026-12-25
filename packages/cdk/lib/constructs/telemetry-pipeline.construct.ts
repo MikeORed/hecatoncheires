@@ -51,7 +51,7 @@ export interface TelemetryPipelineProps {
   invocationLogGroup: logs.ILogGroup;
   /**
    * Log_Tap: the name of another stage's Invocation_Log_Group in the same account. A second
-   * Subscription_Filter on it sends its records to the Enrichment_Lambda too (GAP-P3-63). The
+   * Subscription_Filter on it sends its records to the Enrichment_Lambda too (D103). The
    * filter belongs to this stack and is deleted with it.
    * @default - no Log_Tap
    */

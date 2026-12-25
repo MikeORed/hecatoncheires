@@ -65,4 +65,4 @@ The output shows the configuration you set. A sign-in asks for the one-time code
 
 ## Related
 
-[Deploy or update a stage](./deploy-a-stage.md), DEF-P3-31, DEF-P3-32, GAP-P3-40, D49.
+[Deploy or update a stage](./deploy-a-stage.md), DEF-P3-31, GAP-P3-40, D49.

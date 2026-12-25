@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import {
@@ -13,17 +13,21 @@ import {
   checkBindsAt,
   checkCodeConstants,
   checkGuards,
+  checkIdReferences,
   checkReferences,
   checkRelated,
   checkRunbookShape,
   checkSecrets,
   countResources,
+  findIdReferences,
   formatFailures,
   headingSlugs,
   headroomCells,
+  parseDecisionIds,
   parseLeadingNumber,
   parseMarkdownTable,
   parseMarkdownTableWithLines,
+  parseRegisterIds,
   type DocFailure,
   type QuotaRow,
   type RepoFacts,
@@ -43,6 +47,39 @@ const INDEX = `${OPERATIONS_DIR}/README.md`;
 const LIMITS = `${OPERATIONS_DIR}/service-limits.md`;
 const RUNBOOK_DIR = `${OPERATIONS_DIR}/runbooks/`;
 const LOAD_TEST = 'test/live/pipeline-load.live.test.ts';
+const PRODUCT_DIR = 'docs/product';
+const ARCHITECTURE = `${PRODUCT_DIR}/architecture.md`;
+const DECISIONS = `${PRODUCT_DIR}/decisions.md`;
+const OPEN_ITEMS = `${PRODUCT_DIR}/open-items.md`;
+const PRODUCT_FILES = [
+  'README.md',
+  'architecture.md',
+  'decisions.md',
+  'diagrams.md',
+  'open-items.md',
+];
+/** The spec folder. Its files are working notes, not documents the checks hold to. */
+const SPEC_DIR = ['.kiro', 'specs', ''].join('/');
+/** Removed planning locations, built from segments so this source names no such path. */
+const REMOVED_PATHS = [
+  ['.initial', 'planning'].join('-'),
+  ['.phase3', 'planning'].join('-'),
+  ['TODO', 'md'].join('.'),
+];
+
+/** Code_Tree files and the Markdown, workflow and hook files whose IDs must resolve. */
+function idCheckFiles(paths: readonly string[]): string[] {
+  return paths.filter(
+    (p) =>
+      !p.startsWith(SPEC_DIR) &&
+      (/^(?:packages|test|scripts)\/.*\.(?:ts|tsx|mjs|js|ps1)$/.test(p) ||
+        p === 'README.md' ||
+        /^docs\/.*\.md$/.test(p) ||
+        /^\.kiro\/steering\/[^/]+\.md$/.test(p) ||
+        p.startsWith('.github/') ||
+        p.startsWith('.kiro/hooks/')),
+  );
+}
 
 const read = (path: string): string => readFileSync(join(REPO_ROOT, path), 'utf-8');
 
@@ -75,16 +112,8 @@ function buildFacts(paths: readonly string[]): RepoFacts {
     if (manifest === 'package.json') rootScripts = scripts;
     else if (json.name) packageScripts.set(json.name, scripts);
   }
-  const architecture = read('docs/product/architecture.md');
-  const registerIds = new Set(
-    [...architecture.matchAll(/^\| ((?:DEF|GAP)-P[23]-\d{2}|G-\d{2}) \|/gm)].map(
-      (m) => m[1] as string,
-    ),
-  );
-  const decisions = read('docs/product/decisions.md');
-  const decisionIds = new Set(
-    [...decisions.matchAll(/^### (D\d{2,3}):/gm)].map((m) => m[1] as string),
-  );
+  const registerIds = parseRegisterIds(OPEN_ITEMS, read(OPEN_ITEMS)).ids;
+  const decisionIds = parseDecisionIds(read(DECISIONS));
   const cache = new Map<string, ReadonlySet<string> | undefined>();
   const slugsOf = (path: string): ReadonlySet<string> | undefined => {
     if (!cache.has(path)) {
@@ -280,8 +309,6 @@ const COVERAGE: Readonly<Record<string, readonly string[]>> = {
     'GAP-P3-40',
     'GAP-P3-27',
     'GAP-P3-64',
-    'GAP-P3-70',
-    'GAP-P3-75',
     'BYPASS',
     'invocation-store',
     'delete-table',
@@ -419,19 +446,19 @@ describe('Doc_Reference_Check (operations documents)', () => {
       }
     }
 
-    // Architecture: no table under "Verified limits", and a link to the Limits_Doc.
-    const architecture = read('docs/product/architecture.md');
+    // Architecture_Doc: no table under "Verified limits", and a link to the Limits_Doc.
+    const architecture = read(ARCHITECTURE);
     if (parseMarkdownTable(architecture, 'Verified limits').length > 0) {
       failures.push({
-        file: 'docs/product/architecture.md',
+        file: ARCHITECTURE,
         line: 0,
         kind: 'link',
         reference: 'Verified limits still holds a table',
       });
     }
-    if (!linkedPaths('docs/product/architecture.md', architecture).has(LIMITS)) {
+    if (!linkedPaths(ARCHITECTURE, architecture).has(LIMITS)) {
       failures.push({
-        file: 'docs/product/architecture.md',
+        file: ARCHITECTURE,
         line: 0,
         kind: 'link',
         reference: `missing link to ${LIMITS}`,
@@ -439,6 +466,34 @@ describe('Doc_Reference_Check (operations documents)', () => {
     }
 
     expect(formatFailures(failures)).toBe('');
+  });
+
+  it('resolves every Register_ID in the Open_Items_Doc and every Decision_ID in the Decisions_Doc', () => {
+    const failures: DocFailure[] = [...parseRegisterIds(OPEN_ITEMS, read(OPEN_ITEMS)).failures];
+    const files = idCheckFiles(paths);
+    expect(files).toContain('README.md');
+    expect(files).toContain(OPEN_ITEMS);
+    for (const file of files) {
+      failures.push(...checkIdReferences(file, findIdReferences(read(file)), facts));
+    }
+    expect(formatFailures(failures)).toBe('');
+  });
+
+  it('holds exactly the five product documents in docs/product', () => {
+    const product = paths
+      .filter((p) => p.startsWith(`${PRODUCT_DIR}/`))
+      .map((p) => p.slice(PRODUCT_DIR.length + 1));
+    expect(product.sort()).toEqual([...PRODUCT_FILES].sort());
+  });
+
+  it('has none of the removed planning folders or files', () => {
+    for (const removed of REMOVED_PATHS) {
+      expect(existsSync(join(REPO_ROOT, removed)), removed).toBe(false);
+      expect(
+        paths.filter((p) => p === removed || p.startsWith(`${removed}/`)),
+        removed,
+      ).toEqual([]);
+    }
   });
 
   it('keeps every Applied cell and Default cell non-empty in the Quota_Inventory', () => {

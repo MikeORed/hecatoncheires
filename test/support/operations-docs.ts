@@ -146,9 +146,6 @@ const PNPM_BUILT_INS = new Set([
   'store',
   'config',
 ]);
-const REGISTER_ID = /\b(?:(?:DEF|GAP)-P[23]-\d{2}|G-\d{2})\b/g;
-const DECISION_ID = /\bD\d{2,3}\b/g;
-
 function pathExists(facts: RepoFacts, path: string): boolean {
   if (facts.trackedPaths.has(path)) return true;
   const prefix = path.endsWith('/') ? path : `${path}/`;
@@ -179,7 +176,10 @@ function pnpmFailures(text: string, facts: RepoFacts): string[] {
   return bad;
 }
 
-/** Links, fragments, script paths, `pnpm` scripts, register IDs and decision IDs, line by line. */
+/**
+ * Links, fragments, script paths and `pnpm` scripts, line by line. Register_IDs and Decision_IDs
+ * are checked by {@link checkIdReferences} over a wider file set.
+ */
 export function checkReferences(file: string, markdown: string, facts: RepoFacts): DocFailure[] {
   const failures: DocFailure[] = [];
   const own = headingSlugs(markdown);
@@ -221,14 +221,90 @@ export function checkReferences(file: string, markdown: string, facts: RepoFacts
     for (const text of pnpmText) {
       for (const bad of pnpmFailures(text, facts)) add('pnpm-script', bad);
     }
-    for (const m of masked.matchAll(REGISTER_ID)) {
-      if (!facts.registerIds.has(m[0])) add('register-id', m[0]);
-    }
-    for (const m of masked.matchAll(DECISION_ID)) {
-      if (!facts.decisionIds.has(m[0])) add('decision-id', m[0]);
-    }
   });
   return failures;
+}
+
+/** One Register_ID or Decision_ID named in a file, with its 1-based line. */
+export interface IdReference {
+  readonly kind: 'register-id' | 'decision-id';
+  readonly id: string;
+  readonly line: number;
+}
+
+const REGISTER_ID = /\b(?:DEF|GAP)-P[23]-\d{2}\b|\bG-0\d\b/g;
+const DECISION_ID = /\bD\d{1,3}\b/g;
+/** A Decisions_Doc line that names earlier or later decisions by design, not as a reference. */
+const DECISION_LINK_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:Supersedes|Amended by):/;
+
+/** Register_IDs and Decision_IDs in one file's text. Skips `Supersedes:` and `Amended by:` lines. */
+export function findIdReferences(text: string): IdReference[] {
+  const refs: IdReference[] = [];
+  text.split(/\r?\n/).forEach((lineText, index) => {
+    if (DECISION_LINK_LINE.test(lineText)) return;
+    const line = index + 1;
+    const found: { at: number; ref: IdReference }[] = [];
+    for (const m of lineText.matchAll(REGISTER_ID)) {
+      found.push({ at: m.index ?? 0, ref: { kind: 'register-id', id: m[0], line } });
+    }
+    for (const m of lineText.matchAll(DECISION_ID)) {
+      found.push({ at: m.index ?? 0, ref: { kind: 'decision-id', id: m[0], line } });
+    }
+    found.sort((a, b) => a.at - b.at);
+    refs.push(...found.map((f) => f.ref));
+  });
+  return refs;
+}
+
+/** One failure per reference whose ID is not in the Open_Items_Doc or the Decisions_Doc. */
+export function checkIdReferences(
+  file: string,
+  refs: readonly IdReference[],
+  facts: Pick<RepoFacts, 'registerIds' | 'decisionIds'>,
+): DocFailure[] {
+  return refs
+    .filter((r) => !(r.kind === 'register-id' ? facts.registerIds : facts.decisionIds).has(r.id))
+    .map((r) => ({ file, line: r.line, kind: r.kind, reference: r.id }));
+}
+
+const REGISTER_ID_CELL = /^(?:(?:DEF|GAP)-P[23]-\d{2}|G-0\d)$/;
+
+/**
+ * Register_IDs from the first column of every table row in the Open_Items_Doc. A second row with
+ * the same ID fails with kind `register-id` on its line.
+ */
+export function parseRegisterIds(
+  file: string,
+  markdown: string,
+): { readonly ids: ReadonlySet<string>; readonly failures: DocFailure[] } {
+  const ids = new Set<string>();
+  const failures: DocFailure[] = [];
+  scanLines(markdown).forEach((info, index) => {
+    if (info.inFence || !info.text.trim().startsWith('|')) return;
+    const first = (splitRow(info.text)[0] ?? '').replace(/`/g, '').trim();
+    if (!REGISTER_ID_CELL.test(first)) return;
+    if (ids.has(first)) {
+      failures.push({
+        file,
+        line: index + 1,
+        kind: 'register-id',
+        reference: `duplicate ${first}`,
+      });
+    }
+    ids.add(first);
+  });
+  return { ids, failures };
+}
+
+/** Decision_IDs from the `### Dnn:` headings of the Decisions_Doc. */
+export function parseDecisionIds(markdown: string): Set<string> {
+  const ids = new Set<string>();
+  for (const info of scanLines(markdown)) {
+    if (info.inFence) continue;
+    const m = /^### (D\d{1,3}):/.exec(info.text);
+    if (m) ids.add(m[1] as string);
+  }
+  return ids;
 }
 
 const LAST_VERIFIED = /^Last verified: (?:\d{4}-\d{2}-\d{2}, \S.*|Not yet run end to end\.)$/;

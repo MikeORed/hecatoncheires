@@ -85,7 +85,7 @@ export function composeStage(app: App, options: ComposeStageOptions): ComposedSt
 
   // --- Bedrock logging management switch (defaults to managed) ---
   // CLI `-c manageBedrockLogging=false` arrives as the string 'false'. An itest* stage must pass
-  // it, because the configuration is one per account and Region (GAP-P3-63).
+  // it, because the configuration is one per account and Region (D103).
   const manageBedrockLogging = resolveManageBedrockLogging(
     app.node.tryGetContext(MANAGE_BEDROCK_LOGGING_CONTEXT_KEY),
   );

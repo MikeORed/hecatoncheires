@@ -28,7 +28,7 @@ A stage is being removed, a stage is being rebuilt, or a deploy fails on a name 
    pnpm --filter @hecaton/examples exec cdk destroy Hecaton-Dev-SharedInfra -c stage=dev -c manageConfigRecorder=true -c adminEmail=<admin-email> -c deployWeb=true --force
    ```
 
-   On a stage other than `itest*`, AppConfig deletion protection can refuse the SharedInfra delete (GAP-P3-70). The stack then ends in `DELETE_FAILED` on `AppConfigEnvironment`, with the message `Environment ... is actively being used`. Delete the environment with the protection check bypassed, then delete the stack again:
+   On a stage other than `itest*`, AppConfig deletion protection can refuse the SharedInfra delete. The stack then ends in `DELETE_FAILED` on `AppConfigEnvironment`, with the message `Environment ... is actively being used`. Delete the environment with the protection check bypassed, then delete the stack again:
 
    ```powershell
    aws appconfig delete-environment --application-id <app-id> --environment-id <env-id> --deletion-protection-check BYPASS
@@ -67,7 +67,7 @@ A stage is being removed, a stage is being rebuilt, or a deploy fails on a name 
 | Operator user pool and its domain prefix (GAP-P3-40) | Retained on dev and prod so user accounts survive a delete. A redeploy then fails because the domain prefix is taken. | The script deletes the pool and the machine client secret. Do this only when the operators can be created again. |
 | API Gateway account role `...ApiGatewayCloudWatchRole...` (GAP-P3-27) | `AWS::ApiGateway::Account` is one setting per account and Region. CDK keeps the role. | The script deletes the stage's roles except the one the account setting names, because another stage's API logging may run through it, and except any role the SharedInfra stack still owns. |
 | Account Bedrock invocation logging configuration (GAP-P3-64) | The configuration is account state. A dev teardown leaves it naming a deleted role and log group, so no stage receives records. | Redeploy dev, or pass `-IncludeBedrockLoggingConfig` when the account should have no logging. Never run it while another stage reads through a Log_Tap. |
-| AppConfig environment, on stages other than `itest*` (GAP-P3-70) | Account deletion protection of 60 minutes refuses a delete after a recent read. | The bypass command in step 1, or the script, which deletes the application `hecaton-{stage}-platform` with its environments and profiles when the SharedInfra stack is gone or in `DELETE_FAILED`. |
+| AppConfig environment, on stages other than `itest*` | Account deletion protection of 60 minutes refuses a delete after a recent read. | The bypass command in step 1, or the script, which deletes the application `hecaton-{stage}-platform` with its environments and profiles when the SharedInfra stack is gone or in `DELETE_FAILED`. |
 
 ## Verify
 
@@ -89,4 +89,4 @@ The first command lists nothing, the second prints nothing, the third prints no 
 
 ## Related
 
-[Deploy or update a stage](./deploy-a-stage.md), [Run the live tier](./live-tier-run.md), GAP-P3-27, GAP-P3-40, GAP-P3-63, GAP-P3-64, GAP-P3-70, GAP-P3-75, D52, D103.
+[Deploy or update a stage](./deploy-a-stage.md), [Run the live tier](./live-tier-run.md), GAP-P3-27, GAP-P3-40, GAP-P3-64, D52, D103.

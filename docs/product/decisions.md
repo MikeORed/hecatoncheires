@@ -1,22 +1,26 @@
 ---
 tags: [core/project, topic/ai, topic/aws, topic/cdk, topic/architecture]
 created: 2026-08-26
-parent: '[[Hecatoncheires]]'
+parent: '[[architecture]]'
 status: Active
 ---
 
 > [!note] Maintaining this document
 > The copy in this repository is the one to edit. The Obsidian vault copy is a read-only archive and is no longer synchronised.
 >
-> This document grows by appending. Add a section when a decision closes, newest at the bottom, and keep the field order used by the sections already here.
+> This document holds the decisions that are in force, each under its original ID. Add a section when a decision closes, newest at the bottom, with the fields Question, Decision, Alternatives, Decided, Code and Supersedes in that order.
 >
-> A closed decision is never edited to say something different. If one is reversed or narrowed, append a new section and name the section it supersedes. The old section stays as written, so the record reads in the order things actually happened.
+> When a new decision replaces an earlier one in full, name the earlier one on the new section's `Supersedes:` line, delete the earlier section, and list the deleted ID with its superseding ID in the commit message. When a new decision changes only part of an earlier one, rewrite the earlier section to state the current rule and add an `Amended by:` line that names the new decision. Git history and the tag `pre-docs-crush` keep every section as it was first written.
 
 # Decisions
 
-Decisions that have closed, with the question each one answered and where the answer now lives in code. The three sibling documents in this folder describe the design; this one records what was settled and when.
+Decisions in force, with the question each one answered and where the answer lives in code. The other documents in this folder describe the design and what is still open; this one records what was settled and when.
 
-Related: [Hecatoncheires.md](../../.initial-planning/Hecatoncheires.md), [architecture.md](./architecture.md), [diagrams.md](./diagrams.md).
+Related: [architecture.md](./architecture.md), [open-items.md](./open-items.md), [diagrams.md](./diagrams.md).
+
+## Early decisions (no ID)
+
+These decisions were recorded before decisions had IDs. They are cited by title.
 
 ### The capability shape catalog is four frozen shapes carrying risk tiers
 
@@ -28,25 +32,27 @@ Code: `packages/core/src/config/shape-catalog.ts`
 ### The grant ledger is DynamoDB keyed on configName and grantId
 
 Question: What is the grant ledger's data architecture?
-Decision: One DynamoDB table, partition key `configName`, sort key `grantId`, on-demand billing. TTL on `expiresAt`, point-in-time recovery enabled, and `RemovalPolicy.RETAIN` so a stack teardown cannot destroy the grant history.
+Decision: One DynamoDB table, partition key `configName`, sort key `grantId`, on-demand billing. Point-in-time recovery enabled, and `RemovalPolicy.RETAIN` so a stack teardown cannot destroy the grant history. The table has no TTL: the `expiresAt` TTL of the first design never fired, and D17 replaced it with the sparse `expiry-index` GSI and a scheduled sweep.
 Decided: 2026-07-22
 Code: `packages/cdk/lib/stacks/shared-infra.stack.ts`
+Amended by: D17
 
 ### The permission boundary is per agent, not one ceiling for the fleet
 
 Question: Is the permission boundary a single shared managed policy for the whole fleet, or one per agent?
-Decision: One managed policy per agent, created inside the `AgentIdentity` construct and attached to that agent's role as its boundary. The boundary allows Bedrock inference only under condition keys binding the assigned inference profile and guardrail, plus a narrow floor of logging and `hecaton-*` S3 access.
+Decision: One managed policy per agent, created inside the `AgentIdentity` construct and attached to that agent's role as its boundary. The boundary allows Bedrock inference only under condition keys binding the assigned inference profile and guardrail, plus a narrow floor of logging and `hecaton-*` S3 access. The policy has the explicit name `hecaton-{stage}-{configName}-agent-boundary`, and the role compliance check compares that name (D52).
 Decided: 2026-07-22
 Code: `packages/cdk/lib/constructs/agent-identity.construct.ts`
 Supersedes: The earlier plan for one shared fleet boundary deployed by the shared infrastructure stack and referenced by every agent role.
+Amended by: D52
 
 ### The harness abstraction is CDK stack inheritance, not an L3 construct
 
 Question: How do the three harness types share governance wiring without duplicating it?
-Decision: Stack inheritance. An abstract `AgentConfigStack` creates the inference profile, the guardrail, the identity, the modulator, and the AppConfig tunables. A concrete `AgentCoreManagedStack` extends it and adds the `CfnHarness` resource. The deployment unit is one CloudFormation stack per agent config.
+Decision: Stack inheritance. An abstract `AgentConfigStack` creates the inference profile, the guardrail, the identity, the modulator, and the AppConfig tunables. A concrete `AgentCoreManagedStack` extends it and adds the `CfnHarness` resource, and `AgentCoreRuntimeStack` extends it and adds the zip-deployed `CfnRuntime` (D93). The deployment unit is one CloudFormation stack per agent config.
 Decided: 2026-07-22
-Code: `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/cdk/lib/stacks/agentcore-managed.stack.ts`
-Supersedes: The L3 construct named `AgentTypeHarness` with three subclass constructs (`AgentCoreManagedHarness`, `OpenClawHarness`, `AgentCoreRuntimeHarness`) composed inside a shared stack. The two subclasses for OpenClaw and AgentCore Runtime have no equivalent yet; `packages/cdk/bin/app.ts` skips any seed whose `agentType` is not `agentcore-managed`.
+Code: `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/cdk/lib/stacks/agentcore-managed.stack.ts`, `packages/cdk/lib/stacks/agentcore-runtime.stack.ts`
+Supersedes: The L3 construct named `AgentTypeHarness` with three subclass constructs (`AgentCoreManagedHarness`, `OpenClawHarness`, `AgentCoreRuntimeHarness`) composed inside a shared stack. OpenClaw has no stack subclass (D11); `composeStage` builds only `agentcore-managed` and `agentcore-runtime` seeds.
 
 ### A second DynamoDB table holds the agent registry
 
@@ -59,10 +65,11 @@ Supersedes: Nothing. The table was never in the planning documents, which is why
 ### There is one breaker Lambda for the whole fleet
 
 Question: Is the modulator Lambda deployed once per account or once per agent config?
-Decision: Shared. One breaker Lambda in `SharedInfraStack`, invoked directly as the alarm action of every agent's three alarms. Per-agent stacks pass the function ARN into their alarms; the invoke permission is granted once in the shared stack, because granting it per agent creates a circular cross-stack dependency.
+Decision: Shared. One breaker Lambda in `SharedInfraStack`, invoked directly as the alarm action of every agent's Composite_Alarm, which combines the per-profile, speed and tool alarms of the config (D31). Per-agent stacks pass the function ARN into their alarm; the invoke permission is granted once in the shared stack, because granting it per agent creates a circular cross-stack dependency. The opt-in Budget_Tripper (D104, D111) is a separate Lambda that trips through the same use-case.
 Decided: 2026-08-24
-Code: `packages/cdk/lib/stacks/shared-infra.stack.ts`, `packages/api/src/handlers/breaker-trip.alarm.ts`
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts`, `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`, `packages/api/src/handlers/breaker-trip.alarm.ts`
 Supersedes: The plan for a modulator Lambda inside each `AgentPolicyModulator` instance, which would have deployed one per agent config.
+Amended by: D31
 
 ### The AgentTelemetry construct was dropped
 
@@ -75,23 +82,24 @@ Supersedes: The `AgentTelemetry` L3 construct, which the architecture document s
 ### Non-managed harness types are distributed as per-phase keystones
 
 Question: When do the OpenClaw and AgentCore Runtime harness types get built and validated, given that both carry setup cost outside this project (OpenClaw needs a running instance; Runtime needs a container, ECR, and an agent framework)?
-Decision: Distribute them across the phase timeline as keystones rather than clumping them at the end of Phase 1. Each phase closes by bringing one more agent type into whatever functionality the platform has reached: the AgentCore Managed harness closes Phase 1 (IAM governance), OpenClaw closes Phase 2 (telemetry), and AgentCore Runtime closes Phase 3 (hardening). A keystone proves the phase's general function and, at the same time, proves agnostic governance over a fleet more heterogeneous than the phase before it. The ordering runs cheapest external setup first, which lines up with increasing platform maturity.
+Decision: Distribute them across the phase timeline as keystones rather than clumping them at the end of Phase 1. Each phase closes by bringing one more agent type into whatever functionality the platform has reached. Current placement (D11): the AgentCore Managed harness closed Phase 1 (IAM governance), the AgentCore Runtime keystone closed in Phase 3.1, and the OpenClaw keystone is out of Phase 3 and has no phase. The Runtime agent ships as a zip, so it needs no container or ECR (D93). A keystone proves the phase's general function and, at the same time, proves agnostic governance over a fleet more heterogeneous than the phase before it. The ordering runs cheapest external setup first, which lines up with increasing platform maturity.
 
 The keystone is the live deploy-and-verify against external infra, and that is the part gated by external setup and spread across phases. It is separate from the harness code. Each harness's stack subclass and seed config are cheap, in-project, and independent of that setup, so they can be written ahead of the keystone. The OpenClaw subclass is worth writing early on its own merit: its trust policy trusts a per-config external principal rather than `bedrock-agentcore.amazonaws.com`, which makes it the case that tells us whether the abstract `AgentConfigStack` base actually generalizes past the managed harness.
 
 This is not gated on enrichment. Enrichment is its own Phase 2 workstream (ops-bus consumers, dashboard); a harness type is not a prerequisite for it, and it is not a prerequisite for adding a harness type.
 Decided: 2026-09-21
-Code: `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/cdk/bin/app.ts` (skips any seed whose `agentType` is not `agentcore-managed`)
-Supersedes: The Phase 1 build-order step 13 in [architecture.md](./architecture.md) ("OpenClawHarness, then AgentCoreRuntimeHarness (lower priority)"), which sequenced both after Phase 1's deploy-and-verify as a single lower-priority tail rather than as per-phase keystones.
+Code: `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/cdk/lib/app/compose-stage.ts` (builds `agentcore-managed` and `agentcore-runtime` seeds only)
+Supersedes: The Phase 1 build-order step 13 of the first architecture document ("OpenClawHarness, then AgentCoreRuntimeHarness (lower priority)"), which sequenced both after Phase 1's deploy-and-verify as a single lower-priority tail rather than as per-phase keystones.
+Amended by: D11, D93
 
 ## Phase 2 telemetry pipeline
 
-The sections below record the Open Decisions (O1 to O13) and the closed design decisions (D1 to D7) of the `phase-2-telemetry-pipeline` spec. They were resolved while the spec was written and delivered; the `Decided` date is the day the spec recorded the resolution as final (2026-12-20). Deferred work that follows from these decisions is tracked in the Phase 2 deferrals table in [architecture.md](./architecture.md).
+The sections below record the Open Decisions (O1 to O13) and the closed design decisions (D1 to D7) of the `phase-2-telemetry-pipeline` spec. They were resolved while the spec was written and delivered; the `Decided` date is the day the spec recorded the resolution as final (2026-12-20). The O entries are decisions like the D entries and are kept while in force. Deferred work that follows from these decisions and is still open is listed in [open-items.md](./open-items.md).
 
 ### O1: Bedrock native S3 full-log delivery stays off
 
 Question: Does the platform enable Bedrock's native S3 delivery of full invocation logs, or only the overflow delivery that Bedrock already uses for payloads too large for a log event?
-Decision: Off. The Overflow_Bucket receives oversize payloads only. The key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` is recorded as a design note in [architecture.md](./architecture.md) and nothing writes it. Full-log delivery stores Content_Fields that the pipeline is built to keep out, and nothing consumes it yet.
+Decision: Off. The Overflow_Bucket receives oversize payloads only. The key layout `{prefix}/{yyyy}/{mm}/{dd}/{configName}/` is a design note only, and nothing writes it. Full-log delivery stores Content_Fields that the pipeline is built to keep out, and nothing consumes it yet.
 Decided: 2026-12-20
 Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (overflow bucket, `bedrock-invocation-logs` prefix)
 
@@ -112,23 +120,25 @@ Code: `packages/core/src/domain/telemetry/project-metrics.ts`, `packages/cdk/lib
 ### O4: OpenClaw harness code belongs to a separate spec
 
 Question: Does the Phase 2 spec build the OpenClaw harness stack and seed?
-Decision: No. This spec holds a pointer only. The OpenClaw keystone remains an external hand-off, as set out in the per-phase keystone decision above. No OpenClaw stack or seed is added by Phase 2.
+Decision: No. This spec holds a pointer only. No OpenClaw stack or seed is added by Phase 2. Current rule (D11): the OpenClaw stack subclass, seed and live keystone are out of Phase 3 and deferred with no phase, so no OpenClaw stack or seed exists.
 Decided: 2026-12-20
-Code: `packages/cdk/bin/app.ts` (still skips any seed whose `agentType` is not `agentcore-managed`)
+Code: `packages/cdk/lib/app/compose-stage.ts` (builds `agentcore-managed` and `agentcore-runtime` seeds only)
+Amended by: D11
 
 ### O5: The dev stage owns Bedrock invocation logging
 
 Question: Which stage owns the account-and-region Bedrock invocation logging configuration?
-Decision: `dev`. The configuration is one per account and region, so a second owner would overwrite it. The live tier deploys its `itest` stage with `-c manageBedrockLogging=false` and validates the pipeline by invoking the Enrichment_Lambda directly with fixture-built subscription payloads. No task calls `PutModelInvocationLoggingConfiguration` or `DeleteModelInvocationLoggingConfiguration`.
+Decision: `dev`. The configuration is one per account and region, so a second owner would overwrite it. The live tier deploys its `itest` stage with `-c manageBedrockLogging=false` and validates the pipeline by invoking the Enrichment_Lambda directly with fixture-built subscription payloads. No task calls `PutModelInvocationLoggingConfiguration` or `DeleteModelInvocationLoggingConfiguration`. Current rule (D103): `composeStage` throws when an `itest*` stage would own logging, and a stage that does not own it can read real records through a Log_Tap on the owner's log group.
 Decided: 2026-12-20
-Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (`manageBedrockLogging`), `test/live/global-setup.ts`
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (`manageBedrockLogging`), `packages/cdk/lib/app/compose-stage.ts`, `test/live/global-setup.ts`
+Amended by: D103
 
 ### O6: Athena and Glue tables are out of scope
 
 Question: Does Phase 2 create Athena or Glue tables over the logs?
 Decision: No. Only the future key layout is written down as a design note. Partitioned storage is added by a later spec that has a query consumer.
 Decided: 2026-12-20
-Code: none (design note in [architecture.md](./architecture.md))
+Code: None (the key layout of O1 is the design note).
 
 ### O7: The Ops_Bus rule is the only notification path
 
@@ -140,14 +150,15 @@ Code: `packages/cdk/lib/constructs/notification-routing.construct.ts`, `packages
 ### O8: A repeat grant with a different `expiresAt` is a no-op
 
 Question: What happens when a grant arrives with the same Grant_Identity as an existing row but a different `expiresAt` or `grantedBy`?
-Decision: The existing row is returned unchanged, with no write, no event, and no policy change. Extending a grant belongs to Phase 3 time-boxed grants.
+Decision: The existing row is returned unchanged, with no write, no event, and no policy change. Extending a grant is not supported: revoke and grant again (DEF-P3-06). An expired row with the same `grantId` does not count as an existing row: `grantShape` deletes it before the new grant is written (D21).
 Decided: 2026-12-20
 Code: `packages/api/src/use-cases/grant-shape.ts`, `packages/core/src/domain/capability/grant-identity.ts`
+Amended by: D21
 
 ### O9: The block alarm uses `GuardrailVersion = DRAFT`, confirmed by the dev hand-off
 
 Question: What `GuardrailVersion` dimension value does `AWS/Bedrock/Guardrails` use for a guardrail in `DRAFT`, so that the block alarm reads real data?
-Decision: `DRAFT`, which matches the harness guardrail configuration. Final outcome: closed by the Task 4.11 hand-off on 2026-12-20. The block series `GuardrailArn=â€¦/evqw6zd7hs21` with `GuardrailVersion=DRAFT` exists with Sum 1.0, equal to the alarm dimensions, and the token series `ModelId=yxnzsy9vnm8q` has Sum 17.0. A trial trip reached `ALARM` through CloudWatch evaluation and ran the breaker Lambda. The fallback (alarm on the `GuardrailBlockedCount` projection, Task 8.8) did not apply, and the Task 9.4 hand-off did not need to repeat the check. One part stays unverified: no detect-only guardrail outcome occurred on dev, so `GuardrailObservedCount` has no series and the observation alarm has no datapoints yet.
+Decision: `DRAFT`, which matches the harness guardrail configuration. Final outcome: closed by the Task 4.11 hand-off on 2026-12-20. The block series `GuardrailArn=.../evqw6zd7hs21` with `GuardrailVersion=DRAFT` exists with Sum 1.0, equal to the alarm dimensions, and the token series `ModelId=yxnzsy9vnm8q` has Sum 17.0. A trial trip reached `ALARM` through CloudWatch evaluation and ran the breaker Lambda. The fallback (alarm on the `GuardrailBlockedCount` projection, Task 8.8) did not apply, and the Task 9.4 hand-off did not need to repeat the check. One part stays unverified: no detect-only guardrail outcome occurred on dev, so `GuardrailObservedCount` has no series and the observation alarm has no datapoints yet.
 Decided: 2026-12-20
 Code: `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`, `packages/core/src/constants/telemetry.ts` (`ALARM_METRICS`, `BEDROCK_METRICS`)
 Supersedes: The Phase 1 alarms on `AWS/Bedrock` with dimension `InferenceProfileId` and metrics `GuardrailBlocked` and `GuardrailObserved`. None of those exist, so those alarms never read data.
@@ -162,16 +173,17 @@ Code: `packages/cdk/lib/config/telemetry-config.default.json` (`sinks.canonicalA
 ### O11: The Telemetry_Config is delivered at deploy time
 
 Question: How does the Telemetry_Config reach the Enrichment_Lambda?
-Decision: Closed by D5. It is the deploy-time `TELEMETRY_CONFIG` environment variable, validated at synth and at cold start. AppConfig hot reload is deferred (see the Phase 2 deferrals table).
+Decision: Closed by D5. It is the deploy-time `TELEMETRY_CONFIG` environment variable, validated at synth and at cold start. AppConfig hot reload is closed as not planned (S9, D41), with the revisit trigger of a recurring need to change the Telemetry_Config without a deploy.
 Decided: 2026-12-20
 Code: `packages/cdk/lib/config/telemetry-config.ts`, `packages/core/src/schemas/telemetry-config.schema.ts`
+Amended by: D41
 
 ### O12: The harness `DeleteEvent` AccessDenied is a finding, not a requirement
 
 Question: Should Phase 2 fix the `AccessDeniedException` that the managed harness raises on `bedrock-agentcore:DeleteEvent` after a guardrail block?
-Decision: No. It is out of scope and is recorded for the owner of the identity policy. The block itself works and is metered; only the response to the caller is an error. The least-privilege question (whether the boundary and the base policy both gain the action) is tracked as DEF-P2-02 in [architecture.md](./architecture.md).
+Decision: No. It is out of scope and is recorded for the owner of the identity policy. The block itself works and is metered; only the response to the caller is an error. Current state: the follow-up register row was closed on 2026-12-21 outside any decision. `bedrock-agentcore:DeleteEvent` was added to both memory statements (the permission boundary and the base policy), and a blocked prompt on dev returned HTTP 200 with `stopReason: guardrail_intervened`.
 Decided: 2026-12-20
-Code: `packages/cdk/lib/constructs/agent-identity.construct.ts` (unchanged)
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts`
 
 ### O13: The `maxTokens` override in `InvokeHarness` is ignored
 
@@ -183,16 +195,18 @@ Code: `packages/api/scripts/invoke-harness.mjs`, `test/live/`
 ### D1: The breaker widget graphs `BreakerTripCount`
 
 Question: Does the Fleet_Dashboard show the current armed or tripped state of each breaker?
-Decision: No. The widget graphs the `BreakerTripCount` trip counter. A state widget needs the alarm ARNs of every agent stack inside `SharedInfraStack`, which is circular because agent stacks depend on the shared stack, and it needs a re-arm event that no component emits. The state widget is deferred.
+Decision: No. The widget graphs the `BreakerTripCount` trip counter. A state widget needs the alarm ARNs of every agent stack inside `SharedInfraStack`, which is circular because agent stacks depend on the shared stack, and it needs a re-arm event that no component emits. Current rule: the Fleet_Dashboard still graphs the trip counter, and the breaker state is shown per config instead, by a `BreakerState` gauge widget on the dashboard that each agent stack owns (D53, D54).
 Decided: 2026-12-20
-Code: `packages/cdk/lib/constructs/fleet-dashboard.construct.ts`
+Code: `packages/cdk/lib/constructs/fleet-dashboard.construct.ts`, `packages/cdk/lib/constructs/config-dashboard.construct.ts`
+Amended by: D53, D54
 
 ### D2: Two notification rules, one per routed detail type
 
 Question: Does one Ops_Bus rule route both `BreakerTripped` and `drift.detected` to the Notification_Topic?
-Decision: Two rules, `notify-breaker` and `notify-drift`. The input transformers differ per detail type and one rule has one target input. A synth assertion pins exactly those two rules on the topic.
+Decision: One rule per routed detail type, first `notify-breaker` and `notify-drift`. The input transformers differ per detail type and one rule has one target input. Current rule: five rules deliver to the topic, `notify-breaker`, `notify-rearm`, `notify-drift`, `notify-drift-state` (D42) and `notify-sensitive-tool` (D34), and a synth assertion pins exactly those five.
 Decided: 2026-12-20
 Code: `packages/cdk/lib/constructs/notification-routing.construct.ts`, `test/synth/notification-routing.test.ts`
+Amended by: D34, D42
 
 ### D3: `SubscriptionLagMs` is emitted once per batch with the maximum lag
 
@@ -204,16 +218,18 @@ Code: `packages/core/src/domain/telemetry/pipeline-metrics.ts`
 ### D4: No cleanup script for legacy duplicate grant rows
 
 Question: Are legacy duplicate Grant_Rows (random `grantId`, equal Grant_Identity) deleted by a migration?
-Decision: No. Assemble_Policy deduplicates and revoke deletes every equal-identity row, which is correct for legacy and new rows. A bulk delete would be an unrequested destructive data operation. A test with legacy random-ID rows covers both behaviors. Confirmed on dev at Task 9.4 with 12 legacy rows: a grant and a revoke each rewrote the policy with no Duplicate_Statement, and the 12 rows were left in place.
+Decision: No. Assemble_Policy deduplicates and revoke deletes every equal-identity row, which is correct for legacy and new rows. A bulk delete would be an unrequested destructive data operation. A test with legacy random-ID rows covers both behaviors. Confirmed on dev at Task 9.4 with 12 legacy rows: a grant and a revoke each rewrote the policy with no Duplicate_Statement. Current rule: there is still no cleanup script, and the code still handles legacy rows. The 12 dev rows were replaced once, by hand, at the owner's request (D83).
 Decided: 2026-12-20
 Code: `packages/core/src/shared/algorithms/assemble-policy.ts`, `packages/api/src/use-cases/revoke-shape.ts`
+Amended by: D83
 
 ### D5: Telemetry_Config stays a deploy-time environment variable
 
 Question: Is the Telemetry_Config read from AppConfig so that projections can change without a deploy?
-Decision: No. It stays the `TELEMETRY_CONFIG` environment variable. The runtime tunables consumer is out of scope (YAGNI), and experiments run through the Replay_Runner and through edits to the configuration document. Hot reload is deferred; the trigger is that changing projections without a deploy becomes a recurring need.
+Decision: No. It stays the `TELEMETRY_CONFIG` environment variable. The runtime tunables consumer is out of scope (YAGNI), and experiments run through the Replay_Runner and through edits to the configuration document. Hot reload is closed as not planned (S9, D41); the revisit trigger is that changing projections without a deploy becomes a recurring need.
 Decided: 2026-12-20
 Code: `packages/cdk/lib/config/telemetry-config.default.json`, `packages/api/scripts/replay-telemetry.mjs`
+Amended by: D41
 
 ### D6: The block alarm keeps `GuardrailVersion = DRAFT` until verified
 
@@ -225,16 +241,18 @@ Code: `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`
 ### D7: Only consumed metrics are published by default
 
 Question: Which projected custom metrics does the default configuration enable?
-Decision: Only metrics that something consumes. `GuardrailObservedCount` is enabled for the observation alarm. The other six projections are defined and disabled. `BreakerTripCount`, `ActiveGrantCount`, the Pipeline_Health_Metrics, `HandlerDurationMs`, and `SubscriptionLagMs` are emitted by code for the dashboard. Custom metrics are billed per metric name and unique dimension set, so the per-profile dimension is used only where an alarm needs it. The count is `P + 2C + 11` series per stage, where P is profiles and C is configs.
+Decision: Only metrics that something consumes. Three projections are enabled: `GuardrailObservedCount` for the observation alarm, and `Invocations` and `TripToolUseCount` for the Speed_Alarm and the Tool_Alarm (D36). The other five projections are defined and disabled. `BreakerTripCount`, `ActiveGrantCount`, the Pipeline_Health_Metrics, `HandlerDurationMs`, and `SubscriptionLagMs` are emitted by code for the dashboard, and `LogDeliveryLagMs` (D36) and the `BreakerState` gauge (D54) were added later. Custom metrics are billed per metric name and unique dimension set, so the per-profile dimension is used only where an alarm needs it. The Phase 2 count of `P + 2C + 11` series per stage (P profiles, C configs) predates D36 and D54, which add per-config and per-stage series; the current count is not recomputed here.
 Decided: 2026-12-20
 Code: `packages/cdk/lib/config/telemetry-config.default.json`, `packages/core/src/domain/telemetry/project-metrics.ts`
+Amended by: D36, D54
 
 ### D8: Positioning relative to re:Invent 2026 AWS services
 
 Question: How does Hecatoncheires relate to the re:Invent 2026 AWS services recorded in the Adjacent AWS services section of [architecture.md](./architecture.md)?
-Decision: Hecatoncheires stays the IAM floor and the cross-harness enrichment pipeline, and treats the listed services as complementary. Adoption is evaluated per service in the Phase 3 spec, which may override the snapshot in architecture.md. No service is adopted or rejected here.
+Decision: Hecatoncheires stays the IAM floor and the cross-harness enrichment pipeline, and treats the listed services as complementary. No service is adopted or rejected here. The per-service evaluation that this decision deferred was done on 2026-12-21 (D14).
 Decided: 2026-12-20
-Code: None (planning decision). See `.initial-planning/architecture.md`, "Adjacent AWS services (snapshot 2026-12-20)".
+Code: None (planning decision). See the "Adjacent AWS services" section of [architecture.md](./architecture.md).
+Amended by: D14
 
 ### D9: Repository license
 
@@ -253,38 +271,40 @@ Code: None (planning decision).
 ### D11: OpenClaw is out of Phase 3, and the Runtime keystone moves to Phase 3.1
 
 Question: Which harness keystones close Phase 3, given that OpenClaw needs an external running instance and Runtime needs a container, ECR and an agent framework?
-Decision: The OpenClaw keystone is out of Phase 3 and is not planned. The OpenClaw stack subclass, seed and live keystone are recorded as a deferral. The revisit trigger is that an external OpenClaw instance exists, or that Phase 3.1 Runtime work shows `AgentConfigStack` needs a second non-managed pattern. The AgentCore Runtime keystone moves to Phase 3.1, where it is built alongside the dashboards. The per-phase keystone idea stays for Runtime; it no longer pairs OpenClaw with Phase 2.
+Decision: The OpenClaw keystone is out of Phase 3 and is not planned. The OpenClaw stack subclass, seed and live keystone are recorded as a deferral. The revisit trigger is that an external OpenClaw instance exists, or that Phase 3.1 Runtime work shows `AgentConfigStack` needs a second non-managed pattern. The AgentCore Runtime keystone moves to Phase 3.1, where it is built alongside the dashboards. The per-phase keystone idea stays for Runtime; it no longer pairs OpenClaw with Phase 2. The Runtime agent ships as a zip, so the container and ECR setup named in the question does not apply (D93).
 Decided: 2026-12-21
-Code: None (planning decision). `packages/cdk/bin/app.ts` keeps skipping any seed whose `agentType` is not `agentcore-managed`.
+Code: None (planning decision). `packages/cdk/lib/app/compose-stage.ts` builds no OpenClaw stack.
 Supersedes: In part, "Non-managed harness types are distributed as per-phase keystones" (the keystone-sequencing section). That section placed the OpenClaw keystone at the close of Phase 2 and the Runtime keystone at the close of Phase 3. This section replaces both placements. The rest of that section stands: the keystone is the live deploy-and-verify, separate from the harness code, and not gated on enrichment.
+Amended by: D93
 
 ### D12: A breaker trip stays deny-all, re-arm rewrites from the ledger, and state is readable through the API
 
 Question: How does a tripped breaker recover, and how does an operator see whether a breaker is tripped?
-Decision: A trip stays deny-all: it writes a deny-all operating policy to the agent role. Re-arm rewrites the operating policy from the Grant_Ledger, with mild hardening. Breaker state is readable through the API, even if the read is a shim over the underlying alarm and trigger details. This section records the direction only. The hardening details and the shape of the state read stay with the breaker re-arm spec (Spec B).
+Decision: A trip stays deny-all: it writes a deny-all operating policy to the agent role. Re-arm rewrites the operating policy from the Grant_Ledger, with mild hardening. Breaker state is readable through the API, even if the read is a shim over the underlying alarm and trigger details. This section records the direction. The hardening details are in D19 and D20.
 Decided: 2026-12-21
-Code: None yet (the re-arm use-case and the state read are not built).
-Supersedes: None. It reconciles the Phase 1 checklist wording in `Hecatoncheires.md` that describes the breaker as revoking core invocation, so the checklist matches the deny-all behavior.
+Code: `packages/api/src/use-cases/trip-breaker.ts`, `packages/api/src/use-cases/rearm-breaker.ts`, `packages/api/src/use-cases/query-breaker-state.ts`, `packages/api/src/handlers/rearm-breaker.http.ts`, `packages/api/src/handlers/query-breaker-state.http.ts`
+Supersedes: None. It reconciles the Phase 1 checklist wording of the first project overview, which described the breaker as revoking core invocation, with the deny-all behavior.
 
 ### D13: The pipeline-speed breaker is built, with the log delivery floor documented
 
 Question: Is a breaker on how fast an agent invokes (calls per minute) built, given that Bedrock log delivery delays the signal?
-Decision: Yes. It is built in Phase 3, and its limit is documented: Bedrock log delivery adds a delay of up to about 13 s (p95 12.8 s, measured in DEF-P2-06), so the breaker cannot halt an agent faster than that. The measured delay is also to be emitted as a metric so the limit is observable.
+Decision: Yes. It is built in Phase 3, and its limit is documented: Bedrock log delivery adds a delay of up to about 13 s (p95 12.8 s, measured on dev in Phase 2), so the breaker cannot halt an agent faster than that. The measured delay is also to be emitted as a metric so the limit is observable. Built by D36 (Speed_Alarm and `LogDeliveryLagMs`); the measured Detection_Floor is about 110 s (D39).
 Decided: 2026-12-21
-Code: None yet.
+Code: `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`, `packages/core/src/domain/telemetry/pipeline-metrics.ts`
 
 ### D14: Adjacent service evaluation is research only
 
 Question: Does Hecatoncheires adopt any of the re:Invent 2026 AWS services recorded in the Adjacent AWS services section of [architecture.md](./architecture.md) in place of a Phase 3 build item?
-Decision: The evaluation is research only: no prototype, deploy or AWS call, and nothing is adopted without a user decision. It ran on 2026-12-21 and is recorded in the "Adjacent AWS services evaluation (2026-12-21)" section of [architecture.md](./architecture.md). The result is that no service is adopted and no Phase 3 item is dropped. Of the eleven services, none is `adopt`, one is `hybrid` (third-party guardrails in AgentCore policy, for P3-4), seven are `build` and three are `not applicable` (smart routing, IAM for agents, external tool integration). Of the eleven Phase 3 build rows (five items and six building blocks), two are `adopt` (DynamoDB TTL and DynamoDB), one is `hybrid` (P3-4) and eight are `build`. Ten of the eleven services are in preview or gated preview. No generally available first-party service makes a Phase 3 item unnecessary. Every `build` verdict bears on P3-2, P3-3, P3-4, P3-5 or P3-7, so none falls outside Phase 3. Of the eight open questions, Q4 is answered, Q1, Q2, Q3, Q5 and Q6 are answered in part, and Q7 and Q8 are unanswered. Each has an owning spec or a revisit trigger in that section.
+Decision: The evaluation is research only: no prototype, deploy or AWS call, and nothing is adopted without a user decision. It ran on 2026-12-21, and its current verdicts are in the "Adjacent AWS services" section of [architecture.md](./architecture.md). The result is that no service is adopted and no Phase 3 item is dropped. Of the eleven services, none is `adopt`, one is `hybrid` (third-party guardrails in AgentCore policy, for P3-4), seven are `build` and three are `not applicable` (smart routing, IAM for agents, external tool integration). Of the eleven Phase 3 build rows (five items and six building blocks), the evaluation found two `adopt` (DynamoDB TTL and DynamoDB), one `hybrid` (P3-4) and eight `build`. D17 later removed the Grant_Ledger TTL, so the time-boxed grants row is `build` and only DynamoDB is `adopt`. Ten of the eleven services are in preview or gated preview. No generally available first-party service makes a Phase 3 item unnecessary. Every `build` verdict bears on P3-2, P3-3, P3-4, P3-5 or P3-7, so none falls outside Phase 3. The evaluation's own eight open questions (separate from the Phase 3 plan's Q1 to Q13) were each given an owning spec or a revisit trigger.
 Decided: 2026-12-21
-Code: None (planning decision). See `.initial-planning/architecture.md`, "Adjacent AWS services evaluation (2026-12-21)", subsection "Verdict summary".
+Code: None (planning decision). See the "Adjacent AWS services" section of [architecture.md](./architecture.md).
 Supersedes: D8, "Positioning relative to re:Invent 2026 AWS services", in part. D8 deferred the per-service evaluation to the Phase 3 spec. That evaluation is now done, so the deferral no longer holds. D8's positioning (Hecatoncheires stays the IAM floor and the cross-harness enrichment pipeline) stands.
+Amended by: D17
 
 ### D15: The operating policy conditions on every inference profile
 
 Question: Does the operating policy condition `bedrock:InferenceProfileArn` on one inference profile ARN or on all of an agent's profiles?
-Decision: On all of them. The foundation-model statement keeps the `StringEquals` operator. Its value is a string for one profile and an array for several, so a single-profile policy is unchanged byte for byte. The IAM statement schema accepts a condition value that is a string or a non-empty array of strings, and duplicate-statement normalization treats a condition value as a sorted set. The permission boundary is not changed. The live proof of a two-profile agent is deferred to the Spec B live test.
+Decision: On all of them. The foundation-model statement keeps the `StringEquals` operator. Its value is a string for one profile and an array for several, so a single-profile policy is unchanged byte for byte. The IAM statement schema accepts a condition value that is a string or a non-empty array of strings, and duplicate-statement normalization treats a condition value as a sorted set. The permission boundary is not changed. The two-profile agent was proved live once the seed gained a second binding (D47).
 Decided: 2026-12-21
 Code: `packages/core/src/shared/algorithms/assemble-policy.ts`, `packages/core/src/schemas/iam-policy.schema.ts`
 Supersedes: None. It closes DEF-P2-08, the multi-profile `bedrock:InferenceProfileArn` condition fix.
@@ -292,9 +312,10 @@ Supersedes: None. It closes DEF-P2-08, the multi-profile `bedrock:InferenceProfi
 ### D16: The guardrail condition applies only to `openclaw` agents
 
 Question: Does the guardrail condition apply to every agent role or only to some agent types?
-Decision: Only to `openclaw` agents. Reversing it, so that managed and Runtime roles carry the condition too, would break the managed harness. This records the existing behavior as intended, so the Phase 1 checklist item "IAM roles with condition keys" can be closed out against it.
+Decision: Not to `agentcore-managed` agents. Putting the condition on the managed role would break the managed harness, whose own loop makes the model calls. Current rule: the condition applies to `openclaw` and `agentcore-runtime` agents (D95), and `agentcore-managed` carries none. This records the managed behavior as intended, so the Phase 1 checklist item "IAM roles with condition keys" can be closed out against it.
 Decided: 2026-12-21
 Code: `packages/cdk/lib/constructs/agent-identity.construct.ts` (`enforceGuardrailCondition`), `packages/cdk/test/constructs/agent-identity.property.test.ts`
+Amended by: D95
 ### D17: Grant expiry uses an expiry-index GSI and a scheduled sweep, and the Grant_Ledger TTL is removed
 Question: How are expired grants removed from the Operating_Policy and the Grant_Ledger, given that the table's `timeToLiveAttribute: 'expiresAt'` never fires?
 Decision: A sweep Lambda runs once a minute. It finds expired rows through a sparse global secondary index, `expiry-index`, which has a constant partition key and a normalized ISO `expiryAt` sort key, so it reads only rows that carry an expiry and never scans the table. For each config it revokes through the same steps as `revokeShape`: write the policy from the Active_Grants, then delete the rows, and emit `GrantChanged` with the new action `expired`. The `timeToLiveAttribute: 'expiresAt'` setting is removed. The attribute is an ISO string, so TTL never fired, and TTL deletes only the row, not the IAM statement, and can lag by days. One shared pure rule, `isGrantExpired`, decides what is expired, and every path that assembles a policy (grant, revoke, re-arm, sweep) uses the Active_Grants only. Dev ledger check: a scan found 0 rows with an `expiresAt` among 12, so no backfill. The 8.1 deploy of "TTL removed and index added in one update" is synth-tested only; if CloudFormation refuses it, split it into two deploys (index first, TTL removal second).
@@ -330,7 +351,7 @@ Decided: 2026-12-21
 Code: `packages/api/src/adapters/cloudwatch/alarm-state.adapter.ts`
 ### D23: The live test trips the breaker with `SetAlarmState` on the Composite_Alarm
 Question: How does the live test trip the breaker without producing real cost?
-Decision: It calls `SetAlarmState` on the Composite_Alarm, which the CloudWatch API allows for composite alarms, so the test goes through the real alarm action and the fallback (invoking the breaker Lambda with the alarm-action payload) was not needed. A composite set this way is not guaranteed to return to its real state until a child alarm changes state, so the test sets the composite to `OK` itself before it re-arms. The run on 2026-12-21 on the Itest_Stage passed: 4 tests passed, 1 skipped. The skipped test is the per-profile invocation, because the itest seed has one model binding. DEF-P3-02 stays open until a second binding is added and the test is rerun. Leftover: `/aws/lambda/hecaton-itest-*` log groups are created by Lambda and are not removed by the cleanup step.
+Decision: It calls `SetAlarmState` on the Composite_Alarm, which the CloudWatch API allows for composite alarms, so the test goes through the real alarm action and the fallback (invoking the breaker Lambda with the alarm-action payload) was not needed. A composite set this way is not guaranteed to return to its real state until a child alarm changes state, so the test sets the composite to `OK` itself before it re-arms. The run on 2026-12-21 on the Itest_Stage passed: 4 tests passed, 1 skipped. The skipped test is the per-profile invocation, because the itest seed had one model binding. The itest seed has since gained a second binding, and the per-profile test now runs. Leftover: `/aws/lambda/hecaton-itest-*` log groups are created by Lambda and are not removed by the cleanup step.
 Decided: 2026-12-21
 Code: `test/live/breaker-and-expiry.live.test.ts`
 ### D24: The telemetry store is a new DynamoDB table with a generic envelope
@@ -371,10 +392,11 @@ Code: `packages/api/src/adapters/dynamo/invocation-store.adapter.ts`, `packages/
 Supersedes: None.
 ### D30: One Lambda serves both read routes
 Question: Is the read API one Lambda or one per route? (open question 6)
-Decision: One Lambda, `query-invocations`, serves `GET /invocations` and `GET /invocations/{requestId}`, with one role and the existing API key. Two Lambdas would follow the one-route-one-Lambda pattern of the other handlers and need the same grants twice. The role holds `dynamodb:Query` on the table and `gsi1`, and `dynamodb:GetItem` on the table only. Authentication beyond the shared key is deferred, with a revisit trigger of any consumer outside the operator.
+Decision: One Lambda, `query-invocations`, serves `GET /invocations` and `GET /invocations/{requestId}`, with one role. Two Lambdas would follow the one-route-one-Lambda pattern of the other handlers and need the same grants twice. The role holds `dynamodb:Query` on the table and `gsi1`, and `dynamodb:GetItem` on the table only. Current rule: both routes need a Cognito token with the `hecaton/read` scope, and the API key is gone (D49, D63).
 Decided: 2026-12-21
 Code: `packages/api/src/handlers/query-invocations.http.ts`, `packages/cdk/lib` (query Lambda and routes)
 Supersedes: None.
+Amended by: D49
 ### D31: Detection and the speed breaker trip through alarms, and a direct trip from the Enrichment_Lambda is rejected
 Question: How do sensitive-tool detection and the pipeline-speed breaker trip an agent, and may the Enrichment_Lambda call the Trip_Use_Case itself?
 Decision: Both trip through the path that already exists: the Enrichment_Lambda publishes custom metrics, a per-config alarm reads them, the alarm is a component of the Composite_Alarm, and the Composite_Alarm's change to `ALARM` runs the Breaker. A direct trip from the Enrichment_Lambda is rejected. It would give the highest-volume Lambda `iam:PutRolePolicy` on agent roles and make it the most privileged one, and it would add a second trip path with its own recovery rules. One mechanism, with the re-arm of D20, covers every cause. This spec adds no handler and no IAM action, and a test asserts that the Enrichment_Lambda code does not import `trip-breaker`. Known gap, masking: while the Composite_Alarm is in `ALARM`, a further component entering `ALARM` runs no action, and re-arm needs every component to clear.
@@ -403,11 +425,11 @@ Supersedes: None.
 Question: What happens when a `trip` match is lost because `PutMetricData` failed? (Open question 2)
 Decision: When the catalog has a `trip` entry, the metrics sink is required. `resolveSinkPolicy` resolves `metrics.required` to true when it is absent and a `trip` entry exists. A configuration with a `trip` entry and an explicit `metrics.required: false`, or with the metrics sink or the `TripToolUseCount` projection disabled, fails synthesis in `assertDetectionConfig`, which names the entry and the setting. A required sink makes the use-case retry the batch, as D27 describes. With no `trip` entry the metrics sink stays not required, and the lost-datum gap stays documented. Known gap: a retried batch publishes its metrics again, so `Invocations` and `TripToolUseCount` sums can count a record twice. That errs toward tripping and never away from it.
 Decided: 2026-12-22
-Code: `packages/core/src/schemas/telemetry-config.schema.ts` (`resolveSinkPolicy`), `packages/cdk/lib/config/telemetry-config.ts` (`assertDetectionConfig`), `packages/cdk/bin/app.ts`
+Code: `packages/core/src/schemas/telemetry-config.schema.ts` (`resolveSinkPolicy`), `packages/cdk/lib/config/telemetry-config.ts` (`assertDetectionConfig`), `packages/cdk/lib/app/compose-stage.ts`
 Supersedes: None. It applies the required-sink rule of D27 to the metrics sink.
 ### D36: The Speed_Alarm is per config, and `LogDeliveryLagMs` is a separate metric
 Question: What does the pipeline-speed alarm read, at what scope, and how is the log delivery delay made observable? (D13; open question 5)
-Decision: `Invocations` is enabled in the default Telemetry_Config, and `TripToolUseCount` is added, both with dimensions `ConfigName` and `Stage`. Each config gets one Speed_Alarm (`hecaton-{stage}-{configName}-speed-alarm`, `Sum` of `Invocations`) and one Tool_Alarm (`hecaton-{stage}-{configName}-tool-alarm`, `Sum` of `TripToolUseCount`), each 1 of 1 evaluation periods, `>=`, missing data `notBreaching`. Both join the `anyOf` rule of the Composite_Alarm, so its name, rule shape and action are unchanged. The Speed_Alarm is per config and not per profile, because the `Invocations` metric has no profile dimension, and adding one would multiply series and alarms by the profile count for a signal about the agent as a whole. Both alarm names end in `-alarm`, so `parseCompositeAlarmName` returns `undefined` for them. Metric names and alarm metrics are constants, so the projection, the alarm and the synth check cannot drift apart. `LogDeliveryLagMs` (unit Milliseconds, dimension Stage) is built by a separate pure builder: the largest of handler start minus `occurredAt` over the derived records of a batch, floored at 0, one datum per non-empty batch, stamped at the handler end. Skipped records do not count. `SubscriptionLagMs` is unchanged, because it starts at the CloudWatch log event timestamp, while the new metric starts at the record's own time and so includes the Bedrock delivery delay. A failed publish of the lag datum is logged as `pipeline-metrics-publish-failed` and leaves the retry decision unchanged. The fleet dashboard gains a `Log delivery lag (ms)` series. Known gaps: `Invocations` counts log records, and one harness call can produce more than one. The metric has second precision, with an error of up to one second. Live check (2026-12-22): the measured values (1.9 s to 2.4 s) cover the test's invoke path, not Bedrock delivery, so the floor keeps the DEF-P2-06 figure (p95 12.8 s) for log delivery.
+Decision: `Invocations` is enabled in the default Telemetry_Config, and `TripToolUseCount` is added, both with dimensions `ConfigName` and `Stage`. Each config gets one Speed_Alarm (`hecaton-{stage}-{configName}-speed-alarm`, `Sum` of `Invocations`) and one Tool_Alarm (`hecaton-{stage}-{configName}-tool-alarm`, `Sum` of `TripToolUseCount`), each 1 of 1 evaluation periods, `>=`, missing data `notBreaching`. Both join the `anyOf` rule of the Composite_Alarm, so its name, rule shape and action are unchanged. The Speed_Alarm is per config and not per profile, because the `Invocations` metric has no profile dimension, and adding one would multiply series and alarms by the profile count for a signal about the agent as a whole. Both alarm names end in `-alarm`, so `parseCompositeAlarmName` returns `undefined` for them. Metric names and alarm metrics are constants, so the projection, the alarm and the synth check cannot drift apart. `LogDeliveryLagMs` (unit Milliseconds, dimension Stage) is built by a separate pure builder: the largest of handler start minus `occurredAt` over the derived records of a batch, floored at 0, one datum per non-empty batch, stamped at the handler end. Skipped records do not count. `SubscriptionLagMs` is unchanged, because it starts at the CloudWatch log event timestamp, while the new metric starts at the record's own time and so includes the Bedrock delivery delay. A failed publish of the lag datum is logged as `pipeline-metrics-publish-failed` and leaves the retry decision unchanged. The fleet dashboard gains a `Log delivery lag (ms)` series. Known gaps: `Invocations` counts log records, and one harness call can produce more than one. The metric has second precision, with an error of up to one second. Live check (2026-12-22): the measured values (1.9 s to 2.4 s) cover the test's invoke path, not Bedrock delivery, so the floor keeps the Phase 2 measurement (p95 12.8 s) for log delivery.
 Decided: 2026-12-22
 Code: `packages/core/src/constants/telemetry.ts` (`PROJECTED_METRICS`, `ALARM_METRICS`, `PIPELINE_METRICS`), `packages/core/src/domain/telemetry/pipeline-metrics.ts`, `packages/api/src/use-cases/enrich-invocation-batch.ts`, `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts`, `packages/cdk/lib/config/telemetry-config.default.json`
 Supersedes: None. It builds the breaker that D13 decided and emits the metric that D13 asked for.
@@ -415,7 +437,7 @@ Supersedes: None. It builds the breaker that D13 decided and emits the metric th
 Question: What are the thresholds of the new alarms, how are they changed, and does AppConfig sync them? (Open question 4; Q10)
 Decision: Defaults: Speed_Alarm 300 records per 60 s period, Tool_Alarm 1 per 60 s period. 300 is high on purpose, so that a new stage is not tripped by normal use. A seed may hold `detectionThresholds`, and four flat CDK context keys override per stage: `speedAlarmThreshold`, `speedAlarmPeriodSeconds`, `toolAlarmThreshold` and `toolAlarmPeriodSeconds`. Precedence is seed, then context, then default, field by field. Context values arrive as strings, so the reader accepts a decimal string and rejects anything else with an error that names the key. A threshold must be a positive integer, and a period must be a multiple of 60 from 60 to 3,600, because both metrics are standard resolution. A bad value throws at synth and names the field and the value. The effective values are stack outputs (`SpeedAlarmThreshold`, `SpeedAlarmPeriodSeconds`, `ToolAlarmThreshold`, `ToolAlarmPeriodSeconds`), so the live test reads them. Q10 is decided: alarm thresholds are not synced from AppConfig. Revisit trigger: a need to change a threshold without a deploy. The AppConfig feature flag `pipelineSpeedBreaker` stays `false` and stays unread, and the Speed_Alarm does not depend on it. Removing it would change the Runtime_Tunables schema and `governed-fleet.live.test.ts`, so it is recorded as a known gap and not done here (K14).
 Decided: 2026-12-22
-Code: `packages/cdk/lib/config/detection-thresholds.ts`, `packages/core/src/constants/telemetry.ts` (`DETECTION_DEFAULTS`, `DETECTION_LIMITS`), `packages/cdk/bin/app.ts`
+Code: `packages/cdk/lib/config/detection-thresholds.ts`, `packages/core/src/constants/telemetry.ts` (`DETECTION_DEFAULTS`, `DETECTION_LIMITS`), `packages/cdk/lib/app/compose-stage.ts`
 Supersedes: None.
 ### D38: Synth guards for the Composite_Alarm and the Enrichment_Lambda environment
 Question: How does synthesis catch a stage that outgrows a CloudWatch or Lambda limit?
@@ -429,15 +451,9 @@ Decision: `global-setup.ts` writes the Telemetry_Config to a JSON file and passe
 Decided: 2026-12-22
 Code: `test/live/detection-and-speed.live.test.ts`, `test/live/global-setup.ts`, `test/live/budget.ts`, `packages/cdk/lib/config/telemetry-config.ts` (`loadTelemetryConfig`)
 Supersedes: None. It follows the live-test approach of D23, without `SetAlarmState`.
-### D40: S18 stays open
-Question: Does this spec enforce a hard spend ceiling? (Open question 3)
-Decision: No. S18 stays open. The speed breaker and the token alarm are detective and slow, so no combination in this spec bounds spend inside the Detection_Floor. A hard ceiling needs a different mechanism. Revisit trigger: Phase 3.1 load testing (P3-11), or a live test that needs more than the current invocation budget. The 3 US dollar daily ceiling stays unenforced.
-Decided: 2026-12-22
-Code: None (planning decision).
-Supersedes: None.
 ### D41: S8 and S9 are closed as not planned
 Question: Do the sensitive-tool list and the alarm thresholds move to AppConfig (S8, S9)? (Open question 7 on roadmap wording is answered below.)
-Decision: No. The catalog lives in the deploy-time Telemetry_Config (D32) and the thresholds are deploy-time values (D37), so S8 and S9 are closed as not planned. Revisit trigger: a need to change the catalog or a threshold without a deploy. Open question 7: the roadmap wording that Spec E does not read the Invocation_Store on the alarm path is accepted, because the alarm path reads metrics only. Of the seven open questions, 1 is answered in D34, 2 in D35, 3 in D40, 4 in D37, 5 in D36, 6 in D39 and 7 here. The extra items found in the design are answered the same way: the notify path uses `detail.invocation.notifyToolCount` (D34), the environment size has a synth guard (D38), the `pipelineSpeedBreaker` flag stays unread (D37) and the rule length guard is built (D38). None was overturned by the user.
+Decision: No. The catalog lives in the deploy-time Telemetry_Config (D32) and the thresholds are deploy-time values (D37), so S8 and S9 are closed as not planned. Revisit trigger: a need to change the catalog or a threshold without a deploy. Open question 7: the roadmap wording that Spec E does not read the Invocation_Store on the alarm path is accepted, because the alarm path reads metrics only. Of the seven open questions, 1 is answered in D34, 2 in D35, 3 in D45 (it was first answered by a decision that D45 restated and D104 replaced), 4 in D37, 5 in D36, 6 in D39 and 7 here. The extra items found in the design are answered the same way: the notify path uses `detail.invocation.notifyToolCount` (D34), the environment size has a synth guard (D38), the `pipelineSpeedBreaker` flag stays unread (D37) and the rule length guard is built (D38). None was overturned by the user.
 Decided: 2026-12-22
 Code: None (planning decision).
 Supersedes: None.
@@ -451,70 +467,75 @@ Supersedes: None. It supplements the CloudTrail path and carries the Phase 1 tag
 Question: Who owns the account's Config recorder, and how is it created? (Requirements 4, 12; K5, K6)
 Decision: The Recorder_Switch is the CDK context key `manageConfigRecorder`, default `false`. A Config recorder is one per account and Region, so dev owns it once with `-c manageConfigRecorder=true`, and `itest` never manages one and uses the account recorder. A live run therefore leaves no recorder behind, and the `itest` drift scenario fails with a message that names the missing recorder when the account has none. The recorder records only `AWS::IAM::Role`. The delivery bucket is SSL only, blocks public access, uses SSE, expires objects after 30 days and is retained on stack deletion. The recorder and the delivery channel must have NO CloudFormation dependency on each other. On dev, both orderings deadlocked: with the channel depending on the recorder, the recorder handler called `StartConfigurationRecorder` for about 9 minutes and got `NoAvailableDeliveryChannelException` until it failed `NotStabilized`; with the recorder depending on the channel, `PutDeliveryChannel` got `NoAvailableConfigurationRecorderException` for about 5 minutes and failed the same way. Each failure rolled back the stack. With no dependency in either direction, CloudFormation created both in parallel and the deploy landed (239 s, recorder `recording: true`). The channel keeps its dependency on the bucket policy, and the drift rule depends on both. The construct test asserts that neither resource depends on the other, so the deadlock cannot return unseen. Alternatives: a recorder created outside the stack (works, but the platform would not own it); a default of `true` (a second stack in the same Region would fail on the one-recorder limit). Consequence: the rolled-back attempts left retained resources (the fixed-name invocation-store table, which collided on the next create and was deleted while empty, and two delivery buckets, not deleted). A RETAIN fixed-name resource in a stack that can roll back is a hazard for the next deploy.
 Decided: 2026-12-22
-Code: `packages/cdk/lib/constructs/config-recorder.construct.ts`, `packages/cdk/test/constructs/config-recorder.construct.test.ts`, `packages/cdk/bin/app.ts`, `packages/cdk/lib/stacks/shared-infra.stack.ts`
+Code: `packages/cdk/lib/constructs/config-recorder.construct.ts`, `packages/cdk/test/constructs/config-recorder.construct.test.ts`, `packages/cdk/lib/app/compose-stage.ts`, `packages/cdk/lib/stacks/shared-infra.stack.ts`
 Supersedes: None.
-### D44: The GAP-P3-02 event mapper is dropped
+### D44: The Phase 1 event mapper is dropped
 Question: Is `adapters/eventbridge/dto/event.mapper.ts` built (`toGrantChangedEvent`, `toCapabilityChangedEvent`, `toBreakerTrippedEvent`, Property 5 of Phase 1), or dropped? (Requirement 14; K7)
-Decision: Dropped. Phase 2 put the Ops_Event factories in core, and the use-cases build their events through them, so the mapper would duplicate that path and nothing consumes it. The design change: events are built by the core factories, and the EventBridge adapter only sends them. Property 5 of the Phase 1 design (mapper output consistency) is superseded by the core factory tests, and the Phase 1 task text that names the mapper (task 2.6 and task 2.7) is marked superseded with a pointer here, with the unchecked tasks left unchanged. GAP-P3-02 is closed with this date. Alternatives: build the mapper as planned (a second path to the same events, with a test for a path that no code calls); keep the gap open with no owner (the Phase 1 task list keeps carrying an item that nothing owns). Revisit trigger: a consumer that needs a detail shape that the core factories do not produce.
+Decision: Dropped. Phase 2 put the Ops_Event factories in core, and the use-cases build their events through them, so the mapper would duplicate that path and nothing consumes it. The design change: events are built by the core factories, and the EventBridge adapter only sends them. Property 5 of the Phase 1 design (mapper output consistency) is superseded by the core factory tests, and the Phase 1 task text that names the mapper (task 2.6 and task 2.7) is marked superseded with a pointer here, with the unchecked tasks left unchanged. The register row for the undelivered mapper closed with this decision. Alternatives: build the mapper as planned (a second path to the same events, with a test for a path that no code calls); keep the gap open with no owner (the Phase 1 task list keeps carrying an item that nothing owns). Revisit trigger: a consumer that needs a detail shape that the core factories do not produce.
 Decided: 2026-12-22
 Code: None (planning decision). The factories are in `packages/core/src/entity/ops-event.factory.ts`.
 Supersedes: The mapper items of the `phase-1-api-package-setup` design and tasks (event mapper, Property 5).
 ### D45: S18 stays open as an accepted risk
-Question: Is live-tier or runtime spend enforcement built, deferred or accepted as a documented risk? (Requirement 16; K8; extends D40)
-Decision: Accepted as a documented risk, with S18 open and no enforcement built. Both breakers are detective: the pipeline-speed breaker and the token alarm read metrics after the fact, so neither bounds spend inside the Detection_Floor of about 110 s (12.8 s log delivery p95, 60 s alarm period, 36 s evaluation, 1 s Breaker write; measured 2026-12-22, D39). A burst shorter than the floor is not stopped, and the 3 US dollar daily ceiling stays unenforced. No enforcement option is both available and cheap. Guards that exist: the Live_Budget in `test/live/budget.ts` (at most 6 harness invocations per live file, 1 unassigned-profile attempt, 64 output tokens per invocation, 60 synthetic records and 4 alarm waits per run), the `itest` teardown, the per-run approval of cost, and the breakers themselves as a detective backstop. The bound for the close-out run: the passing run of 2026-12-22 used 1 real harness invocation in `detection-and-speed` (27 of 60 records, 4 of 4 alarm waits), plus the per-file harness calls of `breaker-and-expiry` and `governed-fleet`, which print no budget line, so their totals are not recorded. Alternatives: build enforcement now (a hard ceiling needs a different mechanism, such as a synchronous check or a service quota, and none is cheap); defer with a phase (no phase has the load data to size it). Revisit trigger: P3-11 (Phase 3.1 load testing, the next point where the item is reviewed), or a live test that needs more than the current invocation budget.
+Question: Is live-tier or runtime spend enforcement built, deferred or accepted as a documented risk? (Requirement 16; K8)
+Decision: First accepted as a documented risk with no enforcement built. Current rule (D104): S18 is closed by two backstops, the Run_Invocation_Cap with its Spend_Bound for the live tier and the opt-in Spend_Budget for a stage. What stands from this decision: both breakers are detective. The pipeline-speed breaker and the token alarm read metrics after the fact, so neither bounds spend inside the Detection_Floor of about 110 s (12.8 s log delivery p95, 60 s alarm period, 36 s evaluation, 1 s Breaker write; measured 2026-12-22, D39). A burst shorter than the floor is not stopped, and the D104 backstops do not change that. The per-file guards stay beside the run-wide cap: the Live_Budget in `test/live/budget.ts` (at most 6 harness invocations per live file, 1 unassigned-profile attempt, 64 output tokens per invocation, 60 synthetic records and 4 alarm waits per run), the `itest` teardown, the per-run approval of cost, and the breakers themselves as a detective backstop. Alternatives: build enforcement now (a hard ceiling needs a different mechanism, such as a synchronous check or a service quota, and none is cheap); defer with a phase (no phase had the load data to size it). The revisit trigger (a live test that needs more than the invocation budget) fired in 3.1-3b and led to D104.
 Decided: 2026-12-22
-Code: None (planning decision). The caps are in `test/live/budget.ts`.
-Supersedes: None. It restates D40 with the guards and the bound that Requirement 16.2 asks for.
+Code: `test/live/budget.ts` (the caps).
+Supersedes: D40 ("S18 stays open"), which it restated with the guards and the bound that Requirement 16.2 asked for. D104 then replaced the "no enforcement" part of both.
+Amended by: D104
 ### D46: S17 is verified by a temporary out-of-band detect-mode change, restored with update-guardrail
 Question: How is the detect-only guardrail path (S17) verified, and how is the guardrail restored? (Requirement 13; K9)
-Decision: A temporary change to the dev guardrail `DRAFT` made outside CloudFormation, with no platform code change. The guardrail config has no action field, so detect mode cannot be set from the seed, and adding one is a larger change than the verification needs. Steps run on 2026-12-22 (profile core, us-east-1): `get-guardrail` saved to `s17-guardrail-before.json`; `update-guardrail` set the INSULTS content filter to `inputAction NONE` and `outputAction NONE`; one prompt through `invoke-harness.mjs`; `GuardrailObservedCount` read. Result: a datapoint of Sum 1.0 at 18:48 UTC with dimensions `ConfigName=test-managed`, `ProfileEntityId=yxnzsy9vnm8q`, `Stage=dev`, which matches `hecaton-dev-test-managed-default-observation-alarm`. DEF-P3-04 is closed with this evidence. The restore must use `update-guardrail` from the saved file, and a CDK redeploy does not restore it: the redeploy reported no changes for both stacks, because CloudFormation does not detect an out-of-band edit, and the guardrail stayed in detect mode. The guardrail was in detect mode from about 18:47 to 19:03 UTC. After the restore, `get-guardrail` (`s17-guardrail-after.json`) matched the saved config and the status was READY. The K9 wording "reverted by a redeploy" is therefore wrong, and this decision replaces it. Alternatives: an action field in the guardrail seed (permanent code and schema change for one check); a CloudFormation drift detection plus a forced property change (indirect, and it does not use the saved file); no verification (leaves the detect-only path unproven).
+Decision: A temporary change to the dev guardrail `DRAFT` made outside CloudFormation, with no platform code change. The guardrail config has no action field, so detect mode cannot be set from the seed, and adding one is a larger change than the verification needs. Steps run on 2026-12-22 (profile core, us-east-1): `get-guardrail` saved to `s17-guardrail-before.json`; `update-guardrail` set the INSULTS content filter to `inputAction NONE` and `outputAction NONE`; one prompt through `invoke-harness.mjs`; `GuardrailObservedCount` read. Result: a datapoint of Sum 1.0 at 18:48 UTC with dimensions `ConfigName=test-managed`, `ProfileEntityId=yxnzsy9vnm8q`, `Stage=dev`, which matches `hecaton-dev-test-managed-default-observation-alarm`. This evidence closed the register row for the unverified detect-only alarm. The restore must use `update-guardrail` from the saved file, and a CDK redeploy does not restore it: the redeploy reported no changes for both stacks, because CloudFormation does not detect an out-of-band edit, and the guardrail stayed in detect mode. The guardrail was in detect mode from about 18:47 to 19:03 UTC. After the restore, `get-guardrail` (`s17-guardrail-after.json`) matched the saved config and the status was READY. The K9 wording "reverted by a redeploy" is therefore wrong, and this decision replaces it. Alternatives: an action field in the guardrail seed (permanent code and schema change for one check); a CloudFormation drift detection plus a forced property change (indirect, and it does not use the saved file); no verification (leaves the detect-only path unproven).
 Decided: 2026-12-22
-Code: None (operational check). Evidence: `.kiro/specs/phase-3-drift-and-closeout/s17-guardrail-before.json`, `s17-guardrail-after.json`, `s17-content-policy.json`, `s17-content-policy-restore.json`, and the notes for task 10.2.
+Code: None (operational check). The evidence files (`s17-guardrail-before.json`, `s17-guardrail-after.json`, `s17-content-policy.json`, `s17-content-policy-restore.json`) and the run notes are kept in the `phase-3-drift-and-closeout` spec folder at the git tag `pre-docs-crush`.
 Supersedes: The restore step of K9 in the design ("reverted by a redeploy").
 ### D47: Live-tier helpers, budget and test expectations
 Question: How do the live tests share the output key, forward console output, cover a second profile and stay inside a budget? (Requirements 8 to 11; K10)
-Decision: `cfnOutputKey` in `test/support/output-key.ts` is the one helper, and both live files that looked up outputs use it. The Property 7 test lives in `packages/cdk/test/support/output-key.property.test.ts`, not at the root, because `aws-cdk-lib` does not resolve at the repo root and adding root dependencies was declined. The cdk package must not import across packages by relative path, so the test carries an inline copy of the one-line stripping logic of `cfnOutputKey`. Risk: the copy can drift from the helper, and the root unit test covers the helper only. `disableConsoleIntercept: true` is set in `test/vitest.live.config.ts`, with `--reporter=verbose` as the other option, so `[live]` lines reach a non-TTY run. The seed `example-agentcore-managed.json` gets a second binding (label `alt`), shared by every stage, so dev also gets a second profile and its alarms. The budget in `budget.ts` is 6 harness invocations per file, 1 unassigned-profile attempt, 60 synthetic records and 4 alarm waits. The cleanup helper also deletes the stage's Lambda log groups by prefix, and the 2026-12-22 run left none. Test expectation: the `DenyByDefault` Sid exists only in the deploy-time inline policy (`agent-identity.construct.ts`). Every runtime writer (onboard-agent, the breaker trip and `assemblePolicy`) replaces the whole document with Sid-less statements, and the statement schema has no `Sid` field, so the live test asserts a deny-all statement and no invoke permission, and not the Sid. Asserting it depended on file order. `governed-fleet.live.test.ts` also resets its alarms, breaker and grants in `afterAll`, because a leftover trip made the next file fail with 409 `BREAKER_TRIPPED`. Alternatives: root dev dependencies for the Property 7 test (declined); a `liveLog()` helper that writes to stderr (not needed, because forwarding worked); a Sid on runtime statements (a schema change with no requirement behind it). Known gap: itest leaves one retained API Gateway CloudWatch role per run (9 on 2026-12-22), and its removal needs a later decision.
+Decision: `cfnOutputKey` in `test/support/output-key.ts` is the one helper, and both live files that looked up outputs use it. The Property 7 test lives in `packages/cdk/test/support/output-key.property.test.ts`, not at the root, because `aws-cdk-lib` does not resolve at the repo root and adding root dependencies was declined. The cdk package must not import across packages by relative path, so the test carries an inline copy of the one-line stripping logic of `cfnOutputKey`. Risk: the copy can drift from the helper, and the root unit test covers the helper only. `disableConsoleIntercept: true` is set in `test/vitest.live.config.ts`, with `--reporter=verbose` as the other option, so `[live]` lines reach a non-TTY run. The seed `example-agentcore-managed.json` gets a second binding (label `alt`), shared by every stage, so dev also gets a second profile and its alarms. The budget in `budget.ts` is 6 harness invocations per file, 1 unassigned-profile attempt, 60 synthetic records and 4 alarm waits, and D104 added a run-wide Run_Invocation_Cap in the Spend_Ledger on top of these per-file caps. The cleanup helper also deletes the stage's Lambda log groups by prefix, and the 2026-12-22 run left none. Test expectation: the `DenyByDefault` Sid exists only in the deploy-time inline policy (`agent-identity.construct.ts`). Every runtime writer (onboard-agent, the breaker trip and `assemblePolicy`) replaces the whole document with Sid-less statements, and the statement schema has no `Sid` field, so the live test asserts a deny-all statement and no invoke permission, and not the Sid. Asserting it depended on file order. `governed-fleet.live.test.ts` also resets its alarms, breaker and grants in `afterAll`, because a leftover trip made the next file fail with 409 `BREAKER_TRIPPED`. Alternatives: root dev dependencies for the Property 7 test (declined); a `liveLog()` helper that writes to stderr (not needed, because forwarding worked); a Sid on runtime statements (a schema change with no requirement behind it). Known gap: itest leaves one retained API Gateway CloudWatch role per run (9 on 2026-12-22), and its removal needs a later decision.
 Decided: 2026-12-22
-Code: `test/support/output-key.ts`, `packages/cdk/test/support/output-key.property.test.ts`, `test/vitest.live.config.ts`, `test/live/budget.ts`, `test/live/governed-fleet.live.test.ts`, `test/support/cleanup.ts`, `packages/cdk/lib/config/example-agentcore-managed.json`
+Code: `test/support/output-key.ts`, `packages/cdk/test/support/output-key.property.test.ts`, `test/vitest.live.config.ts`, `test/live/budget.ts`, `test/live/governed-fleet.live.test.ts`, `test/support/cleanup.ts`, `packages/examples/seeds/example-agentcore-managed.json`
 Supersedes: None.
+Amended by: D104
 ### D48: Phase 3.1 operator UI stack and hosting
 Question: Which framework, component library and hosting pattern does `packages/web` use?
-Decision: Vite, React and TypeScript, built to static files, with Cloudscape (the AWS open-source design system) as the component library. Hosting is a private S3 bucket behind CloudFront with origin access control, deployed by `BucketDeployment` from a new `Hecaton-{Stage}-Web` stack that depends on SharedInfra. CloudFront also routes `/api/*` to API Gateway, so the browser sees one origin: no CORS configuration and no circular reference between the API and the CloudFront domain. The SPA reads its runtime values (user pool ID, client ID, API URL) from a `config.json` written at deploy time, not from build-time variables. A CloudFront response headers policy sets HSTS and a Content-Security-Policy. No Lambda@Edge: the API Gateway authorizer is the enforcement point, and the SPA holds no secret. Alternatives: Amplify hosting or Amplify JS (heavier than one sign-in flow needs); a custom component set (design work with no benefit for an internal tool); Lambda@Edge auth in front of the bucket (adds a second enforcement point for static files that hold nothing sensitive); S3 website hosting (public bucket, no HTTPS).
+Decision: Vite, React and TypeScript, built to static files, with Cloudscape (the AWS open-source design system) as the component library. Hosting is a private S3 bucket behind CloudFront with origin access control, deployed by `BucketDeployment` from a new `Hecaton-{Stage}-Web` stack that depends on SharedInfra. CloudFront also routes `/api/*` to API Gateway, so the browser sees one origin: no CORS configuration and no circular reference between the API and the CloudFront domain. A CloudFront Function on that behavior maps `/api/{route}` onto the API stage path (D72). The Web stack is synthesized only with `-c deployWeb=true` and never on `prod` (D85). The SPA reads its runtime values (user pool ID, client ID, API URL) from a `config.json` written at deploy time, not from build-time variables. A CloudFront response headers policy sets HSTS and a Content-Security-Policy. No Lambda@Edge: the API Gateway authorizer is the enforcement point, and the SPA holds no secret. Alternatives: Amplify hosting or Amplify JS (heavier than one sign-in flow needs); a custom component set (design work with no benefit for an internal tool); Lambda@Edge auth in front of the bucket (adds a second enforcement point for static files that hold nothing sensitive); S3 website hosting (public bucket, no HTTPS).
 Decided: 2026-12-22
-Code: `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/edge/`, `packages/cdk/lib/config/web.ts`, `packages/cdk/bin/app.ts`. Delivered as code by spec 3.1-2b-2 (2026-12-24). Not yet deployed: the dev deploy and hosted sign-in (task 9) are pending.
+Code: `packages/cdk/lib/stacks/web.stack.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `packages/cdk/lib/constructs/hosted-client.construct.ts`, `packages/cdk/lib/edge/`, `packages/cdk/lib/config/web.ts`, `packages/cdk/lib/app/compose-stage.ts`. Delivered by spec 3.1-2b-2 and verified on dev and itest on 2026-12-24.
 Supersedes: The "framework TBD, likely Vite + React" notes in `architecture.md`.
+Amended by: D72, D85
 
 ### D49: Cognito replaces the API key for all API access
 Question: How is the API authenticated once the operator UI exists, and what happens to the API key?
-Decision: A Cognito user pool is the only authentication path, and the API key is no longer required on any method. The usage plan stays for throttling only. API Gateway REST methods enforce an authorizer and `apiKeyRequired` together, and a browser cannot hold a key, so the "dual auth on the same routes" wording in `architecture.md` cannot be built. Pieces: (1) the pool has self sign-up off and one admin user created by CDK with an emailed temporary password (the admin email comes from config, no password exists in code or seed JSON); (2) a resource server defines three scopes, `hecaton/read`, `hecaton/grant` and `hecaton/rearm`, and each method requires the narrowest scope that fits; (3) the SPA is a public app client using authorization code with PKCE through managed login, with no client secret; (4) a second app client uses the client-credentials grant for CI and scripts, limited to the scopes it needs; (5) handlers read the `sub` claim and username from `requestContext.authorizer` and record it as the actor, which closes the single-shared-key actor identity gap (DEF-P3-10, DEF-P3-18); (6) MFA is documented as a hardening step and not enabled in the baseline; (7) the pool is retained on dev and prod and destroyed on itest. Callback URLs for `http://localhost` appear on non-prod stages only. Alternatives: IAM SigV4 for machine access (a second mechanism); duplicate routes for key and Cognito (drift risk); keep the key for CI and add Cognito for the UI by splitting routes (two token formats, two actor models); Lambda authorizer (custom code to maintain, with no feature the built-in authorizer lacks here).
+Decision: A Cognito user pool is the only authentication path, and the API key is no longer required on any method. The API key and the usage plan are removed, and stage throttling limits every method (D63). API Gateway REST methods enforce an authorizer and `apiKeyRequired` together, and a browser cannot hold a key, so the "dual auth on the same routes" wording in `architecture.md` cannot be built. Pieces: (1) the pool has self sign-up off and one admin user created by CDK with an emailed temporary password, on every stage except `itest*` (D62; the admin email comes from `-c adminEmail`, no password exists in code or seed JSON); (2) a resource server defines three scopes, `hecaton/read`, `hecaton/grant` and `hecaton/rearm`, and each method requires the narrowest scope that fits; (3) the SPA is a public app client using authorization code with PKCE through managed login, with no client secret; (4) a second app client uses the client-credentials grant for CI and scripts, limited to the scopes it needs; (5) handlers take the actor from the claims in `requestContext.authorizer` and record it as `{kind}:{sub}`, with no username stored (D60, D61), which closes the single-shared-key actor identity gap; (6) MFA is documented as a hardening step and not enabled in the baseline; (7) the pool is retained on dev and prod and destroyed on itest. Callback URLs for `http://localhost` appear on non-prod stages only. Alternatives: IAM SigV4 for machine access (a second mechanism); duplicate routes for key and Cognito (drift risk); keep the key for CI and add Cognito for the UI by splitting routes (two token formats, two actor models); Lambda authorizer (custom code to maintain, with no feature the built-in authorizer lacks here).
 Decided: 2026-12-22
-Code: None (planning decision). Delivered by the Phase 3.1 auth spec.
+Code: `packages/cdk/lib/constructs/operator-auth.construct.ts`, `packages/cdk/lib/stacks/shared-infra.stack.ts`, `packages/core/src/constants/api.ts`, `packages/api/src/adapters/http/auth`. Delivered by the Phase 3.1 auth spec.
 Supersedes: The "API authentication" section of `architecture.md` (dual auth paths), and the shared-key model in the Phase 1 to 3 specs.
+Amended by: D61, D62, D63
 
 ### D50: Test approach for Cognito auth, and browser end-to-end tests are out of scope
 Question: How is the Cognito migration tested in CI and on the live tier?
-Decision: Four layers, none of which drive a browser. (1) Unit: a claims-to-actor mapper in the api adapters, tested with fixture events, and web component tests with the auth library mocked at the boundary. (2) Synth: every method carries the authorizer or is on an explicit open list, each method requires the expected scope, self sign-up is off, the SPA client has no secret, the machine client has only its allowed scopes, no password appears in the template, and the itest-only test client is absent on other stages. (3) Live, local and opt-in against itest: one `test/live/auth.ts` helper obtains client-credentials tokens from the stack outputs and Secrets Manager and replaces the `resolveApiKey` copy in each live file; tests cover a read-only token refused on grant routes (403), no token (401) and a bad token (401). Console redaction in `global-setup.ts` extends to the client secret. (4) A test-only app client on itest with `ADMIN_USER_PASSWORD_AUTH` lets a live test obtain real user tokens and check that the user's `sub` reaches the actor field. The human sign-in path gets a manual smoke test in the operational runbook (P3-10). Browser end-to-end tools (Playwright, Cypress) are excluded from this concept. CI keeps no AWS credentials and no live tier. Alternatives: Playwright against managed login (breaks on login page changes, needs a mailbox or a preset password); GitHub OIDC live tier in CI (cost guard and opt-in model argue against it).
+Decision: Four layers, none of which drive a browser. (1) Unit: a claims-to-actor mapper in the api adapters, tested with fixture events, and web component tests with the auth library mocked at the boundary. (2) Synth: every method carries the authorizer or is on an explicit open list, each method requires the expected scope, self sign-up is off, the SPA client has no secret, the machine client has only its allowed scopes, and no password appears in the template. (3) Live, local and opt-in against itest: one `test/live/auth.ts` helper obtains client-credentials tokens from the stack outputs and Secrets Manager and replaces the `resolveApiKey` copy in each live file; tests cover a read-only token refused on grant routes (403), no token (401) and a bad token (401). Console redaction in `global-setup.ts` extends to the client secret. (4) There is no test-only app client: tokens from `ADMIN_USER_PASSWORD_AUTH` carry no custom scopes, so the user path is covered by claim fixtures and a manual sign-in on dev (D64). The human sign-in path gets a manual smoke test in the operational runbook (P3-10). Browser end-to-end tools (Playwright, Cypress) are excluded from this concept. CI keeps no AWS credentials and no live tier. Alternatives: Playwright against managed login (breaks on login page changes, needs a mailbox or a preset password); GitHub OIDC live tier in CI (cost guard and opt-in model argue against it).
 Decided: 2026-12-22
-Code: None (planning decision).
+Code: `test/live/auth.ts`, `test/live/auth.live.test.ts`, `packages/api/src/adapters/http/auth`.
 Supersedes: None. It extends D47 for the auth change.
+Amended by: D64
 
 ### D51: First operator UI release is thin: reads plus grants, links to CloudWatch
 Question: What does the first release of the operator UI do?
-Decision: Minimal. Read views for fleet and per-config state (including breaker armed or tripped), grants, and invocations (by config and time window, or by request ID), plus the grant and revoke action. Breaker re-arm is not in the UI release: the `hecaton/rearm` scope and API route exist, and the screen is deferred (revisit trigger: operator demand, or Phase 4 approvals). Per-config dashboards (P3-6) are links to CloudWatch dashboards and AWS console pages, not charts rendered in the UI. The UI makes no call the existing API does not already serve. Assumption to confirm: "include that grant" was read as grant and revoke in the first release, with re-arm deferred. Alternatives: read-only first release (smaller, but leaves the Spec C grant flow with no operator surface); render charts in the UI (duplicates CloudWatch and needs a metrics read API).
+Decision: Minimal. Read views for fleet and per-config state (including breaker armed or tripped), grants, and invocations (by config and time window, or by request ID), plus the grant and revoke action. Breaker re-arm is not in the UI release: the `hecaton/rearm` scope and API route exist, and the screen is deferred (revisit trigger: operator demand, or Phase 4 approvals). Per-config dashboards (P3-6) are links to CloudWatch dashboards and AWS console pages, not charts rendered in the UI. The UI makes no call the existing API does not already serve. "Include that grant" was read as grant and revoke in the first release, with re-arm deferred, and D68 confirmed that reading. Alternatives: read-only first release (smaller, but leaves the Spec C grant flow with no operator surface); render charts in the UI (duplicates CloudWatch and needs a metrics read API).
 Decided: 2026-12-22
 Code: None (planning decision).
-Supersedes: None. It narrows the P3-6 and operator web UI items in `Hecatoncheires.md`.
+Supersedes: None. It narrows the P3-6 and operator web UI items of the first project overview.
 
 ### D52: Phase 3.1-0 pre-flight hardening: account ID guard, boundary by name, accepted limits
-Question: How does the 3.1-0 spec close the Spec F review gaps (GAP-P3-31 to GAP-P3-34), and which triage items stay as they are?
-Decision: Four parts. (1) Account ID: the repo-hygiene check scans every tracked file (UTF-8 and UTF-16LE) for a 12-digit ID in an AWS context only, an ARN or after `account` or `-Account`, and skips Placeholder_IDs (`123456789012`, `000000000000`, one digit repeated). Its failure message names path and line and never the digits. Git history is not rewritten: an account ID is an identifier and not a credential, and a rewrite is destructive on a public repository, so the ID stays in past commits. Alternatives: a bare 12-digit scan (about 90 false hits from fixture IDs and UUID tails); a history rewrite with `git filter-repo` (destructive, forces every clone to reset, and the ID is already public). (2) Boundary: the permission boundary managed policy gets the explicit name `hecaton-{stage}-{configName}-agent-boundary`, and the role compliance check emits `wrong-boundary` when the name after `:policy/` differs. It compares the name and does not read the policy document. Alternatives: compare the full ARN (core would need the account and partition); read the policy document (an IAM call in the rule and a document comparison for little gain). (3) The Config rule's Lambda invoke permission stays scoped by source account. The rule depends on the permission, so a `sourceArn` on the rule's own ARN is a dependency cycle. Alternative: a fixed rule name built into the ARN by hand (couples the permission to a name string, and it gains little inside one account). (4) GAP-P3-27 stays deferred: `AWS::ApiGateway::Account` is one setting per account and Region that every stage shares, so deleting one stage's retained CloudWatch role can break API logging for another stage. GAP-P3-05 was already closed and needed no work. Alternative: delete the retained roles in the itest cleanup (risks the shared account setting).
+Question: How does the 3.1-0 spec close the Spec F review gaps (the committed account ID, the boundary name check, the Config rule permission and the silent drift cleanup), and which triage items stay as they are?
+Decision: Four parts. (1) Account ID: the repo-hygiene check scans every tracked file (UTF-8 and UTF-16LE) for a 12-digit ID in an AWS context only, an ARN or after `account` or `-Account`, and skips Placeholder_IDs (`123456789012`, `000000000000`, one digit repeated). Its failure message names path and line and never the digits. Git history is not rewritten: an account ID is an identifier and not a credential, and a rewrite is destructive on a public repository, so the ID stays in past commits. Alternatives: a bare 12-digit scan (about 90 false hits from fixture IDs and UUID tails); a history rewrite with `git filter-repo` (destructive, forces every clone to reset, and the ID is already public). (2) Boundary: the permission boundary managed policy gets the explicit name `hecaton-{stage}-{configName}-agent-boundary`, and the role compliance check emits `wrong-boundary` when the name after `:policy/` differs. It compares the name and does not read the policy document. Alternatives: compare the full ARN (core would need the account and partition); read the policy document (an IAM call in the rule and a document comparison for little gain). (3) The Config rule's Lambda invoke permission stays scoped by source account. The rule depends on the permission, so a `sourceArn` on the rule's own ARN is a dependency cycle. Alternative: a fixed rule name built into the ARN by hand (couples the permission to a name string, and it gains little inside one account). (4) GAP-P3-27 stays deferred: `AWS::ApiGateway::Account` is one setting per account and Region that every stage shares, so deleting one stage's retained CloudWatch role can break API logging for another stage. The leftover Lambda log groups of the live test were already cleaned up and needed no work. Alternative: delete the retained roles in the itest cleanup (risks the shared account setting).
 Decided: 2026-12-22
 Code: `test/support/account-id-scan.ts`, `test/support/repo-hygiene.ts`, `packages/core/src/constants/naming.ts`, `packages/core/src/domain/identity/role-compliance.ts`, `packages/cdk/lib/constructs/agent-identity.construct.ts`, `packages/cdk/lib/constructs/config-recorder.construct.ts`, `packages/cdk/lib/constructs/role-drift-rule.construct.ts`, `test/support/cleanup-steps.ts`, `packages/api/src/adapters/config/dto/config-item.dto.ts`
-Supersedes: The "compare against the expected boundary ARN" and "add `sourceArn`" fixes in the Phase 3.1 triage of `.phase3-planning/phase3-plan.md`, and the Spec F presence-only boundary check.
+Supersedes: The "compare against the expected boundary ARN" and "add `sourceArn`" fixes in the Phase 3.1 triage of the Phase 3 plan, and the Spec F presence-only boundary check.
 
 ### D53: Per-config dashboards live in the agent stack, with name and URL outputs and no export name
 Question: Where does the per-config dashboard live, and how does a consumer find it?
-Decision: `AgentConfigStack` creates one `ConfigDashboard` per config, named `hecaton-{stage}-{configName}-dashboard`. The alarms and profile entity IDs are already in that stack, so `SharedInfraStack` is untouched and the circular reference behind DEF-P2-13 does not arise. The stack outputs `ConfigDashboardName` and `ConfigDashboardUrl` carry no `exportName`, because nothing imports them and an export locks the output against change. The operator UI spec (3.1-2b) decides how the UI reads them. The alarm status widget lists the composite alarm, the speed and tool alarms, and three alarms per model binding (6 for one binding, 9 for two).
+Decision: `AgentConfigStack` creates one `ConfigDashboard` per config, named `hecaton-{stage}-{configName}-dashboard`. The alarms and profile entity IDs are already in that stack, so `SharedInfraStack` is untouched and the circular reference that blocked the breaker state widget in the fleet dashboard does not arise. The stack outputs `ConfigDashboardName` and `ConfigDashboardUrl` carry no `exportName`, because nothing imports them and an export locks the output against change. The operator UI spec (3.1-2b) decides how the UI reads them. The alarm status widget lists the composite alarm, the speed and tool alarms, and three alarms per model binding (6 for one binding, 9 for two).
 Alternatives: One dashboard with a variable per config. CloudWatch dashboard variables cannot select alarms for an alarm status widget, and the Fleet_Dashboard would have to know every config.
 Decided: 2026-12-23
 Code: `packages/cdk/lib/constructs/config-dashboard.construct.ts`, `packages/cdk/lib/stacks/agent-config.stack.ts`, `packages/core/src/constants/naming.ts`
@@ -526,7 +547,7 @@ Decision: The trip and re-arm use cases publish `BreakerState` (0 armed, 1 tripp
 Alternatives: Alarm status only, which can disagree with the registry. A custom widget Lambda, which adds a Lambda, an IAM read on the registry and a cost per dashboard load.
 Decided: 2026-12-23
 Code: `packages/api/src/shared/state-metrics.ts`, `packages/api/src/use-cases/trip-breaker.ts`, `packages/api/src/use-cases/rearm-breaker.ts`, `packages/core/src/constants/telemetry.ts`
-Supersedes: Q3 in `.phase3-planning/phase3-plan.md` (the "no metric" part), and the S4 row note that Q3 removes the need for a metric.
+Supersedes: The "no metric" part of the proposed Q3 detail in the Phase 3 plan, and the S4 row note that Q3 removes the need for a metric. The Q3 answer itself (state readable through the API) stands in D12.
 
 ### D55: The gauge widget uses FILL(m, REPEAT), with a recorded limit
 Question: What does the gauge show when the breaker stays in one state longer than the dashboard time range?
@@ -574,7 +595,7 @@ Decision: The actor comes only from the authorizer claims (`actorFromClaims`, `r
 Alternatives: accept the body field and override it (a caller sees success and a different value); log and ignore the field (silent contract drift).
 Decided: 2026-12-24
 Code: `packages/api/src/adapters/http/auth`, the grant, revoke and re-arm handlers and request schemas
-Supersedes: The caller-supplied `grantedBy` and `requestedBy` fields. It closes the identity part of DEF-P3-10 and DEF-P3-18 in code, with the live run pending (task 10.2).
+Supersedes: The caller-supplied `grantedBy` and `requestedBy` fields. It closes the identity part of DEF-P3-10 and DEF-P3-18; the live run of `auth.live.test.ts` passed on 2026-12-24.
 
 ### D61: The actor string is `{kind}:{sub}` and no username is stored
 Question: What identifies the actor in the ledger and events?
@@ -589,7 +610,7 @@ Question: On which stages does CDK create the Cognito admin user?
 Decision: The `OperatorAuth` construct creates one Admin_User on every stage except `itest*`. The address comes from `-c adminEmail` and is checked by `resolveAdminEmail`. On dev and prod a missing or invalid value fails synthesis with a message that names `adminEmail` and the stage and never echoes the value. On `itest*` the value is optional and ignored. The address is never written to a tracked file. A local gitignored `.env.local` holds it for the deploy.
 Alternatives: an admin user on every stage (an invitation email for every throwaway itest stack); a password in config (a secret in code).
 Decided: 2026-12-24
-Code: `packages/cdk/lib/config/admin-email.ts`, `packages/cdk/lib/constructs/operator-auth.construct.ts`, `packages/cdk/bin/app.ts`
+Code: `packages/cdk/lib/config/admin-email.ts`, `packages/cdk/lib/constructs/operator-auth.construct.ts`, `packages/cdk/lib/app/compose-stage.ts`
 Supersedes: None. It refines D49 item 1.
 
 ### D63: Stage throttling replaces the usage plan (correction to D49)
@@ -622,7 +643,7 @@ Decision: The domain uses `ManagedLoginVersion.NEWER_MANAGED_LOGIN` and a `CfnMa
 Alternatives: classic hosted UI from the start (older pages, no gain); custom branding (design work for a first release that has no UI yet).
 Decided: 2026-12-24
 Code: `packages/cdk/lib/constructs/operator-auth.construct.ts`
-Supersedes: None. Not yet checked on a real deploy (task 10.1).
+Supersedes: None. The newer pages rendered on the dev deploys of 3.1-2a and 3.1-2b-2 (D67), so the fallback was not used.
 
 ### D67: The Web stack owns the hosted SPA app client
 Question: How does the SPA client get the CloudFront URL as its callback URL, without a custom domain?
@@ -634,11 +655,11 @@ Supersedes: None. Closes the approach question of DEF-P3-32.
 
 ### D68: Spec 3.1-2b is split into a local UI (2b-1) and its hosting (2b-2)
 Question: Is the operator web UI one spec, and in what order are the UI and its hosting built?
-Decision: Two specs. 3.1-2b-1 (`operator-ui-local`) builds the SPA in `packages/web`: toolchain, sign-in, the read views, grant and revoke, and tests. It runs with the Vite dev server against the dev API through the existing localhost callback, with a dev proxy that maps `/api/*` the way CloudFront will. It closes DEF-P3-34 with a real browser sign-in. 3.1-2b-2 (`operator-ui-hosting`) adds the `Hecaton-{Stage}-Web` stack: private S3 bucket, CloudFront with origin access control, `/api/*` routing, `config.json` at deploy time, the headers policy, and the hosted client (D67). It closes DEF-P3-32. D51 is confirmed as read: grant and revoke are in the first release, re-arm is not. The split keeps each spec readable as one step of the example and gives a working UI before any hosting exists.
+Decision: Two specs. 3.1-2b-1 (`operator-ui-local`) builds the SPA in `packages/web`: toolchain, sign-in, the read views, grant and revoke, and tests. It runs with the Vite dev server against the dev API through the existing localhost callback, with a dev proxy that maps `/api/*` the way CloudFront will. It proves the manual dev sign-in with a real browser sign-in. 3.1-2b-2 (`operator-ui-hosting`) adds the `Hecaton-{Stage}-Web` stack: private S3 bucket, CloudFront with origin access control, `/api/*` routing, `config.json` at deploy time, the headers policy, and the hosted client (D67), which carries the SPA's callback and sign-out URLs. D51 is confirmed as read: grant and revoke are in the first release, re-arm is not. The split keeps each spec readable as one step of the example and gives a working UI before any hosting exists.
 Alternatives: one spec (a new framework, auth library, four screens, a form and a stack in one review); hosting first (nothing to host and no way to check sign-in).
 Decided: 2026-12-24
 Code: None (planning decision).
-Supersedes: The single 3.1-2b row of `.phase3-planning/phase3-plan.md`.
+Supersedes: The single 3.1-2b row of the Phase 3 plan.
 
 ### D69: The UI request shapes are checked against the API schemas by a contract test
 Question: How do the web package's requests stay in step with the API request schemas, when web cannot import api?
@@ -653,7 +674,7 @@ Question: Which API Gateway endpoint type sits behind the Web stack's CloudFront
 Decision: `REGIONAL`, set in 3.1-2b-2. Today the `RestApi` sets no endpoint type, so it is edge-optimized, which puts a second, AWS-managed CloudFront distribution behind ours. A Regional API behind your own distribution is the documented AWS pattern.
 Alternatives: keep edge-optimized (two CloudFront hops, and a setup the example should not teach).
 Decided: 2026-12-24
-Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (`endpointTypes: [REGIONAL]`, and the `userPool` and `authDomainUrl` values the Web stack reads), `packages/cdk/test/stacks/shared-infra.stack.test.ts`. Not yet deployed (task 9 pending).
+Code: `packages/cdk/lib/stacks/shared-infra.stack.ts` (`endpointTypes: [REGIONAL]`, and the `userPool` and `authDomainUrl` values the Web stack reads), `packages/cdk/test/stacks/shared-infra.stack.test.ts`. Deployed and verified on dev and itest on 2026-12-24.
 Supersedes: None.
 
 ### D71: The SPA signs in with react-oidc-context and oidc-client-ts
@@ -669,11 +690,11 @@ Question: How does the browser path `/api/{route}` reach the API Gateway path `/
 Decision: A CloudFront Function on the `/api/*` behavior rewrites the URI. CloudFront can add an origin path but cannot remove a path prefix. The function is not Lambda@Edge, so D48 holds. The behavior uses the managed `CachingDisabled` cache policy and the `AllViewerExceptHostHeader` origin request policy, which forwards the `Authorization` header and not the viewer's Host header. The Vite dev proxy of 3.1-2b-1 applies the same mapping.
 Alternatives: one cache behavior per API route with an origin path (UI routes collide with API paths, and the routing spreads over many behaviors); an `/api` resource prefix in API Gateway (a breaking path change for machine callers).
 Decided: 2026-12-24
-Code: `packages/cdk/lib/edge/api-rewrite.function.js`, `packages/cdk/lib/edge/edge-functions.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `test/contract/api-rewrite.contract.test.ts`, `test/contract/api-rewrite.contract.property.test.ts`. Not yet deployed (task 9 pending).
+Code: `packages/cdk/lib/edge/api-rewrite.function.js`, `packages/cdk/lib/edge/edge-functions.ts`, `packages/cdk/lib/constructs/hosted-site.construct.ts`, `test/contract/api-rewrite.contract.test.ts`, `test/contract/api-rewrite.contract.property.test.ts`. Deployed and verified on dev and itest on 2026-12-24.
 Supersedes: The plain `/api/*` routing sentence of D48.
 
 ### D73: The config dashboard URL is built by one pure function in core
-Question: How does the UI link to the per-config dashboards (DEF-P3-30)?
+Question: How does the UI link to the per-config dashboards?
 Decision: A pure function in core builds the console URL from the region and `NamingGenerator.configDashboardName()`. The `ConfigDashboard` construct and the UI both call it, so the UI reads no stack outputs. The `ConfigDashboardUrl` output stays.
 Alternatives: read the `ConfigDashboardUrl` outputs at deploy time into `config.json` (one entry per config, and a redeploy of the UI for each new config); keep the URL builder in the CDK construct and copy it into web (two copies).
 Decided: 2026-12-24
@@ -698,10 +719,10 @@ Supersedes: None.
 
 ### D76: The SPA uses react-router with path routing
 Question: How does the SPA route between screens?
-Decision: `react-router` with path routes (`/`, `/configs/:configName`, `/invocations`). 3.1-2b-2 must add an SPA fallback to `index.html` for non-file paths on the CloudFront default behavior.
+Decision: `react-router` with path routes (`/`, `/configs/:configName`, `/invocations`). The hosted site serves `index.html` for non-file paths on the CloudFront default behavior (D84).
 Alternatives: hash routing (no fallback needed, but the URLs read worse and the sign-in return path is harder); a hand-written router (code to maintain for no gain).
 Decided: 2026-12-24
-Code: `packages/web/src/ui/app.tsx`, `packages/web/src/ui/router-link.tsx`, `packages/web/src/bootstrap.tsx`. The hosted fallback (D84) is in `packages/cdk/lib/edge/spa-fallback.function.js` and `packages/cdk/lib/constructs/hosted-site.construct.ts`; it is checked in unit and property tests, and not yet on a deployed distribution (task 9 pending).
+Code: `packages/web/src/ui/app.tsx`, `packages/web/src/ui/router-link.tsx`, `packages/web/src/bootstrap.tsx`. The hosted fallback (D84) is in `packages/cdk/lib/edge/spa-fallback.function.js` and `packages/cdk/lib/constructs/hosted-site.construct.ts`; it is checked in unit and property tests and was verified on the dev and itest distributions on 2026-12-24.
 Supersedes: None.
 
 ### D77: The contract test is a `contract` vitest project in `pnpm test`
@@ -729,7 +750,7 @@ Code: `packages/web/src/lib/local-config.ts`, `test/contract/ui-api.contract.tes
 Supersedes: None.
 
 ### D80: The operator UI shows and revokes grants by Grant_Identity, not by ledger row
-Question: How does the Config_View show the legacy duplicate rows on dev (D4, DEF-P2-03: 12 `core-invocation` rows for `test-managed`), and what does a revoke say about them?
+Question: How does the Config_View show the legacy duplicate rows on dev (D4: 12 `core-invocation` rows for `test-managed`), and what does a revoke say about them?
 Decision: The grants table has one row per Grant_Identity (config, shape, parameters), with a ledger row count, the latest row's actor and time, and "never" when any row never expires. Revoke sends one `grantId` of the group, and the API deletes every row of the identity, as it already does. The revoke dialog says how many rows go, warns when the revoke removes the agent's last model-invocation shape, and warns when no active grant remains (deny by default). The Fleet view counts identities. The Grant_Form tags a parameterless shape that is already held, and says "nothing changed" when the API answers a grant with the stored row.
 Alternatives: one row per ledger row (the review found 12 identical rows, each a revoke that silently takes all 12 and the agent's model access); a cleanup of the legacy rows (rejected by D4).
 Decided: 2026-12-24
@@ -760,7 +781,7 @@ Code: None. A one-time AWS CLI transaction on `hecaton-dev-grant-ledger`.
 Supersedes: D4, for the dev ledger only.
 
 ### D84: The SPA fallback is a viewer-request CloudFront Function
-Question: How does a CloudFront distribution serve `index.html` for the SPA's path routes (DEF-P3-35, D76) without touching API errors?
+Question: How does a CloudFront distribution serve `index.html` for the SPA's path routes (D76) without touching API errors?
 Decision: A viewer-request CloudFront Function on the default behavior serves `/index.html` for any path whose last segment has no `.`. The query string is left unchanged. The `/api/*` behavior has its own function (D72), so API errors are never rewritten.
 Alternatives: custom error responses for 403 and 404 (distribution-wide, so they would rewrite API errors); an S3 website endpoint (public bucket, rejected by D48).
 Decided: 2026-12-24
@@ -772,7 +793,7 @@ Question: Is the Web stack part of every synth and every live run?
 Decision: The Web stack is synthesized only with `-c deployWeb=true`, and the app refuses it on `prod`. The live check runs only with `HECATON_LIVE_WEB=1`, and the live teardown deletes any Web stack it finds before the SharedInfra destroy.
 Alternatives: always on (every itest live run would deploy and delete a CloudFront distribution); dev only (no repeatable live check).
 Decided: 2026-12-24
-Code: `packages/cdk/bin/app.ts`, `packages/cdk/lib/config/web.ts`, `test/support/live-guard.ts`, `test/live/global-setup.ts`, `test/support/cleanup-steps.ts`, `test/live/web-hosting.live.test.ts`, `test/support/web-stack.synth.test.ts`.
+Code: `packages/cdk/lib/app/compose-stage.ts`, `packages/cdk/lib/config/web.ts`, `test/support/live-guard.ts`, `test/live/global-setup.ts`, `test/support/cleanup-steps.ts`, `test/live/web-hosting.live.test.ts`, `test/support/web-stack.synth.test.ts`.
 Supersedes: None.
 
 ### D86: The Hosted_Client allows only `openid`, `hecaton/read` and `hecaton/grant`
@@ -808,65 +829,70 @@ Code: `packages/cdk/lib/config/web.ts`, `packages/cdk/lib/constructs/hosted-site
 Supersedes: None.
 ### D90: Register consolidation after 3.1-2b-2
 Question: How is the gap and deferral register in `architecture.md` kept readable when it has more than 100 rows, many of them with the same trigger or target?
-Decision: Every row ID stays, because specs, decisions, the phase plan and tests cite them. Six group rows (G-01 to G-06) are added in a new Register groups section after the Phase 3 table, and each member row's Status ends with grouped: G-nn. Nothing else in a member row changes. Stale rows were corrected in place: DEF-P2-09 (the P3-7 store delivered queryability, Athena and Glue are not built), DEF-P3-13 (new trigger, same as DEF-P3-23), GAP-P3-49 (new trigger), GAP-P3-44 (measured and accepted on 2026-12-24), DEF-P3-33 (the dev-deploy trigger text removed). GAP-P3-37 is closed as won't fix: spec 3.1-1 is closed, and the code and tests use 6 and 9 alarms. The Next steps section now points at the groups and no longer lists triggers.
+Decision: Every row ID stays, because specs, decisions, the phase plan and tests cite them. Six group rows are added in a new Register groups section after the Phase 3 table, and each member row's Status ends with grouped: G-nn. Nothing else in a member row changes. Stale rows were corrected in place: DEF-P2-09 (the P3-7 store delivered queryability, Athena and Glue are not built), DEF-P3-13 (new trigger, same as DEF-P3-23), GAP-P3-49 (new trigger), GAP-P3-44 (measured and accepted on 2026-12-24), DEF-P3-33 (the dev-deploy trigger text removed). The row on the 3.1-1 alarm count text is closed as won't fix: spec 3.1-1 is closed, and the code and tests use 6 and 9 alarms. The Next steps section now points at the groups and no longer lists triggers. Current rule (D118): the register is [open-items.md](./open-items.md). It holds only the open rows, each under its original ID, and a `Group` column replaces the `grouped: G-nn` suffix. Closed rows and the closed first group are dropped, so the groups run from G-02 to G-06; git history and the tag `pre-docs-crush` keep them.
 Alternatives: delete or merge rows (breaks the references to the IDs and loses each row's history); leave the register as it was (the same trigger is repeated in many rows, and several triggers name specs that are already delivered).
 Decided: 2026-12-24
-Code: `.initial-planning/architecture.md`.
+Code: `docs/product/open-items.md`.
 Supersedes: None.
+Amended by: D118
 ### D91: Spec 3.1-3 splits into 3.1-3a (package split) and 3.1-3b (Runtime keystone)
 Question: Is the AgentCore Runtime keystone (P3-12) one spec, given that the seeds and the example agent code should leave `packages/cdk` first (D92)?
-Decision: Two specs, in order. 3.1-3a moves the seeds and the CDK app entry into a new package and gives `@hecaton/cdk` a barrel. It adds no AWS resource. Its acceptance check is that `cdk synth` for dev and for itest gives the same templates before and after the move, with the same stack IDs and construct IDs, so CloudFormation replaces nothing (the user pool is retained, GAP-P3-40). 3.1-3b then adds the Runtime harness stack, the example agent and its live test in the new layout. Each spec runs the Definition of done on its own. Both branch from `main` after the 3.1 operator surface branch is merged.
+Decision: Two specs, in order. 3.1-3a moves the seeds and the CDK app entry into a new package and gives `@hecaton/cdk` a barrel. It adds no AWS resource. Its acceptance check is that `cdk synth` for dev and for itest gives the same templates before and after the move, with the same stack IDs and construct IDs, so CloudFormation replaces nothing (the user pool is retained, GAP-P3-40). 3.1-3b then adds the Runtime harness stack, the example agent and its live test in the new layout. Each spec runs the Definition of done on its own. Both run on one branch with 3.1-4 and land as one PR (D102).
 Alternatives: one spec (a template diff could not tell the move apart from the new resources); Runtime first and the split later (the agent code would be written into `packages/cdk` and moved again).
 Decided: 2026-12-24
-Code: None yet (specs 3.1-3a and 3.1-3b).
-Supersedes: The single 3.1-3 marker row in `.phase3-planning/phase3-plan.md`, section 5.
+Code: None (planning decision). Both specs are delivered.
+Supersedes: The single 3.1-3 marker row of the Phase 3 plan.
+Amended by: D102
 
 ### D92: Example agents, seeds and the CDK app entry move to a new `@hecaton/examples` package
 Question: Where do the seed configs and example agent code live, given that the platform should be easy to deploy into another team's account with their own agents?
-Decision: `packages/examples` (`@hecaton/examples`) becomes the reference deployment. It owns `bin/app.ts`, `cdk.json` and its context, the seed files (both move from `packages/cdk/lib/config/seeds/`) and the example agent code under `agents/`. `@hecaton/cdk` becomes the platform: the stacks (SharedInfra, Web, `AgentConfigStack` and the harness stacks), the constructs, and the seed loader and validators, exported through a new `public-api.ts` barrel. It holds no seed and no agent code. A harness type that needs no user code, such as AgentCore Managed, is a platform stack. Agent code is an example. ESLint enforces the imports: app code in `examples` may import the `@hecaton/cdk` and `@hecaton/core` barrels, code under `examples/agents/` imports neither, and `cdk` never imports `examples`. The deploy commands, the live-tier harness (the seed path in seven live files), CI, the README and the `structure.md` and `tech.md` steering files move with the entry. The split works inside this workspace only: the platform constructs point their Lambda entries at `packages/api/src` by file path and run from source through `tsx`, so `@hecaton/cdk` cannot be installed from npm yet (DEF-P3-41).
+Decision: `packages/examples` (`@hecaton/examples`) becomes the reference deployment. It owns `bin/app.ts`, `cdk.json` and its context, the seed files (both move from `packages/cdk/lib/config/seeds/`) and the example agent code under `agents/`. `@hecaton/cdk` becomes the platform: the stacks (SharedInfra, Web, `AgentConfigStack` and the harness stacks), the constructs, and the seed loader and validators, exported through a new `public-api.ts` barrel. It holds no seed and no agent code. A harness type that needs no user code, such as AgentCore Managed, is a platform stack. Agent code is an example. ESLint enforces the imports: app code in `examples` may import the `@hecaton/cdk` and `@hecaton/core` barrels, code under `examples/agents/` imports neither, and `cdk` never imports `examples`. The deploy commands, the live-tier harness (the seed path in seven live files), CI, the README and the `structure.md` and `tech.md` steering files move with the entry. The split works inside this workspace only: the platform constructs point their Lambda entries at `packages/api/src` by file path and run from source through `tsx`, so `@hecaton/cdk` cannot be installed from npm yet (DEF-P3-41). Composition lives in the platform as `composeStage` and `loadSeeds` (D101), and the barrel loads from source (D100).
 Alternatives: keep the entry in `packages/cdk` and read seeds from a directory given by context (a new harness type or agent would still edit the platform package, and nothing would show how an outside consumer composes the stacks); put agent code under `packages/cdk` (ties the platform to one example agent and its framework dependency).
 Decided: 2026-12-24
-Code: None yet (spec 3.1-3a).
+Code: `packages/examples/` (`bin/app.ts`, `cdk.json`, `seeds/`, `agents/`), `packages/cdk/lib/public-api.ts`, `.eslintrc.js`, `test/synth/package-layout.test.ts`.
 Supersedes: None.
 
 ### D93: The Runtime example agent deploys as a zip, not a container
 Question: Does the AgentCore Runtime agent ship as a container image in ECR or as a code zip?
-Decision: A zip, through direct code deployment: `CfnRuntime` `codeConfiguration` with the `NODE_22` runtime. aws-cdk-lib 2.279 has both `codeConfiguration` and `containerConfiguration`, and the AgentCore guide lists `NODE_22` as the one Node.js runtime for zip deploys, deprecated 2027-04-30 ([supported runtimes](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-code-deploy-supported-runtimes.html), read 2026-12-24). A zip needs no Docker, no ECR repository and no ARM64 image build on a Windows machine, and esbuild bundles it the way it bundles the Lambdas. The agent must target Node 22, not the repo's Node 26. P3-12 now reads "custom agent code" instead of "container-based custom agent code". Unverified: whether a bundled Strands TypeScript agent meets the Runtime HTTP contract from a zip (the Strands guide for TypeScript uses Express and Docker). 3.1-3b checks this with a spike on dev before its tasks are written. If the spike fails, the container path is the fallback and needs a new decision.
+Decision: A zip, through direct code deployment: `CfnRuntime` `codeConfiguration` with the `NODE_22` runtime. aws-cdk-lib 2.279 has both `codeConfiguration` and `containerConfiguration`, and the AgentCore guide lists `NODE_22` as the one Node.js runtime for zip deploys, deprecated 2027-04-30 ([supported runtimes](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-code-deploy-supported-runtimes.html), read 2026-12-24). A zip needs no Docker, no ECR repository and no ARM64 image build on a Windows machine, and esbuild bundles it the way it bundles the Lambdas. The agent must target Node 22, not the repo's Node 26. P3-12 now reads "custom agent code" instead of "container-based custom agent code". Whether a bundled Strands TypeScript agent meets the Runtime HTTP contract from a zip (the Strands guide for TypeScript uses Express and Docker) was checked by the Zip_Spike on dev as task 1 of 3.1-3b (D105), and it passed, so the container fallback was not needed.
 Alternatives: a container image in ECR (Docker buildx with ARM64 emulation, an ECR repository, and image cleanup after each live run).
 Decided: 2026-12-24
-Code: None yet (spec 3.1-3b).
+Code: `packages/cdk/lib/stacks/agentcore-runtime.stack.ts` (`codeConfiguration`, `NODE_22`), `packages/cdk/lib/constructs/agent-bundle.ts`.
 Supersedes: The container part of the premise in D11 and in the keystone sequencing section ("Runtime needs a container, ECR and an agent framework"). The agent framework part stands.
+Amended by: D105
 
 ### D94: The Runtime example agent uses the Strands Agents TypeScript SDK and knows nothing of the platform
 Question: Which language and framework does the example Runtime agent use, and what does it know about Hecatoncheires?
-Decision: TypeScript with the Strands Agents TypeScript SDK, which reached 1.0 in April 2026 ([announcement](https://strandsagents.com/blog/strands-agents-typescript-v1/)). The agent imports neither `@hecaton/core` nor `@hecaton/cdk`. The Runtime stack passes it what it needs as environment variables: the inference profile ARN of each model binding by label, the guardrail ID and version, and the config name. That variable set is the documented agent contract, so another team's agent needs those variables and nothing from this repo. Governance comes from the role, not from the agent code. The exact variable names are set in the 3.1-3b design.
+Decision: TypeScript with the Strands Agents TypeScript SDK, which reached 1.0 in April 2026 ([announcement](https://strandsagents.com/blog/strands-agents-typescript-v1/)). The agent imports neither `@hecaton/core` nor `@hecaton/cdk`. The Runtime stack passes it what it needs as environment variables: the inference profile ARN of each model binding by label, the guardrail ID and version, and the config name. That variable set is the documented agent contract, so another team's agent needs those variables and nothing from this repo. Governance comes from the role, not from the agent code. The contract is seven `AGENT_*` variables and a JSON request and response (D108).
 Alternatives: a hand-written Converse loop (less code, but less like an agent someone would deploy); Python Strands (a second language toolchain in the repo).
 Decided: 2026-12-24
-Code: None yet (spec 3.1-3b).
+Code: `packages/examples/agents/runtime-strands/`, `packages/cdk/lib/config/agent-contract.ts`.
 Supersedes: None.
+Amended by: D108
 
 ### D95: The guardrail condition also applies to `agentcore-runtime` agents
 Question: Does the Runtime agent role carry the IAM guardrail condition that D16 limits to `openclaw` agents?
-Decision: Yes. D16's reason is that the condition breaks the managed harness, whose own loop makes the model calls. A Runtime agent runs custom code that could call Bedrock without the guardrail, so its role is treated like the `openclaw` role. `agentcore-managed` keeps no condition. 3.1-3b must show that the Strands agent sends the guardrail on every model call, because the condition otherwise denies it. Synth tests assert the condition on the Runtime role, and the live test proves a guarded call succeeds.
+Decision: Yes. D16's reason is that the condition breaks the managed harness, whose own loop makes the model calls. A Runtime agent runs custom code that could call Bedrock without the guardrail, so its role is treated like the `openclaw` role. `agentcore-managed` keeps no condition. The Strands agent must send the guardrail on every model call, because the condition otherwise denies it. Synth tests assert the condition on the Runtime role, and the live test proves a guarded call succeeds. Current rule: the condition compares `bedrock:GuardrailIdentifier` with the guardrail ARN (D107), and the Runtime role's other permissions are the Runtime_Floor (D110).
 Alternatives: keep D16 for Runtime (the guardrail would depend on the agent code choosing to use it).
 Decided: 2026-12-24
-Code: None yet (`packages/cdk/lib/constructs/agent-identity.construct.ts`, `enforceGuardrailCondition`, in spec 3.1-3b).
+Code: `packages/cdk/lib/constructs/agent-identity.construct.ts` (`enforceGuardrailCondition`).
 Supersedes: D16, for `agentcore-runtime` agents only.
+Amended by: D107, D110
 
 ### D96: The Runtime endpoint accepts IAM-signed calls only
 Question: How are calls to the Runtime agent authenticated?
 Decision: With IAM (SigV4) on `InvokeAgentRuntime`. The live test signs with the operator's credentials. No JWT authorizer from the Cognito user pool is configured on the Runtime (DEF-P3-43).
 Alternatives: a `customJwtAuthorizer` on the Cognito pool (a new client and token flow that no caller needs yet).
 Decided: 2026-12-24
-Code: None yet (spec 3.1-3b).
+Code: `packages/cdk/lib/stacks/agentcore-runtime.stack.ts`, `test/live/runtime-agent.live.test.ts`.
 Supersedes: None.
 
 ### D97: The Runtime seed is its own config and deploys on dev and itest
 Question: Which stages run the Runtime agent, and does it share a config with the managed agent?
-Decision: One Runtime seed with its own `configName` (proposed `test-runtime`), deployed on dev and on itest. Seeds keep no stage filter. Every seed deploys on every stage, and only dev and itest are deployed today (DEF-P3-42). The Runtime live file uses only the Runtime config, so it shares no breaker, alarm or grant state with `test-managed`. That state leak between live files is the GAP-P3-07 evidence of 2026-12-22.
+Decision: One Runtime seed with its own `configName`, `test-runtime`,, deployed on dev and on itest. Seeds keep no stage filter. Every seed deploys on every stage, and only dev and itest are deployed today (DEF-P3-42). The Runtime live file uses only the Runtime config, so it shares no breaker, alarm or grant state with `test-managed`. That state leak between live files is the GAP-P3-07 evidence of 2026-12-22.
 Alternatives: itest only (the Runtime agent would not be on the dev fleet the operator UI shows); reuse `test-managed` (one harness per config, and the leak above).
 Decided: 2026-12-24
-Code: None yet (spec 3.1-3b).
+Code: `packages/examples/seeds/example-agentcore-runtime.json`.
 Supersedes: None.
 
 ### D98: The Runtime live test proves only what can differ for custom agent code
@@ -874,15 +900,15 @@ Question: What does the 3.1-3b live test check?
 Decision: The breaker, grants, expiry and the store act on the IAM role and the pipeline, and the managed live files already prove them. The Runtime file checks what custom code could change: (1) the Runtime service runs under the governed role, its logs are written, a call through an assigned profile succeeds and a call through an unassigned profile is denied; (2) the invocation is in the Invocation_Store under the Runtime config; (3) a trip makes the agent's next call fail, re-arm restores it, and the agent invokes again, which shows the deny-all reaches a running Runtime session; (4) the fleet view lists the agent with type `agentcore-runtime`; (5) one grant and one revoke on the Runtime config rewrite its role's operating policy. Not repeated live: grant expiry, speed and tool detection, and role drift (the role name pattern is shared, so a synth assertion covers it).
 Alternatives: run the whole managed suite against the Runtime agent (cost and time for paths the harness does not touch); invoke only (does not show that deny-all reaches a running session).
 Decided: 2026-12-24
-Code: None yet (spec 3.1-3b).
+Code: `test/live/runtime-agent.live.test.ts`.
 Supersedes: None.
 
 ### D99: Register wrap-up before 3.1-3a
 Question: Which open rows can close or need correcting before 3.1-3a starts?
-Decision: DEF-P2-14 closes as not planned. D41 closed S9 as not planned on 2026-12-22 and this row was not updated then. GAP-P3-58 closes: the README now says to pass a live file with no `--`, and `vitest list` showed the plain form selects one file while `--` selects all eight. The triggers of DEF-P2-11 and DEF-P3-14 are corrected, because the 3.1 operator UI shipped and reads the API only (D51). New rows record what the 3.1-3 planning found: DEF-P3-41 (the platform package is not publishable), DEF-P3-42 (no seed stage filter), DEF-P3-43 (no JWT inbound auth on the Runtime), GAP-P3-59 (the boundary and floor allow logs only on `/aws/bedrock/*`) and GAP-P3-60 (the agent role trust policy has no source account or source ARN condition). GAP-P3-57 stays open until a live run of `auth.live.test.ts` passes.
+Decision: The Phase 2 row for S9 closes as not planned. D41 closed S9 as not planned on 2026-12-22 and the row was not updated then. The row on `pnpm test:live -- <file>` closes: the README now says to pass a live file with no `--`, and `vitest list` showed the plain form selects one file while `--` selects all eight. The triggers of DEF-P2-11 and DEF-P3-14 are corrected, because the 3.1 operator UI shipped and reads the API only (D51). New rows record what the 3.1-3 planning found: DEF-P3-41 (the platform package is not publishable), DEF-P3-42 (no seed stage filter), DEF-P3-43 (no JWT inbound auth on the Runtime), and two gaps since closed by D110 and D106: the boundary and floor allowed logs only on `/aws/bedrock/*`, and the agent role trust policy had no source account or source ARN condition. The `auth.live.test.ts` row was left open until a live run of that file passed, and that run passed on 2026-12-24.
 Alternatives: leave the rows until 3.1-3 closes (the plan and the register would disagree while 3.1-3a is written).
 Decided: 2026-12-24
-Code: `.initial-planning/architecture.md`, `README.md`.
+Code: `docs/product/open-items.md`, `README.md`.
 Supersedes: None.
 
 ### D100: The platform barrel loads from source through the `hecaton-source` export condition
@@ -923,19 +949,19 @@ Decision: Two controls. A Run_Invocation_Cap in a Spend_Ledger is enforced befor
 Alternatives: an SCP block from an AI cost budget (needs an Organizations management account and blocks the whole account, dev included); a harness-only cap (no dollar signal); keep the accepted risk of D45.
 Decided: 2026-12-24
 Code: `test/support/spend-ledger.ts`, `test/live/budget.ts`, `test/live/global-setup.ts`, `packages/cdk/lib/constructs/spend-backstop.construct.ts`, `packages/cdk/lib/config/spend-budget.ts`, `packages/api/src/handlers/budget-trip.event.ts`.
-Supersedes: D45 (S18 is no longer an accepted risk with no enforcement). S18 stays open until the live proof of tasks 11 and 12.
+Supersedes: D45 in part (S18 is no longer an accepted risk with no enforcement; D45's account of the Detection_Floor stands). The live proof on itest on 2026-12-25 closed S18.
 
 ### D105: The Zip_Spike is task 1 of 3.1-3b with a stop gate
 Question: When is the zip path of D93 proved? (K2)
-Decision: As task 1 of the spec, on dev, with a stop gate: no code under `packages/` changes before the spike passes, and a failed Runtime or model invoke stops the spec for a new decision. The spike ran on 2026-12-24 and 2026-12-25 and its results are in `notes.md` of the spec.
+Decision: As task 1 of the spec, on dev, with a stop gate: no code under `packages/` changes before the spike passes, and a failed Runtime or model invoke stops the spec for a new decision. The spike ran on 2026-12-24 and 2026-12-25 and passed.
 Alternatives: a spike before the tasks are written (holds the spec on an AWS run).
 Decided: 2026-12-24
-Code: None (process). Results: `.kiro/specs/agentcore-runtime-keystone/notes.md`.
+Code: None (process). The spike results are in the `agentcore-runtime-keystone` spec notes at the git tag `pre-docs-crush`.
 Supersedes: The timing in D93 ("before its tasks are written"). The zip decision of D93 stands.
 
 ### D106: `agentcore-managed` and `agentcore-runtime` roles carry `aws:SourceAccount` and `aws:SourceArn` trust conditions
 Question: Which trust conditions do the AgentCore roles get? (K3)
-Decision: Both types get `StringEquals aws:SourceAccount` and `ArnLike aws:SourceArn` on `arn:aws:bedrock-agentcore:{region}:{account}:*` in the service principal's trust. The role's construct ID and name stay, so CloudFormation updates the policy in place. Risk: the managed harness might not send `aws:SourceArn` on assume. The dev smoke invoke of task 11 checks it, and a failure narrows the managed role to `aws:SourceAccount` by a recorded decision.
+Decision: Both types get `StringEquals aws:SourceAccount` and `ArnLike aws:SourceArn` on `arn:aws:bedrock-agentcore:{region}:{account}:*` in the service principal's trust. The role's construct ID and name stay, so CloudFormation updates the policy in place. The risk that the managed harness might not send `aws:SourceArn` on assume did not occur: the managed and Runtime agents ran under both conditions on dev and itest (2026-12-25), so the managed role was not narrowed to `aws:SourceAccount`.
 Alternatives: Runtime only (the same confused-deputy gap stays on the managed role).
 Decided: 2026-12-24
 Code: `packages/cdk/lib/constructs/agent-identity.construct.ts`, `packages/cdk/test/constructs/agent-identity.construct.test.ts`.
@@ -1030,16 +1056,16 @@ Code: `packages/examples/package.json`, `package.json`, `packages/api/package.js
 Supersedes: None.
 ### D118: Phase 3.1 ends with a closeout spec (3.1-5) that collapses the tracking record
 Question: What happens to the specs, planning documents and code comments built up over Phases 1 to 3.1 once 3.1-3b and 3.1-4 are done?
-Decision: A final spec, 3.1-5, turns the record into current state. It tags the repository first, culls `.initial-planning/` and `.phase3-planning/` into product documents (architecture, key decisions, open and future items, limits) and renames the folder, deletes the closed specs, rewrites the steering files and the definition-of-done rule, and makes one comment pass that cuts tautological and history comments and dead spec links. It regroups the synth, contract, cross-package and live tests by feature instead of by spec, with a check-by-check map so no coverage is lost and one live run at the end. It also scans tracked files for the account ID, admin email and tokens, audits dependencies, and lists unused exports without deleting them. The spec removes itself in its last task. Reason: the specs, tracking tables and comments are now context that distracts agents and readers more than it informs them, and git history keeps them.
+Decision: A final spec, 3.1-5, turns the record into current state. It tags the repository first (`pre-docs-crush`), culls the planning documents and the Phase 3 plan into product documents in `docs/product/` (architecture, decisions, open and future items, diagrams; limits stay in `docs/operations/`), deletes the closed specs, rewrites the steering files and the definition-of-done rule, and makes one comment pass that cuts tautological and history comments and dead spec links. It regroups the synth, contract, cross-package and live tests by feature instead of by spec, with a check-by-check map so no coverage is lost and one live run at the end. It also scans tracked files for the account ID, admin email and tokens, audits dependencies, and lists unused exports without deleting them. The spec removes itself in its last task. Reason: the specs, tracking tables and comments are now context that distracts agents and readers more than it informs them, and git history keeps them.
 Alternatives: keep everything and add a summary (the noise stays); delete without a tag (no way back); an `archive/` folder (the noise stays in the tree).
 Decided: 2026-12-25
-Code: None yet. Plan row 3.1-5 in `.phase3-planning/phase3-plan.md`.
+Code: None (planning decision). The product documents are in `docs/product/`.
 Supersedes: None.
 
 ### D119: Operations documents live in `docs/operations/`
 Question: Where do the 3.1-4 runbooks and the limits document live? (K1)
 Decision: In `docs/operations/`, with the runbooks in `docs/operations/runbooks/`. The folder sits outside the Planning_Docs that 3.1-5 culls (D118), and the files are plain Markdown that a test can read. The owner chose this (owner decision 1).
-Alternatives: inside `.initial-planning/` (3.1-5 deletes or renames it).
+Alternatives: inside the planning documents folder (3.1-5 deletes or renames it).
 Decided: 2026-12-25
 Code: `docs/operations/README.md`, `docs/operations/runbooks/`.
 Supersedes: None.
@@ -1102,10 +1128,10 @@ Supersedes: None.
 
 ### D127: The "Verified limits" table moves into the Limits_Doc
 Question: Where does the single table of limits live? (K9)
-Decision: In `docs/operations/service-limits.md`. `architecture.md` keeps the "Verified limits" heading with one sentence and a link, so anchors that point at the heading keep working.
+Decision: In `docs/operations/service-limits.md`. `architecture.md` holds no limits table and links the Limits_Doc instead. (The first form of this decision kept a "Verified limits" heading there for old anchors; the 3.1-5 rewrite of `architecture.md` drops the table and keeps the link.)
 Alternatives: keep the table in both places (two sources drift).
 Decided: 2026-12-25
-Code: `docs/operations/service-limits.md`, `.initial-planning/architecture.md`.
+Code: `docs/operations/service-limits.md`, `docs/product/architecture.md`.
 Supersedes: None.
 
 ### D128: The Headroom_Table unit is one `test-managed` agent stack from the `default` scenario
@@ -1126,15 +1152,35 @@ Supersedes: None.
 
 ### D130: The synthetic record helpers are new and read the Phase 2 fixture directory
 Question: Where do the Load_Test record builders live, and what do they read? (K12)
-Decision: New helpers in `test/support/synthetic-records.ts`, used by the Load_Test only. `detection-and-speed.live.test.ts` is not changed, because changing a passing live file needs another live run to prove it. The helpers read the base record from `.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/`, a folder that 3.1-5 deletes. Recorded as GAP-P3-78 for 3.1-5.
+Decision: New helpers in `test/support/synthetic-records.ts`, used by the Load_Test only. `detection-and-speed.live.test.ts` is not changed, because changing a passing live file needs another live run to prove it. The helpers first read the base record from the Phase 2 spike fixture folder inside the specs. The 3.1-5 closeout moved those fixtures to `test/fixtures/invocation-logs/`, which every reader now uses.
 Alternatives: refactor the detection test to share the builder (needs a live run); copy the fixtures now (3.1-5 moves them with the test regroup).
 Decided: 2026-12-25
-Code: `test/support/synthetic-records.ts`.
+Code: `test/support/synthetic-records.ts`, `test/support/fixtures.ts`, `test/fixtures/invocation-logs/`.
 Supersedes: None.
 ### D131: The load run proceeds under a single approval, and a local synth fault is retried once
 Question: How was the first live Load_Test run approved and handled when its first attempt failed? (stop gates of tasks 6, 10 and 11)
 Decision: The user approved the read-only quota read (task 6), then the live run (task 11) with its cost: the Load_Bound of 0.123 USD under the Spend_Bound of 2.85 USD and the 3 USD ceiling, profile `default`, region `us-east-1`. Attempt 1 failed in `cdk synth` with `EPERM` on a `cdk.out` rename before any deploy (no stack, no cost, GAP-P3-80), and attempt 2 ran unchanged because the failure was local and changed no profile, cap or stop condition. The `list-aws-default-service-quotas` call was dropped after it ended the shell twice (GAP-P3-81), since the applied list carries the default where nothing is overridden. After the run the user approved deleting the 13 custom-resource Lambda log groups it left (GAP-P3-79).
 Alternatives: stop and ask after attempt 1 (rejected: nothing was deployed and nothing the user bounded had changed); delete the log groups without asking (rejected: deletion is not reversible).
 Decided: 2026-12-25
-Code: `.kiro/specs/hardening-docs/notes.md` (tasks 6 and 11).
+Code: None (process). The run notes are in the `hardening-docs` spec notes at the git tag `pre-docs-crush`.
 Supersedes: None.
+
+## Phase 3 scoping answers
+
+The Phase 3 plan was built from the owner's answers Q1 to Q13 to the Phase 3 scoping report. Twelve of them are recorded by a decision above, so only the pointer is given here. Q13 is recorded by no decision, so its answer is given in full.
+
+| Q | Topic | Answer |
+|---|---|---|
+| Q1 | Adjacent AWS services (P3-1) | See D14. |
+| Q2 | Breaker trip and re-arm | See D12, with the hardening in D19 and D20. |
+| Q3 | Breaker state visibility | See D12. D54 later added the `BreakerState` metric that the plan's proposed detail had ruled out. |
+| Q4 | Time-boxed grant representation | Delegated to the spec. See D17 and D18. |
+| Q5 | Store for P3-7 | See D24 and D27. |
+| Q6 | Operator dashboard | See D10. |
+| Q7 | Keystones | See D11. |
+| Q8 | Multi-profile condition | See D15. |
+| Q9 | Speed breaker | See D13 and D36. |
+| Q10 | AppConfig runtime tunables | Delegated to the spec. See D37 and D41. |
+| Q11 | Hardening P3-9 to P3-11 | See D10. |
+| Q12 | Spec shape | See D10. |
+| Q13 | Housekeeping | Done inside the first spec of Phase 3, not as separate work. That spec (Spec A, `phase-3-foundations`, delivered 2026-12-21) updated the status and progress records, marked the superseded Phase 1 API spec, and recorded its decisions as D10 to D16. Decided by the owner before Spec A started; taken from the Phase 3 plan at the git tag `pre-docs-crush`. |

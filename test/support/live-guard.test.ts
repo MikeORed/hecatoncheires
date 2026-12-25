@@ -13,7 +13,7 @@ import {
   resolveLiveStage,
 } from './live-guard.js';
 
-describe('Log_Tap guards (GAP-P3-63)', () => {
+describe('Log_Tap guards (D103)', () => {
   const DEV = '/aws/bedrock/invocations/dev';
   const OWN = '/aws/bedrock/invocations/itest';
 

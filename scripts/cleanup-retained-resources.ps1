@@ -14,7 +14,7 @@
 
   Authored against commit: 2e4c7c1b5b22583e9a3dcd45709df3c5fc3f8a72 (the commit
   that adds the Invocation_Store table, API Gateway account role and AppConfig
-  application steps, GAP-P3-75).
+  application steps).
   Earlier stamp: 514fc0dd79d1b6624209feaf79ee2e0e9e7c9818 plus the
   phase-3-1-closeout working tree (the same steps, before they were committed).
   Earlier stamp: f7120de8d7919ab3da8cd4c43a5fc8cd0fa4d684 plus the
@@ -303,7 +303,7 @@ if (-not $roleList.Ok) {
 
 # --- AppConfig application left by a failed or skipped SharedInfra delete ---
 # CloudFormation removes the application on a successful stack delete, so its
-# presence means the delete failed (GAP-P3-70) or was skipped. Environments and
+# presence means the delete failed (AppConfig deletion protection) or was skipped. Environments and
 # configuration profiles go first, with the deletion protection check bypassed.
 # The block runs only when the SharedInfra stack is absent or DELETE_FAILED
 # (Requirement 5.4); any other status, or an unknown one, deletes nothing.

@@ -80,7 +80,7 @@ A teardown that ends with a stack in `DELETE_FAILED`:
    aws cloudformation describe-stack-events --stack-name Hecaton-Itest-SharedInfra --query "StackEvents[?ResourceStatus=='DELETE_FAILED'].[LogicalResourceId,ResourceStatusReason]" --output text
    ```
 
-2. For `AppConfigEnvironment` with `Environment itest is actively being used`: the live deploy sets the bypass on `itest*` stages (GAP-P3-70), so this means an older template. Delete the environment with the check bypassed, then the stack:
+2. For `AppConfigEnvironment` with `Environment itest is actively being used`: the live deploy sets the bypass on `itest*` stages, so this means an older template. Delete the environment with the check bypassed, then the stack:
 
    ```powershell
    aws appconfig delete-environment --application-id <app-id> --environment-id <env-id> --deletion-protection-check BYPASS
@@ -92,4 +92,4 @@ A teardown that ends with a stack in `DELETE_FAILED`:
 
 ## Related
 
-[Tear down and redeploy a stage](./teardown-and-redeploy.md), [Service limits](../service-limits.md), GAP-P3-63, GAP-P3-66, GAP-P3-70, GAP-P3-71, D103, D104.
+[Tear down and redeploy a stage](./teardown-and-redeploy.md), [Service limits](../service-limits.md), GAP-P3-66, D103, D104.
