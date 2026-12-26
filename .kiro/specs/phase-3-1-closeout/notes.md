@@ -855,3 +855,48 @@ The Comment_Only_Check of task 9.3 passed on the 221 package files; the Cleanup_
 ### Owner review
 
 Owner, 2026-12-25: approved the comment pass, the Secret_Scan resolutions (including the email pattern and angle-bracket choices) and the Audit_Report with no changes.
+
+## Task 13.1: Check inventory tool and pre-regroup counts (2026-12-25)
+
+### Tool
+
+`tools/check-inventory.mjs <ref|WORKTREE> [--out <file>]` (Node ESM, root `typescript` only). It lists the `*.test.ts(x)` files under `test/synth/`, `test/contract/`, `test/support/` and `test/live/` (`git ls-tree -r --name-only <ref>`, or for `WORKTREE` `git ls-files` plus `git ls-files --others --exclude-standard`, read from disk), parses each with `ts.createSourceFile` and writes one JSON line per `it` or `test` call: `{"file","path","title","each","guards"}`, plus `"loop": true` where it applies. `--out` writes UTF-8 (a Windows PowerShell 5.1 `>` would write UTF-16). The counts go to stderr. The helper modules in those folders hold no `describe`, `it` or `test` call (`git grep`), so they are not scanned.
+
+- Callee chains: `describe`, `it` or `test` followed by any of `.each`, `.for`, `.skip`, `.only`, `.todo`, `.skipIf(c)`, `.runIf(c)`, `.concurrent`, `.sequential`, `.shuffle`, `.fails`, including the tagged-template form of `.each`.
+- Titles: a string literal as its text, a template with substitutions as its raw text between the backticks, any other expression as its source text.
+- `each` is true for `it.each` (one row, template title) and also for a Check inside a `describe.each`, since both expand at runtime. So the row count is not the pass count: Vitest counts each expanded test.
+- `loop` is true for a Check registered inside a loop, a non-`describe` callback, or a helper function. A helper (function declaration or const bound to a function) is walked once, at its first call site, with that site's `describe` path and guards.
+
+Deviation: `guards` holds more than the `skipIf`/`runIf` arguments. Two of the three live switches are not `skipIf` guards: `HECATON_LIVE_LOAD` wraps the registration in `if (isLiveLoadEnabled(process.env))`, and `HECATON_LIVE_LOG_TAP` is an `if` inside the Check body. So the tool also adds `if:<condition>` or `else:<condition>` for each `if` whose branch registers the Check, and, in `test/live/` only, `body:<call>` for each `isLive...Enabled(...)` call in the Check's callback. A guard comparison of the two inventories (task 13.2) then covers all three switches (Requirement 17.10). The line format is unchanged: `guards` is still an array of strings.
+
+### Inventory at `ee16dc2` (before the regrouping)
+
+`$env:TEMP\hecaton-3-1-5\checks-before.jsonl`. The `WORKTREE` run on the same tree gives a byte-identical file.
+
+| Folder | Files | Checks | `each` | Guarded | `loop` |
+|---|---|---|---|---|---|
+| `test/synth/` | 14 | 86 | 33 | 0 | 2 |
+| `test/contract/` | 5 | 14 | 1 | 0 | 0 |
+| `test/support/` | 37 | 197 | 12 | 0 | 0 |
+| `test/live/` | 11 | 40 | 0 | 10 | 1 |
+| Total | 67 | 337 | 46 | 10 | 3 |
+
+No file holds two Checks with the same path and title.
+
+Loop cases (3):
+
+- `test/synth/cross-stack.test.ts`: two Checks inside `for (const scenario of scenarios)` under `describe(\`${scenario} scenario\`)`.
+- `test/live/pipeline-load.live.test.ts`: the load Check inside the helper `registerLoadTest()`, which is called under `if (isLiveLoadEnabled(process.env))`. Its guard is `if:isLiveLoadEnabled(process.env)`, and the `it.skip` placeholder in the `else` branch has `else:isLiveLoadEnabled(process.env)`.
+
+Guarded live Checks (10): the six `web-hosting` Checks (`!isLiveWebEnabled(process.env)`, from `describe.skipIf`), the two load Checks above, and one Check each in `detection-and-speed` and `runtime-agent` (`body:isLiveLogTapEnabled(process.env)`).
+
+### Pass counts before the regrouping
+
+Commands of design section 10 (the workspace file is the right config for the contract project), run on `ee16dc2` through `run-and-capture.ps1`, both exit 0:
+
+| Run | JSON | Files | `numPassedTests` | Failed | Skipped or todo |
+|---|---|---|---|---|---|
+| `pnpm exec vitest run --config test/vitest.synth.config.ts` | `$env:TEMP\hecaton-3-1-5\synth-before.json` | 51 | 445 | 0 | 0 |
+| `pnpm exec vitest run --config vitest.workspace.ts --project contract` | `$env:TEMP\hecaton-3-1-5\contract-before.json` | 5 | 17 | 0 | 0 |
+
+Synth 445 equals task 12. The 51 synth files are the 14 under `test/synth/` and the 37 Support_Tests. Contract 17 against 14 inventory rows: the `it.each` in `api-rewrite.contract.test.ts` expands.
