@@ -8,7 +8,7 @@ Related: [architecture.md](./architecture.md), [open-items.md](./open-items.md),
 
 This document holds the decisions that are in force, each under its original ID. Add a section when a decision closes, newest at the bottom of the D-series, with the fields Question, Decision, Alternatives, Decided, Code and Supersedes in that order. D1 to D52 predate the Alternatives and Supersedes fields, so some of them carry neither.
 
-When a new decision replaces an earlier one in full, name the earlier one on the new section's `Supersedes:` line, delete the earlier section, and list the deleted ID with its superseding ID in the commit message. When a new decision changes only part of an earlier one, rewrite the earlier section to state the current rule and add an `Amended by:` line that names the new decision. Git history keeps every section as it was first written.
+When a new decision replaces an earlier one in full, name the earlier one on the new section's `Supersedes:` line, keep the earlier section as a summary in place under its ID with a pointer to the new one, and list the ID with its superseding ID in the commit message (D145). When a new decision changes only part of an earlier one, rewrite the earlier section to state the current rule and add an `Amended by:` line that names the new decision. Git history keeps every section as it was first written.
 
 ## Early decisions (no ID)
 
@@ -1279,4 +1279,12 @@ Decision: One pull request per work item, so a reviewer can read the squashed co
 Alternatives: one pull request per phase (the earlier practice, too large to review); rewriting the merged history (rewrites `main`).
 Decided: 2026-12-26
 Code: `.github/pull_request_template.md`, `.kiro/hooks/generate-pr-description.json`, `.kiro/steering/definition-of-done.md`.
+Supersedes: None.
+
+### D145: Context hygiene: cull specs into active docs, sanitize comments, at each phase close
+Question: What happens to specs, spec references in comments and superseded decisions when a phase closes?
+Decision: At each phase close the settled content of the specs moves into the active documents (architecture, decisions, open items, runbooks) and the specs are deleted. Comments that restate the code are removed, and a comment never cites a deleted spec or a spec requirement. A decision is never dropped: when it is resolved, its section stays under its ID, is summarized in place with a pointer to the document that holds the rule, and keeps its reason and alternatives. IDs are never renumbered. Each pass adds a row with before and after measures to the context hygiene log. The pass first ran at the Phase 3.1 close (pull request 14). The log is a sixth document in `docs/product`, so the five-document count in D140 is now six. The rule that a superseding decision deletes the section it supersedes (see Maintaining this document) is replaced by the summary in place.
+Alternatives: keeping every spec as history (specs contradict the code and each other, mislead agents and add mass); archiving specs inside the repository (git already keeps them); deleting a decision once resolved (code and documents cite its ID).
+Decided: 2026-12-26
+Code: `.kiro/steering/context-hygiene.md`, `docs/product/context-hygiene-log.md`, `.kiro/steering/definition-of-done.md`.
 Supersedes: None.
