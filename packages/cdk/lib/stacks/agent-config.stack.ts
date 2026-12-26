@@ -86,6 +86,9 @@ export abstract class AgentConfigStack extends cdk.Stack {
   /** The guardrail identifier bound to this agent (for harness guardrailConfig). */
   readonly guardrailId: string;
 
+  /** The guardrail ARN (the Guardrail_Condition value and the Agent_Contract identifier). */
+  readonly guardrailArn: string;
+
   constructor(scope: Construct, id: string, props: AgentConfigStackProps) {
     super(scope, id, props);
 
@@ -200,6 +203,7 @@ export abstract class AgentConfigStack extends cdk.Stack {
 
     const guardrailId = guardrail.attrGuardrailId;
     this.guardrailId = guardrailId;
+    this.guardrailArn = guardrail.attrGuardrailArn;
 
     // --- 5. Instantiate AgentIdentity with resolved profileArns and guardrailId ---
     const agentIdentity = new AgentIdentity(this, 'AgentIdentity', {
@@ -207,6 +211,8 @@ export abstract class AgentConfigStack extends cdk.Stack {
       agentType,
       profileArns: this.profileArns,
       guardrailId,
+      guardrailArn: this.guardrailArn,
+      ...(agentType === 'agentcore-runtime' && { runtimeName: naming.runtimeName(configName) }),
       externalPrincipalArn,
       stage,
     });
@@ -261,6 +267,9 @@ export abstract class AgentConfigStack extends cdk.Stack {
       name: naming.appConfigProfileName(configName),
       locationUri: 'hosted',
       tags: naming.agentTagsToCfn(configName, { agentType }),
+      // AppConfig deletion protection refuses to delete a profile read in the last 60 minutes, so
+      // an itest* teardown right after its live run would fail. Other stages keep the account default.
+      ...(stage.startsWith('itest') ? { deletionProtectionCheck: 'BYPASS' } : {}),
     });
 
     const tunablesContent = JSON.stringify({

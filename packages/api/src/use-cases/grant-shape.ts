@@ -47,7 +47,7 @@ export async function grantShape(
   if (!validation.valid) {
     throw validation.error;
   }
-  // A grant that is already expired would never take effect (Requirement 2.3)
+  // A grant that is already expired would never take effect
   if (isGrantExpired(grant, now)) {
     throw new ValidationError('expiresAt must be after the current time', {
       field: 'expiresAt',
@@ -55,8 +55,8 @@ export async function grantShape(
     });
   }
 
-  // Tripped_Guard: a tripped agent keeps its deny-all policy (Requirement 11.1). No record keeps
-  // the current behavior.
+  // Tripped_Guard: a tripped agent keeps its deny-all policy. An agent without a registry record
+  // is not tripped.
   const agentRecord = await deps.agentRegistry.getByConfigName(grant.configName);
   if (agentRecord?.breakerState === 'tripped') {
     throw new BreakerTrippedError('The circuit breaker is tripped; re-arm it before granting', {
@@ -94,7 +94,7 @@ export async function grantShape(
   // 5a. An expired row can hold the same grantId as the new grant, because the HTTP mapper derives
   //     the grantId from the Grant_Identity. It is not a capability and is absent from the policy, so
   //     delete it before the put; otherwise putGrantIfAbsent reports exists and the grant never
-  //     takes effect (Requirement 2.1). The policy write stays after the new row, as before.
+  //     takes effect. The policy write stays after the new row.
   const expiredSameId = allRows.filter(
     (row) => row.grantId === grant.grantId && isGrantExpired(row, now),
   );
@@ -136,8 +136,13 @@ export async function grantShape(
       actor: grant.grantedBy,
     });
     await deps.busEmitter.emit(event);
-  } catch {
-    // Best-effort — failure is swallowed
+  } catch (err) {
+    // Best-effort: the grant stands. The log line is the only trace of a lost event.
+    console.error('grant-granted-event-emit-failed', {
+      configName: grant.configName,
+      grantId: grant.grantId,
+      error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    });
   }
 
   return grant;

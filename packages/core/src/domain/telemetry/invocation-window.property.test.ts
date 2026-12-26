@@ -55,10 +55,7 @@ const arbCase = arbLimits.chain((limits) =>
     ),
 );
 
-describe('Property 12: The window validator accepts exactly the valid queries', () => {
-  /**
-   * **Validates: Requirements 6.6**
-   */
+describe('the window validator accepts exactly the valid queries', () => {
   it('throws ValidationError iff the query violates a rule, otherwise returns', () => {
     fc.assert(
       fc.property(arbCase, ({ limits, configName, from, to, limit }) => {

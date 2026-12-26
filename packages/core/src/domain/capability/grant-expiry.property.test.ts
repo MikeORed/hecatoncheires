@@ -15,10 +15,7 @@ const arbInstantAndGrants = arbInstant.chain((instant) =>
   fc.tuple(fc.constant(instant), arbGrantsAroundInstant(instant)),
 );
 
-describe('Property 1: The expiry rule is a total, exact partition', () => {
-  /**
-   * **Validates: Requirements 1.1, 1.2, 1.3, 1.4**
-   */
+describe('the expiry rule is a total, exact partition', () => {
   it('puts every record in exactly one list, expired iff expiresAt is at or before the instant', () => {
     fc.assert(
       fc.property(arbInstantAndGrants, fc.boolean(), ([instant, grants], asString) => {

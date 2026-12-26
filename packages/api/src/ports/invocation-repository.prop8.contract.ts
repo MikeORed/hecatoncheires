@@ -29,8 +29,7 @@ const recordsArb = fc
   );
 
 /**
- * Property 8: paging equals one unpaged read, and the last page has no cursor.
- * **Validates: Requirements 6.3, 6.4**
+ * paging equals one unpaged read, and the last page has no cursor.
  */
 export function runProperty8(name: string, factory: InvocationRepositoryFactory): void {
   describe(`InvocationRepository property 8: ${name}`, () => {

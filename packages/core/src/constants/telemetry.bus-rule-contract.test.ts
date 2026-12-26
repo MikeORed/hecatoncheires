@@ -160,7 +160,7 @@ function conditionPaths(pattern: PatternObject, prefix = ''): string[] {
 }
 
 /**
- * Paths of `pattern` that are not stable within `envelopeVersion` 1 (Requirement 32.7): every path
+ * Paths of `pattern` that are not stable within `envelopeVersion` 1: every path
  * other than `STABLE_ENVELOPE_PATHS` and `detail.invocation.<field>`, where each segment of
  * `<field>` is a key of `EnrichedInvocationSchemaV1` or of an object schema nested in it.
  */

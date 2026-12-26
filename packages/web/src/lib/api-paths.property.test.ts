@@ -11,8 +11,8 @@ const arbQuery = fc.oneof(
 );
 const arbStage = fc.stringMatching(/^[a-z][a-z0-9-]{0,10}$/).map((s) => `/${s}/`);
 
-// Feature: operator-ui-local, Property 6: The dev proxy maps every API path and only API paths
-describe('Property 6: mapApiPath', () => {
+// The dev proxy maps every API path and only API paths
+describe('mapApiPath', () => {
   it('maps /api/{route}{query} to {stagePath}{route}{query}', () => {
     fc.assert(
       fc.property(arbRoute, arbQuery, arbStage, (route, query, stage) => {

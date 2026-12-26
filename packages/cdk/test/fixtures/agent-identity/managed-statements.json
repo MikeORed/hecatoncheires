@@ -1,0 +1,134 @@
+{
+  "boundary": [
+    {
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/test-profile",
+      "Sid": "BedrockInferenceProfile"
+    },
+    {
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "bedrock:InferenceProfileArn": [
+            "arn:aws:bedrock:us-east-1:123456789012:inference-profile/test-profile"
+          ]
+        }
+      },
+      "Effect": "Allow",
+      "Resource": "arn:aws:bedrock:*::foundation-model/*",
+      "Sid": "BedrockInferenceFoundationModel"
+    },
+    {
+      "Action": "bedrock:ApplyGuardrail",
+      "Effect": "Allow",
+      "Resource": "arn:aws:bedrock:*:*:guardrail/test-guardrail-id",
+      "Sid": "BedrockApplyGuardrail"
+    },
+    {
+      "Action": "bedrock:GetInferenceProfile",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/hecatoncheires:managed": "true"
+        }
+      },
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "BedrockGetInferenceProfile"
+    },
+    {
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/bedrock/*",
+      "Sid": "CloudWatchLogsWrite"
+    },
+    {
+      "Action": [
+        "logs:GetLogEvents",
+        "logs:FilterLogEvents",
+        "logs:DescribeLogGroups",
+        "logs:DescribeLogStreams"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/bedrock/*",
+      "Sid": "CloudWatchLogsRead"
+    },
+    {
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:ListBucket"
+      ],
+      "Effect": "Allow",
+      "Resource": [
+        "arn:aws:s3:::hecaton-*",
+        "arn:aws:s3:::hecaton-*/*"
+      ],
+      "Sid": "S3Access"
+    },
+    {
+      "Action": [
+        "bedrock-agentcore:CreateEvent",
+        "bedrock-agentcore:ListEvents",
+        "bedrock-agentcore:GetEvent",
+        "bedrock-agentcore:ListSessions",
+        "bedrock-agentcore:RetrieveMemories",
+        "bedrock-agentcore:DeleteEvent"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:bedrock-agentcore:*:*:memory/hecaton_test_*",
+      "Sid": "AgentCoreMemory"
+    }
+  ],
+  "base": [
+    {
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:logs:*:*:log-group:/aws/bedrock/*",
+      "Sid": "LogsWrite"
+    },
+    {
+      "Action": "bedrock:GetInferenceProfile",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/hecatoncheires:managed": "true"
+        }
+      },
+      "Effect": "Allow",
+      "Resource": "*",
+      "Sid": "ProfileDescribe"
+    },
+    {
+      "Action": [
+        "bedrock-agentcore:CreateEvent",
+        "bedrock-agentcore:ListEvents",
+        "bedrock-agentcore:GetEvent",
+        "bedrock-agentcore:ListSessions",
+        "bedrock-agentcore:RetrieveMemories",
+        "bedrock-agentcore:DeleteEvent"
+      ],
+      "Effect": "Allow",
+      "Resource": "arn:aws:bedrock-agentcore:*:*:memory/hecaton_test_*",
+      "Sid": "AgentCoreMemory"
+    },
+    {
+      "Action": "bedrock:ApplyGuardrail",
+      "Effect": "Allow",
+      "Resource": "arn:aws:bedrock:*:*:guardrail/test-guardrail-id",
+      "Sid": "BedrockApplyGuardrail"
+    }
+  ]
+}

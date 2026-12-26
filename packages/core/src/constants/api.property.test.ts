@@ -4,8 +4,7 @@ import fc from 'fast-check';
 import { API_METHOD_SCOPES, scopeFor } from './api.js';
 import { ValidationError } from '../errors/index.js';
 
-// Feature: cognito-auth-migration, Property 3: Every mapped method has exactly its scope and nothing else has one
-// **Validates: Requirements 3.5, 3.6**
+// Every mapped method has exactly its scope and nothing else has one
 
 const mapped = fc.constantFrom(...API_METHOD_SCOPES);
 const anyPair = fc.record({ method: fc.string(), path: fc.string() });

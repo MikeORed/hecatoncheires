@@ -65,7 +65,7 @@ describe('contentSecurityPolicy', () => {
     }),
   );
 
-  it('has each directive of the design', () => {
+  it('has exactly the expected directives, in order', () => {
     expect([...directives.keys()]).toEqual([
       'default-src',
       'script-src',

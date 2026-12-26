@@ -61,9 +61,8 @@ const itemArb: fc.Arbitrary<ConfigItemInput> = fc
   });
 
 describe('evaluateRoleDrift properties', () => {
-  // Feature: phase-3-drift-and-closeout, Property 4: The use-case reports the evaluator verdict
+  // The use-case reports the evaluator verdict
   // and emits exactly for non-compliance
-  // **Validates: Requirements 2.3, 2.4, 3.1, 3.4**
   it('reports the evaluator verdict and emits one event iff NON_COMPLIANT', async () => {
     await fc.assert(
       fc.asyncProperty(itemArb, async (item) => {

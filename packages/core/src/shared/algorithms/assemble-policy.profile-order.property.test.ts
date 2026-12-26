@@ -1,4 +1,4 @@
-// Feature: phase-3-foundations, Property 5: Profile order in the context does not change the statement set
+// Profile order in the context does not change the statement set
 import fc from 'fast-check';
 import { describe, it, expect } from 'vitest';
 import { assemblePolicy } from './assemble-policy.js';
@@ -46,10 +46,7 @@ function statementSet(grants: GrantRecord[], profileArns: string[]): string[] {
   return [...new Set(Statement.map(normalizedKey))].sort();
 }
 
-describe('assemblePolicy profile order (Property 5)', () => {
-  /**
-   * **Validates: Requirements 2.2, 3.1**
-   */
+describe('assemblePolicy profile order', () => {
   it('permuting profileArns does not change the normalized statement set', () => {
     fc.assert(
       fc.property(

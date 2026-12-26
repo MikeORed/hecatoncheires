@@ -8,9 +8,6 @@ import type { ProfileResolution } from './derive-enriched-invocation.js';
 import { runTelemetryBatch } from './run-telemetry-batch.js';
 
 /**
- * Feature: phase-2-telemetry-pipeline, Property 11: No content reaches the output
- *
- * **Validates: Requirements 5.10, 9.7, 12.2, 13.5, 29.5, 31.6, 33.8**
  */
 const NUM_RUNS = 200;
 
@@ -57,7 +54,7 @@ const cfg: TelemetryConfig = {
   metricProjections: projections,
 };
 
-describe('Property 11: No content reaches the output', () => {
+describe('no content reaches the output', () => {
   it('no sentinel appears in the invocation, event, projected data, or NDJSON line', () => {
     fc.assert(
       fc.property(arbRawInvocationRecord, ({ record, sentinels }) => {

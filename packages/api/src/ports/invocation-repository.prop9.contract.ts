@@ -28,9 +28,9 @@ function key(r: EnrichedInvocation): string {
   return `${r.configName}|${r.occurredAt}|${r.requestId}`;
 }
 
-/** Feature: telemetry-store, Property 9: Writing a batch is idempotent. */
+/** Writing a batch is idempotent. */
 export function runProperty9(name: string, factory: InvocationRepositoryFactory): void {
-  describe(`Property 9 (${name})`, () => {
+  describe(`idempotent batch write: ${name}`, () => {
     it('leaves the same records, one per key, whether a batch is written once or twice', async () => {
       await fc.assert(
         fc.asyncProperty(batchArb, async (batch) => {

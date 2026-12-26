@@ -12,7 +12,6 @@ import {
 } from '../../lib/config/telemetry-config.js';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
 
-// Validates: Requirements 34.7, 34.8, 34.9
 const defaultDocument = JSON.parse(
   readFileSync(new URL('../../lib/config/telemetry-config.default.json', import.meta.url), 'utf8'),
 ) as { metricProjections: Array<{ metricName: string; enabled: boolean }> };

@@ -85,7 +85,7 @@ function lambdaLogGroupPrefixes(naming: NamingGenerator): string[] {
 }
 
 /** Deletes every log group under `prefix`, following `nextToken`. Returns the names deleted. */
-async function deleteLogGroupsByPrefix(
+export async function deleteLogGroupsByPrefix(
   logs: CleanupClients['logs'],
   prefix: string,
 ): Promise<string[]> {

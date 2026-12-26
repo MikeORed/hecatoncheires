@@ -2,11 +2,41 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   assertLiveEnabled,
+  assertLoggingNotOwnedByLiveStage,
+  isLiveLoadEnabled,
+  isLiveLogTapEnabled,
   isLiveWebEnabled,
+  LIVE_LOAD_VARIABLE,
   LIVE_STAGE_PATTERN,
   LIVE_WEB_VARIABLE,
+  resolveLiveLogTap,
   resolveLiveStage,
 } from './live-guard.js';
+
+describe('Log_Tap guards (D103)', () => {
+  const DEV = '/aws/bedrock/invocations/dev';
+  const OWN = '/aws/bedrock/invocations/itest';
+
+  it('enables the Log_Tap only for exactly 1', () => {
+    expect(isLiveLogTapEnabled({ HECATON_LIVE_LOG_TAP: '1' })).toBe(true);
+    expect(isLiveLogTapEnabled({})).toBe(false);
+    expect(isLiveLogTapEnabled({ HECATON_LIVE_LOG_TAP: 'true' })).toBe(false);
+  });
+
+  it('refuses account logging that points at the live stage', () => {
+    expect(() => assertLoggingNotOwnedByLiveStage(OWN, OWN)).toThrow(
+      `points at the live stage's own log group ${OWN}`,
+    );
+    expect(() => assertLoggingNotOwnedByLiveStage(DEV, OWN)).not.toThrow();
+    expect(() => assertLoggingNotOwnedByLiveStage(undefined, OWN)).not.toThrow();
+  });
+
+  it('resolves the owner log group as the Log_Tap', () => {
+    expect(resolveLiveLogTap(DEV, OWN)).toBe(DEV);
+    expect(() => resolveLiveLogTap(undefined, OWN)).toThrow('needs account Bedrock logging');
+    expect(() => resolveLiveLogTap(OWN, OWN)).toThrow('own log group');
+  });
+});
 
 describe('resolveLiveStage examples', () => {
   it('defaults to itest when unset', () => {
@@ -90,5 +120,19 @@ describe('Property 14: The live stage guard accepts only isolated stages', () =>
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe('isLiveLoadEnabled examples', () => {
+  it('names the variable', () => {
+    expect(LIVE_LOAD_VARIABLE).toBe('HECATON_LIVE_LOAD');
+  });
+
+  it('is on for 1', () => {
+    expect(isLiveLoadEnabled({ HECATON_LIVE_LOAD: '1' })).toBe(true);
+  });
+
+  it.each([undefined, '0', 'true', ' 1', '1 ', ''])('is off for %j', (value) => {
+    expect(isLiveLoadEnabled({ HECATON_LIVE_LOAD: value })).toBe(false);
   });
 });

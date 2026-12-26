@@ -21,9 +21,7 @@ const arbGrantsWithCoreInvocation = arbGrantRows.map((rows): GrantRecord[] => [
 
 describe('assemblePolicy round trip through the schema (property)', () => {
   /**
-   * Feature: phase-3-foundations, Property 2: Assembled documents round-trip through the schema
-   *
-   * **Validates: Requirements 2.6, 2.7, 2.10**
+   * Assembled documents round-trip through the schema
    */
   it('parses with IamPolicyDocumentSchema to a document deep-equal to the assembled one', () => {
     fc.assert(

@@ -1,6 +1,3 @@
-// Feature: multi-profile-identity, Property 3: Profile exclusivity enforcement
-// Feature: multi-profile-identity, Property 6: Registry profile ordering is preserved
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fc from 'fast-check';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -72,16 +69,12 @@ describe('AgentRegistryAdapter property tests', () => {
   });
 
   /**
-   * **Validates: Requirements 7.1, 7.4**
-   *
-   * Property 6: Registry profile ordering is preserved
-   *
    * For any ordered modelBindings array, when the registry record is constructed
    * from that array, the resulting profiles array SHALL have entries in the same
    * positional order — profiles[i].label === modelBindings[i].label and
    * profiles[i].modelId === modelBindings[i].modelId for all valid indices.
    */
-  describe('Property 6: Registry profile ordering is preserved', () => {
+  describe('registry profile ordering is preserved', () => {
     it('mapToRecord preserves positional ordering of profiles from DynamoDB list attribute', async () => {
       await fc.assert(
         fc.asyncProperty(arbProfileRecords, async (profiles) => {
@@ -212,17 +205,13 @@ describe('AgentRegistryAdapter property tests', () => {
   });
 
   /**
-   * **Validates: Requirements 2.1, 2.2**
-   *
-   * Property 3: Profile exclusivity enforcement
-   *
    * For any set of existing agent registry records and a new agent record whose
    * profiles array contains at least one profileArn already present in another
    * agent's records, the registry write operation SHALL reject the write and return
    * a ProfileExclusivityError identifying the conflicting agent and the colliding
    * profile ARN.
    */
-  describe('Property 3: Profile exclusivity enforcement', () => {
+  describe('profile exclusivity enforcement', () => {
     it('rejects registration with ProfileExclusivityError when any profile ARN collides with another agent', async () => {
       await fc.assert(
         fc.asyncProperty(

@@ -1,4 +1,3 @@
-// Feature: breaker-rearm-and-grant-expiry, Property 13: Composite alarm names round-trip
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { NamingGenerator } from './naming.js';
@@ -11,10 +10,7 @@ const validConfigName = fc
 /** Valid stages: a single hyphen-free segment, as used in resource names. */
 const validStage = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/);
 
-describe('Property 13: Composite alarm names round-trip', () => {
-  /**
-   * **Validates: Requirements 7.6**
-   */
+describe('composite alarm names round-trip', () => {
   it('parseCompositeAlarmName(compositeAlarmName(x)) returns x and the name keeps the deployed pattern', () => {
     fc.assert(
       fc.property(validStage, validConfigName, (stage, configName) => {

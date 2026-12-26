@@ -154,7 +154,7 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has no event pattern, so it archives every Ops_Bus event (Requirement 8.1)', () => {
+    it('has no event pattern, so it archives every Ops_Bus event', () => {
       template.hasResourceProperties('AWS::Events::Archive', {
         EventPattern: Match.absent(),
       });
@@ -174,13 +174,13 @@ describe('SharedInfraStack', () => {
         }),
       );
 
-    it('creates the Routing_DLQ (Requirement 17.2)', () => {
+    it('creates the Routing_DLQ', () => {
       template.hasResourceProperties('AWS::SQS::Queue', {
         QueueName: naming.routingDlqName(),
       });
     });
 
-    it('the only Ops_Bus rules are notify-breaker, notify-drift, notify-drift-state, notify-rearm and notify-sensitive-tool (Requirement 8.3)', () => {
+    it('the only Ops_Bus rules are notify-breaker, notify-drift, notify-drift-state, notify-rearm and notify-sensitive-tool', () => {
       const names = opsBusRules()
         .map((rule) => rule.Properties.Name as string)
         .sort();
@@ -195,7 +195,7 @@ describe('SharedInfraStack', () => {
       );
     });
 
-    it('each Ops_Bus rule has one target, the topic, with the Routing_DLQ (Requirements 17.3, 21.1, 21.2)', () => {
+    it('each Ops_Bus rule has one target, the topic, with the Routing_DLQ', () => {
       const dlqId = Object.keys(
         template.findResources('AWS::SQS::Queue', {
           Properties: { QueueName: naming.routingDlqName() },
@@ -310,7 +310,7 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has no TTL specification (Requirement 5.3)', () => {
+    it('has no TTL specification', () => {
       const tables = template.findResources('AWS::DynamoDB::Table', {
         Properties: { TableName: 'hecaton-test-grant-ledger' },
       });
@@ -318,7 +318,7 @@ describe('SharedInfraStack', () => {
       expect(props.TimeToLiveSpecification).toBeUndefined();
     });
 
-    it('has expiry-index GSI: expiryScope HASH, expiryAt RANGE, projection ALL (Requirement 3.1)', () => {
+    it('has expiry-index GSI: expiryScope HASH, expiryAt RANGE, projection ALL', () => {
       template.hasResourceProperties('AWS::DynamoDB::Table', {
         TableName: 'hecaton-test-grant-ledger',
         GlobalSecondaryIndexes: [
@@ -588,7 +588,7 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has no SNS_TOPIC_ARN environment variable (Requirement 28.2)', () => {
+    it('has no SNS_TOPIC_ARN environment variable', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'hecaton-test-breaker-trip',
         Environment: {
@@ -599,7 +599,7 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('role holds no sns:Publish (Requirement 28.2)', () => {
+    it('role holds no sns:Publish', () => {
       const actions = allowedActionsOfFunctionRole('hecaton-test-breaker-trip');
       expect(actions).toContain('events:PutEvents');
       expect(actions).not.toContain('sns:Publish');
@@ -855,6 +855,28 @@ describe('SharedInfraStack', () => {
       });
     });
 
+    it('keeps the account deletion protection default on a non-itest stage', () => {
+      template.hasResourceProperties('AWS::AppConfig::Environment', {
+        DeletionProtectionCheck: Match.absent(),
+      });
+    });
+
+    it.each(['itest', 'itest-a1'])(
+      'bypasses deletion protection on the AppConfig Environment of stage %s',
+      (stage) => {
+        const itest = Template.fromStack(
+          new SharedInfraStack(new App(), 'ItestStack', {
+            stage,
+            manageBedrockLogging: false,
+          }),
+        );
+        itest.hasResourceProperties('AWS::AppConfig::Environment', {
+          Name: stage,
+          DeletionProtectionCheck: 'BYPASS',
+        });
+      },
+    );
+
     it('AppConfig Environment is linked to the application', () => {
       template.hasResourceProperties('AWS::AppConfig::Environment', {
         ApplicationId: Match.anyValue(),
@@ -920,7 +942,7 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('has no SNS_TOPIC_ARN environment variable (Requirement 28.2)', () => {
+    it('has no SNS_TOPIC_ARN environment variable', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'hecaton-test-drift-detection',
         Environment: {
@@ -931,7 +953,7 @@ describe('SharedInfraStack', () => {
       });
     });
 
-    it('role holds no sns:Publish (Requirement 28.2)', () => {
+    it('role holds no sns:Publish', () => {
       const actions = allowedActionsOfFunctionRole('hecaton-test-drift-detection');
       expect(actions).toContain('events:PutEvents');
       expect(actions).not.toContain('sns:Publish');
@@ -1023,11 +1045,11 @@ describe('SharedInfraStack', () => {
 });
 
 describe('SharedInfraStack notificationSubscribers', () => {
-  it('leaves the Notification_Topic without a subscription by default (Requirement 21.8)', () => {
+  it('leaves the Notification_Topic without a subscription by default', () => {
     template.resourceCountIs('AWS::SNS::Subscription', 0);
   });
 
-  it('subscribes each Subscriber_Config entry to the Notification_Topic (Requirement 21.4)', () => {
+  it('subscribes each Subscriber_Config entry to the Notification_Topic', () => {
     const t = Template.fromStack(
       new SharedInfraStack(new App(), 'SubscribersStack', {
         stage: 'test',
@@ -1055,7 +1077,7 @@ describe('SharedInfraStack notificationSubscribers', () => {
     });
   });
 
-  it('fails synthesis naming an invalid entry (Requirement 21.7)', () => {
+  it('fails synthesis naming an invalid entry', () => {
     expect(
       () =>
         new SharedInfraStack(new App(), 'InvalidSubscribersStack', {
@@ -1119,7 +1141,7 @@ describe('SharedInfraStack manageBedrockLogging', () => {
   });
 });
 
-describe('SharedInfraStack overflow bucket lifecycle (Requirements 20.1, 20.2, 20.3)', () => {
+describe('SharedInfraStack overflow bucket lifecycle', () => {
   it('expires objects and aborts multipart uploads with no prefix filter', () => {
     const bucket = Object.values(template.findResources('AWS::S3::Bucket'))[0];
     const rules = bucket.Properties.LifecycleConfiguration.Rules as Record<string, unknown>[];
@@ -1155,7 +1177,7 @@ describe('SharedInfraStack enrichment Lambda', () => {
   });
 });
 
-describe('SharedInfraStack metric publication (Requirements 19.3, 19.4)', () => {
+describe('SharedInfraStack metric publication', () => {
   const functionNames = [
     'hecaton-test-breaker-trip',
     'hecaton-test-grant-shape',
@@ -1193,7 +1215,7 @@ describe('SharedInfraStack metric publication (Requirements 19.3, 19.4)', () => 
   });
 });
 
-describe('SharedInfraStack breaker re-arm, breaker state and grant expiry (Requirements 5.1, 5.2, 8.1, 8.7, 10.7)', () => {
+describe('SharedInfraStack breaker re-arm, breaker state and grant expiry', () => {
   const sweep = 'hecaton-test-expire-grants';
   const rearm = 'hecaton-test-rearm-breaker';
   const state = 'hecaton-test-query-breaker-state';
@@ -1381,7 +1403,7 @@ describe('SharedInfraStack breaker re-arm, breaker state and grant expiry (Requi
   });
 });
 
-describe('SharedInfraStack enrichment Lambda invocation store wiring (Requirements 8.4, 10.1, 10.4)', () => {
+describe('SharedInfraStack enrichment Lambda invocation store wiring', () => {
   const disabledConfig = loadTelemetryConfig({
     configVersion: 1,
     sinks: {
@@ -1439,7 +1461,7 @@ describe('SharedInfraStack enrichment Lambda invocation store wiring (Requiremen
   });
 });
 
-describe('SharedInfraStack query-invocations Lambda and routes (Requirements 10.2, 10.3, 11.1)', () => {
+describe('SharedInfraStack query-invocations Lambda and routes', () => {
   const fnName = naming.lambdaName('query-invocations');
   const storeId = Object.keys(
     template.findResources('AWS::DynamoDB::Table', {

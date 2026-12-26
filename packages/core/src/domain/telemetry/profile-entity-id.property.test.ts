@@ -11,8 +11,8 @@ const MAX_CANDIDATES_PER_RUN = 32;
 // --- The documented grammar ---
 
 /**
- * The partitions of the Bedrock API reference pattern for inference profile ARNs. Property 5 states
- * the `aws` form, which every spike record has; `extractProfileEntityId` documents all five.
+ * The partitions of the Bedrock API reference pattern for inference profile ARNs. Every recorded
+ * fixture uses the `aws` form; `extractProfileEntityId` documents all five.
  */
 const PARTITIONS = ['aws', 'aws-cn', 'aws-us-gov', 'aws-iso', 'aws-iso-b'] as const;
 const PARTITION_SET: ReadonlySet<string> = new Set(PARTITIONS);
@@ -176,7 +176,7 @@ const arbRegion = fc.oneof(
 const arbAccount = stringOf(arbDigit, ACCOUNT_LENGTH, ACCOUNT_LENGTH);
 
 /**
- * Valid ids: the form that Bedrock generated in the spike, 12 lowercase letters and digits, and
+ * Valid ids: the form that Bedrock generated on dev, 12 lowercase letters and digits, and
  * strings of the id alphabet of 1 character, of the maximum 64, and of any length between.
  */
 const arbId = fc.oneof(
@@ -592,18 +592,15 @@ const arbAnyString = fc.oneof(
     .map(([arn, length, last]) => render(arn, { id: arn.id + 'a'.repeat(length) + last })),
 );
 
-// Feature: phase-2-telemetry-pipeline, Property 5: Profile entity ID extraction
 describe('extractProfileEntityId (property)', () => {
   /**
-   * **Validates: Requirements 11.1**
-   *
    * For any application inference profile ARN
    * `arn:{partition}:bedrock:{region}:{account}:application-inference-profile/{id}`, with any of
    * the five partitions, a region of 1 to 20 lowercase letters, digits, and hyphens, an account of
    * 12 digits, and an id of 1 to 64 letters, digits, periods, and hyphens, `extractProfileEntityId`
    * returns `{ status: 'ok', profileEntityId: id }`.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 5: Profile entity ID extraction', () => {
+  it('profile entity ID extraction', () => {
     const runsIn = new Map<string, number>();
     const runsWith = {
       regionOf1: 0,
@@ -652,8 +649,6 @@ describe('extractProfileEntityId (property)', () => {
   });
 
   /**
-   * **Validates: Requirements 11.1**
-   *
    * For any string, `extractProfileEntityId` returns what an independent classifier of the grammar
    * returns: the id for an application inference profile ARN, and `malformed` for any other
    * string. The strings are arbitrary Unicode, ARN-ish text, and near misses of valid ARNs, each
@@ -663,7 +658,7 @@ describe('extractProfileEntityId (property)', () => {
    * flipped, replaced, inserted, or deleted. Each run checks a batch of strings, so that every kind
    * of near miss appears many times in NUM_RUNS runs.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 5: a string that is not such an ARN is malformed', () => {
+  it('a string that is not such an ARN is malformed', () => {
     const candidatesFrom = new Map<string, number>();
     const firstBroken = new Map<Rule, number>();
     const nearMissOutcomes = { ok: 0, malformed: 0 };
@@ -713,14 +708,12 @@ describe('extractProfileEntityId (property)', () => {
   });
 
   /**
-   * **Validates: Requirements 11.1**
-   *
    * For any string, including lone surrogates, control characters, and strings of tens of
    * thousands of characters, `extractProfileEntityId` returns without throwing, and its result is
    * either `{ status: 'malformed' }` or `ok` with a non-empty id that is the last path segment of
    * the string.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 5: extraction is total and never throws', () => {
+  it('extraction is total and never throws', () => {
     fc.assert(
       fc.property(arbAnyString, (value) => {
         // A throw fails the run, and fast-check reports the string.

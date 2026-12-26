@@ -15,12 +15,11 @@ function withMillis(occurredAt: string): string {
     : occurredAt.replace(/Z$/, '.000Z');
 }
 
-describe('Property 1: Item_Keys are deterministic and identify exactly the config, instant and request', () => {
+describe('Item_Keys are deterministic and identify exactly the config, instant and request', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  /** **Validates: Requirements 2.1, 2.2, 2.3** */
   it('keys carry the config, the UTC day, the instant and the request, and nothing else', () => {
     fc.assert(
       fc.property(fc.oneof(arbInvocation, arbBoundaryInvocation), (inv) => {
@@ -35,7 +34,6 @@ describe('Property 1: Item_Keys are deterministic and identify exactly the confi
     );
   });
 
-  /** **Validates: Requirements 2.3, 2.7** */
   it('is deterministic, depends on the three fields only, and reads no clock', () => {
     fc.assert(
       fc.property(
@@ -63,7 +61,6 @@ describe('Property 1: Item_Keys are deterministic and identify exactly the confi
     );
   });
 
-  /** **Validates: Requirements 2.5, 2.6** */
   it('equal keys exactly when config, instant (to the millisecond) and request are equal', () => {
     fc.assert(
       fc.property(arbInvocation, arbInvocation, fc.boolean(), (a, b, reuseB) => {
@@ -84,7 +81,6 @@ describe('Property 1: Item_Keys are deterministic and identify exactly the confi
     );
   });
 
-  /** **Validates: Requirements 2.6** */
   it('an instant with and without fractional seconds gives the same keys', () => {
     fc.assert(
       fc.property(arbEnrichedInvocationWith({ occurredAt: 'whole-seconds' }), (inv) => {

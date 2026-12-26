@@ -11,6 +11,16 @@ export const REPO_ROOT = resolve(here, '..', '..');
 /** Absolute path of the CDK package, where the app entry point runs. */
 export const CDK_PACKAGE_DIR = join(REPO_ROOT, 'packages', 'cdk');
 
+/** Absolute path of the examples package, where the CDK app entry point and cdk.json live. */
+export const EXAMPLES_PACKAGE_DIR = join(REPO_ROOT, 'packages', 'examples');
+
+/** Absolute path of the managed seed. Every live file reads the seed through this constant. */
+export const MANAGED_SEED_PATH = join(
+  EXAMPLES_PACKAGE_DIR,
+  'seeds',
+  'example-agentcore-managed.json',
+);
+
 /** Fake environment so synthesis never needs to resolve an account or region. */
 export const FAKE_ACCOUNT = '123456789012';
 export const FAKE_REGION = 'us-east-1';
@@ -79,11 +89,20 @@ export function buildSynthEnv(
   };
 }
 
-function runApp(env: Record<string, string>): Promise<void> {
+/** The `app` command of the examples cdk.json, so the synth tier runs what `cdk synth` runs. */
+async function readAppCommand(): Promise<string> {
+  const config = JSON.parse(await readFile(join(EXAMPLES_PACKAGE_DIR, 'cdk.json'), 'utf-8')) as {
+    app: string;
+  };
+  return config.app;
+}
+
+async function runApp(env: Record<string, string>): Promise<void> {
+  const command = await readAppCommand();
   return new Promise((resolvePromise, reject) => {
-    // shell is required on Windows, where pnpm is a .cmd shim. Arguments are constants.
-    const child = spawn('pnpm exec tsx bin/app.ts', {
-      cwd: CDK_PACKAGE_DIR,
+    // shell is required on Windows, where pnpm is a .cmd shim. The command comes from a tracked file.
+    const child = spawn(command, {
+      cwd: EXAMPLES_PACKAGE_DIR,
       env,
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],

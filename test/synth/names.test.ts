@@ -1,4 +1,9 @@
-import { ALARM_METRICS, NamingGenerator, RESOURCE_SERVER_ID } from '@hecaton/core';
+import {
+  ALARM_METRICS,
+  NamingGenerator,
+  RESOURCE_SERVER_ID,
+  isValidRuntimeName,
+} from '@hecaton/core';
 import { describe, expect, inject, it } from 'vitest';
 import {
   FAKE_ACCOUNT,
@@ -62,6 +67,8 @@ const CHECKS: Record<string, Check> = {
   },
   'AWS::BedrockAgentCore::Harness.HarnessName': (v, c) =>
     v === c.naming.harnessName(requireConfig(c)),
+  'AWS::BedrockAgentCore::Runtime.AgentRuntimeName': (v, c) =>
+    v === c.naming.runtimeName(requireConfig(c)) && isValidRuntimeName(v),
   'AWS::CloudWatch::Alarm.AlarmName': (v, c) => {
     const config = requireConfig(c);
     const base = c.naming.alarmNames(config);

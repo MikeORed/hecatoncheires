@@ -43,10 +43,9 @@ const arbGrantRecord: fc.Arbitrary<GrantRecord> = fc
 
 describe('grant-record mapper properties', () => {
   /**
-   * Property 4: Persistence round trip hides the index
-   * **Validates: Requirements 3.2, 3.3, 3.4**
+   * Persistence round trip hides the index
    */
-  it('Property 4: round trip returns the record and the index exists only with expiresAt', () => {
+  it('round trip returns the record and the index exists only with expiresAt', () => {
     fc.assert(
       fc.property(arbGrantRecord, (record) => {
         const item = toPersistence(record);
@@ -65,10 +64,9 @@ describe('grant-record mapper properties', () => {
   });
 
   /**
-   * Property 5: The normalized expiry key sorts like time
-   * **Validates: Requirements 3.6**
+   * The normalized expiry key sorts like time
    */
-  it('Property 5: normalized expiryAt compares as the instants compare', () => {
+  it('normalized expiryAt compares as the instants compare', () => {
     const base = {
       configName: 'cfg',
       shapeName: 'shape',

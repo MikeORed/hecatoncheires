@@ -23,8 +23,8 @@ function entrySizeBytes(event: OpsEvent): number {
 }
 
 /**
- * Builds the Enriched_Event of an Enriched_Invocation (Requirements 9.4, 12.2) and keeps its
- * `PutEvents` entry at or below `maxEntryBytes` (Requirement 12.8).
+ * Builds the Enriched_Event of an Enriched_Invocation and keeps its
+ * `PutEvents` entry at or below `maxEntryBytes`.
  *
  * When the entry is too large, names are dropped from the end of `toolNames` until it fits, the
  * largest prefix that fits is kept, and `toolNamesTruncated` is set to true. `toolUseCount` is

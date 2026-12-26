@@ -1,6 +1,9 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { NamingGenerator } from '@hecaton/core';
-import { describe, expect, inject, it } from 'vitest';
-import { loadAssembly, SYNTH_SCENARIOS, type SynthScenario } from '../support/synth.js';
+import { afterAll, describe, expect, inject, it } from 'vitest';
+import { loadAssembly, SYNTH_SCENARIOS, synthesize, type SynthScenario } from '../support/synth.js';
 
 /** Actions reserved for later specs. No deployed role may be granted them yet. */
 const FORBIDDEN_ACTIONS = [
@@ -10,8 +13,12 @@ const FORBIDDEN_ACTIONS = [
 
 const PUT_METRIC_DATA = 'cloudwatch:putmetricdata';
 const METRIC_NAMESPACE = 'Hecatoncheires';
+/** The Runtime_Floor statement lets a Runtime session publish its own AgentCore metrics. */
+const RUNTIME_FLOOR_METRICS_SID = 'RuntimeMetrics';
+const RUNTIME_FLOOR_NAMESPACE = 'bedrock-agentcore';
 
 interface Statement {
+  Sid?: string;
   Effect?: string;
   Action?: string | string[];
   Condition?: { StringEquals?: Record<string, unknown> };
@@ -36,14 +43,21 @@ function allowedActions(statements: Statement[]): string[] {
 function actionsOf(s: Statement): string[] {
   return Array.isArray(s.Action) ? s.Action : s.Action ? [s.Action] : [];
 }
-/** PutMetricData is permitted only in a statement conditioned on the Hecatoncheires namespace. */
+/**
+ * PutMetricData is permitted only in a statement conditioned on the Hecatoncheires namespace, or
+ * in the Runtime_Floor's own statement conditioned on the bedrock-agentcore namespace.
+ */
 function putMetricDataViolations(statements: Statement[]): string[] {
   return statements
     .filter((s) => s.Effect === 'Allow')
     .filter((s) =>
       actionsOf(s).some((a) => typeof a === 'string' && a.toLowerCase() === PUT_METRIC_DATA),
     )
-    .filter((s) => s.Condition?.StringEquals?.['cloudwatch:namespace'] !== METRIC_NAMESPACE)
+    .filter((s) => {
+      const namespace = s.Condition?.StringEquals?.['cloudwatch:namespace'];
+      if (namespace === METRIC_NAMESPACE) return false;
+      return !(s.Sid === RUNTIME_FLOOR_METRICS_SID && namespace === RUNTIME_FLOOR_NAMESPACE);
+    })
     .map(() => 'cloudwatch:PutMetricData');
 }
 
@@ -340,3 +354,64 @@ describe.each(Object.keys(SYNTH_SCENARIOS) as SynthScenario[])(
     });
   },
 );
+
+/**
+ * Budget_Tripper role (Requirements 9.3, 9.4): present only when `spendBudgetUsd` is set. It holds
+ * the registry read and update, `iam:PutRolePolicy` on the stage's agent roles, `events:PutEvents`
+ * and `cloudwatch:PutMetricData` in the platform namespace, and nothing else.
+ */
+describe('IAM scope of the Budget_Tripper role (spendBudgetUsd set)', () => {
+  const outdirs: string[] = [];
+  afterAll(async () => {
+    for (const dir of outdirs) await rm(dir, { recursive: true, force: true });
+  });
+
+  it('holds exactly the registry, PutRolePolicy, PutEvents and namespaced PutMetricData grants', async () => {
+    const { stage } = SYNTH_SCENARIOS.default;
+    const naming = new NamingGenerator(stage);
+    const outdir = await mkdtemp(join(tmpdir(), 'hecaton-synth-budget-iam-'));
+    outdirs.push(outdir);
+    const assembly = await synthesize({ stage, outdir, context: { spendBudgetUsd: '3' } });
+    const resources = assembly.templates[naming.stackName('SharedInfra')]?.Resources;
+    if (!resources) throw new Error('No SharedInfra template');
+
+    const fn = Object.values(resources).find(
+      (r) =>
+        r.Type === 'AWS::Lambda::Function' &&
+        r.Properties?.FunctionName === naming.lambdaName('budget-trip'),
+    );
+    const roleId = (fn?.Properties?.Role as { 'Fn::GetAtt'?: string[] } | undefined)?.[
+      'Fn::GetAtt'
+    ]?.[0];
+    if (!roleId) throw new Error('No role for the budget-trip Lambda');
+
+    const statements = roleStatements(resources, roleId);
+    const actions = [...new Set(statements.flatMap((s) => actionsOf(s)))].sort();
+    expect(actions).toEqual([
+      'cloudwatch:PutMetricData',
+      'dynamodb:GetItem',
+      'dynamodb:Query',
+      'dynamodb:UpdateItem',
+      'events:PutEvents',
+      'iam:PutRolePolicy',
+    ]);
+    expect(putMetricDataViolations(statements)).toEqual([]);
+
+    const putRolePolicy = statements.filter((s) => actionsOf(s).includes('iam:PutRolePolicy'));
+    expect(putRolePolicy).toHaveLength(1);
+    expect(JSON.stringify(putRolePolicy[0]?.Resource)).toContain(
+      `role/hecaton-${stage}-*-agent-role`,
+    );
+    // No wildcard resource except PutMetricData, which has no resource-level scope.
+    const wildcard = statements.filter((s) => s.Resource === '*').flatMap((s) => actionsOf(s));
+    expect(wildcard).toEqual(['cloudwatch:PutMetricData']);
+
+    // The account-wide-budget Lambda is also a known principal of the drift Lambda.
+    const drift = Object.values(resources).find(
+      (r) =>
+        r.Type === 'AWS::Lambda::Function' &&
+        r.Properties?.FunctionName === naming.driftDetectionLambdaName(),
+    );
+    expect(JSON.stringify(drift?.Properties?.Environment)).toContain(roleId);
+  });
+});

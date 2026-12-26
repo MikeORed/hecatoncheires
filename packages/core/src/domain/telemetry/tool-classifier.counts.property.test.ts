@@ -1,4 +1,3 @@
-// Feature: detection-and-speed, Property 5: Classification counts one action per list entry, and trip wins
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import {
@@ -40,8 +39,7 @@ function modelCounts(names: readonly string[], catalog: readonly ResolvedCatalog
   return { notifyToolCount, tripToolCount };
 }
 
-describe('Property 5: Classification counts one action per list entry, and trip wins', () => {
-  /** **Validates: Requirements 2.6, 2.7, 2.9** */
+describe('classification counts one action per list entry, and trip wins', () => {
   it('equals the per-entry model and each entry counts at most once', () => {
     fc.assert(
       fc.property(arbScenario, ([catalog, names]) => {
@@ -53,7 +51,6 @@ describe('Property 5: Classification counts one action per list entry, and trip 
     );
   });
 
-  /** **Validates: Requirements 2.6, 2.9** */
   it('counts a name used twice twice, and sums over concatenated lists', () => {
     fc.assert(
       fc.property(arbScenario, ([catalog, names]) => {
@@ -66,7 +63,6 @@ describe('Property 5: Classification counts one action per list entry, and trip 
     );
   });
 
-  /** **Validates: Requirements 2.7** */
   it('a name matching a trip entry counts as trip even when a notify entry also matches', () => {
     fc.assert(
       fc.property(arbResolvedCatalog, arbCatalogToolName, (catalog, name) => {
@@ -89,7 +85,6 @@ describe('Property 5: Classification counts one action per list entry, and trip 
     );
   });
 
-  /** **Validates: Requirements 2.6** */
   it('an empty catalog or an empty list gives zero counts', () => {
     fc.assert(
       fc.property(arbScenario, ([catalog, names]) => {

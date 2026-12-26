@@ -37,3 +37,49 @@ export function resolveLiveStage(env: LiveEnv): string {
 export function isLiveWebEnabled(env: LiveEnv): boolean {
   return env[LIVE_WEB_VARIABLE] === '1';
 }
+export const LIVE_LOG_TAP_VARIABLE = 'HECATON_LIVE_LOG_TAP';
+/**
+ * True only when `HECATON_LIVE_LOG_TAP` is exactly `1`. The live stage then subscribes to the
+ * Logging_Owner_Stage's log group (Log_Tap, D103), and the real-invocation step of
+ * `detection-and-speed.live.test.ts` runs.
+ */
+export function isLiveLogTapEnabled(env: LiveEnv): boolean {
+  return env[LIVE_LOG_TAP_VARIABLE] === '1';
+}
+/**
+ * Throws when the account logging configuration names the live stage's own log group: a past live
+ * deploy took the ownership, and its teardown left the owner stage without records. Pure.
+ */
+export function assertLoggingNotOwnedByLiveStage(
+  configuredLogGroupName: string | undefined,
+  ownLogGroupName: string,
+): void {
+  if (configuredLogGroupName === ownLogGroupName) {
+    throw new Error(
+      `Account Bedrock logging points at the live stage's own log group ${ownLogGroupName}. ` +
+        'Restore it to the Logging_Owner_Stage (dev) before a live run.',
+    );
+  }
+}
+/**
+ * The Log_Tap group: the CloudWatch log group of the account logging configuration. Throws when
+ * there is none or when it is the live stage's own log group. Pure.
+ */
+export function resolveLiveLogTap(
+  configuredLogGroupName: string | undefined,
+  ownLogGroupName: string,
+): string {
+  if (!configuredLogGroupName) {
+    throw new Error(
+      `${LIVE_LOG_TAP_VARIABLE}=1 needs account Bedrock logging with a CloudWatch log group.`,
+    );
+  }
+  assertLoggingNotOwnedByLiveStage(configuredLogGroupName, ownLogGroupName);
+  return configuredLogGroupName;
+}
+
+export const LIVE_LOAD_VARIABLE = 'HECATON_LIVE_LOAD';
+/** True only when `HECATON_LIVE_LOAD` is exactly `1`. Runs `pipeline-load.live.test.ts`. */
+export function isLiveLoadEnabled(env: LiveEnv): boolean {
+  return env[LIVE_LOAD_VARIABLE] === '1';
+}

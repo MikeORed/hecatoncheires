@@ -18,7 +18,7 @@ export interface PutEventsBatchPlan {
 }
 
 /**
- * Splits `PutEvents` entries, given by their sizes in bytes, into requests (Requirement 12.6). The
+ * Splits `PutEvents` entries, given by their sizes in bytes, into requests. The
  * limits come from `TELEMETRY_LIMITS`, and both are inclusive:
  *
  * - A batch holds at most `putEventsMaxEntries` (10) entries and at most

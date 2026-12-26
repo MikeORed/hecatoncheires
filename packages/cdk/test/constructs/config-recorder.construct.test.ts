@@ -6,7 +6,6 @@ import { ConfigRecorder } from '../../lib/constructs/config-recorder.construct.j
 
 // ---------------------------------------------------------------------------
 // ConfigRecorder construct assertion tests
-// Validates: Requirements 4.1, 4.2, 4.3, 4.5
 // ---------------------------------------------------------------------------
 
 const STAGE = 'test';

@@ -6,7 +6,7 @@ export interface AlarmThreshold {
   readonly threshold: number;
 }
 
-/** Deploy-time values of the Speed_Alarm and the Tool_Alarm (Requirement 10). */
+/** Deploy-time values of the Speed_Alarm and the Tool_Alarm. */
 export interface DetectionThresholds {
   readonly speed: AlarmThreshold;
   readonly tool: AlarmThreshold;

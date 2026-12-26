@@ -15,15 +15,18 @@ import { loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
 
 // ---------------------------------------------------------------------------
 // TelemetryPipeline construct assertion tests
-// Validates: Requirements 13.3, 13.4, 14.6, 14.7, 14.8, 14.9, 14.10, 15.5, 15.6, 15.7, 15.8,
-// 15.1, 15.2, 15.3, 15.4, 15.9, 16.3, 19.3, 19.4, 25.7, 25.8, 25.9, 31.5
 // ---------------------------------------------------------------------------
 
 const STAGE = 'test';
 const naming = new NamingGenerator(STAGE);
 const CONFIG_JSON = '{"configVersion":1}';
 
-function synth(withArchive: boolean, storeDays?: number, configJson = CONFIG_JSON): Template {
+function synth(
+  withArchive: boolean,
+  storeDays?: number,
+  configJson = CONFIG_JSON,
+  tapLogGroupName?: string,
+): Template {
   const stack = new Stack(new App(), 'TestStack');
   const bus = new events.EventBus(stack, 'OpsBus', { eventBusName: naming.busName() });
   const registry = new dynamodb.Table(stack, 'Registry', {
@@ -47,6 +50,7 @@ function synth(withArchive: boolean, storeDays?: number, configJson = CONFIG_JSO
     invocationLogGroup: logGroup,
     telemetryConfigJson: configJson,
     archiveBucket: withArchive ? bucket : undefined,
+    ...(tapLogGroupName === undefined ? {} : { tapLogGroupName }),
     ...(storeDays === undefined
       ? {}
       : { invocationStoreTable: store, invocationStoreRetentionDays: storeDays }),
@@ -163,7 +167,7 @@ describe('TelemetryPipeline construct', () => {
     expect(fn.Properties.Environment.Variables).toHaveProperty(EnvVar.ARCHIVE_BUCKET_NAME);
   });
 
-  it('adds no store variables and no DynamoDB write when the table is absent (Requirement 8.4)', () => {
+  it('adds no store variables and no DynamoDB write when the table is absent', () => {
     const fn = Object.values(noArchive.findResources('AWS::Lambda::Function'))[0];
     expect(fn.Properties.Environment.Variables).not.toHaveProperty(
       EnvVar.INVOCATION_STORE_TABLE_NAME,
@@ -173,7 +177,7 @@ describe('TelemetryPipeline construct', () => {
     );
     expect(roleStatements(noArchive).flatMap(actionsOf)).not.toContain('dynamodb:BatchWriteItem');
   });
-  it('sets the store variables and one BatchWriteItem statement on the table ARN only (Requirements 8.4, 10.1, 10.4)', () => {
+  it('sets the store variables and one BatchWriteItem statement on the table ARN only', () => {
     const fn = Object.values(withStore.findResources('AWS::Lambda::Function'))[0];
     const vars = fn.Properties.Environment.Variables;
     expect(vars[EnvVar.INVOCATION_STORE_TABLE_NAME].Ref).toMatch(/^Store/);
@@ -208,7 +212,35 @@ describe('TelemetryPipeline construct', () => {
   });
 });
 
-describe('assertLambdaEnvironmentSize (Requirements 1.6, 12.6)', () => {
+describe('TelemetryPipeline Log_Tap (D103)', () => {
+  const TAP = '/aws/bedrock/invocations/dev';
+  const tapped = synth(false, undefined, CONFIG_JSON, TAP);
+
+  it('adds a second all-events filter on the tapped log group', () => {
+    tapped.resourceCountIs('AWS::Logs::SubscriptionFilter', 2);
+    tapped.hasResourceProperties('AWS::Logs::SubscriptionFilter', {
+      FilterName: naming.enrichmentSubscriptionFilterName(),
+      FilterPattern: '',
+      LogGroupName: TAP,
+      DestinationArn: Match.objectLike({ 'Fn::GetAtt': Match.anyValue() }),
+    });
+  });
+
+  it('lets logs.amazonaws.com invoke the Lambda for the tapped log group only', () => {
+    const permissions = Object.values(tapped.findResources('AWS::Lambda::Permission'));
+    expect(permissions).toHaveLength(2);
+    const tapSources = permissions
+      .map((p) => JSON.stringify(p.Properties.SourceArn))
+      .filter((source) => source.includes(`log-group:${TAP}:*`));
+    expect(tapSources).toHaveLength(1);
+  });
+
+  it('adds no IAM grant to the Lambda role', () => {
+    expect(roleStatements(tapped)).toEqual(roleStatements(synth(false)));
+  });
+});
+
+describe('assertLambdaEnvironmentSize', () => {
   const limit = TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes;
 
   it('counts the UTF-8 bytes of keys and values', () => {

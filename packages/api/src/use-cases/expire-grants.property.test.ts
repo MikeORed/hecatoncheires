@@ -68,11 +68,9 @@ function record(configName: string, tripped: boolean) {
 
 describe('expireGrants properties', () => {
   /**
-   * Property 6: The sweep removes exactly the expired rows, and twice is the same as once.
-   *
-   * **Validates: Requirements 4.1, 4.2, 4.7**
+   * The sweep removes exactly the expired rows, and twice is the same as once.
    */
-  it('Property 6: leaves exactly the active rows, writes the active policy first, and is idempotent', async () => {
+  it('leaves exactly the active rows, writes the active policy first, and is idempotent', async () => {
     await fc.assert(
       fc.asyncProperty(scenarioArb, async ({ nowOffsetMs, tripped, rows }) => {
         const now = new Date(BASE_MS + nowOffsetMs);

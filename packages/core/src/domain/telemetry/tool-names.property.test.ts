@@ -6,10 +6,7 @@ import { extractToolNames } from './tool-names.js';
 
 const NUM_RUNS = 200;
 
-describe('Property 6: Tool names come from output tool-use blocks in order', () => {
-  /**
-   * **Validates: Requirements 9.3, 9.10**
-   */
+describe('tool names come from output tool-use blocks in order', () => {
   it('returns exactly the output toolUse names in order, and never a toolConfig name', () => {
     fc.assert(
       fc.property(arbRawInvocationRecord, ({ record, sentinels, outputToolNames }) => {
@@ -28,9 +25,6 @@ describe('Property 6: Tool names come from output tool-use blocks in order', () 
     );
   });
 
-  /**
-   * **Validates: Requirements 9.3, 9.10**
-   */
   it('returns an empty list when the output has no toolUse block', () => {
     fc.assert(
       fc.property(

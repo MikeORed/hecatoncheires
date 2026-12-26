@@ -9,9 +9,7 @@ import { enrichInvocationBatch } from './enrich-invocation-batch.js';
 import type { EnrichmentDependencies } from './enrich-invocation-batch.js';
 
 /**
- * Property 16: Sink fan-out and failure policy
- *
- * **Validates: Requirements 30.2, 30.4, 30.6, 30.7, 30.10, 14.4**
+ * Sink fan-out and failure policy
  */
 
 const parsedConfig = parseTelemetryConfig({

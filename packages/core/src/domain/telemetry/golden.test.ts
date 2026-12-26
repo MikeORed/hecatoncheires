@@ -6,7 +6,7 @@ import { RawInvocationRecordSchema } from '../../schemas/raw-invocation-record.s
 import type { ResolvedCatalogEntry } from '../../schemas/telemetry-config.schema.js';
 import { deriveEnrichedInvocation, type ProfileResolution } from './derive-enriched-invocation.js';
 
-const FIXTURES = '../../../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/';
+const FIXTURES = '../../../../../test/fixtures/invocation-logs/';
 const GOLDEN = './__golden__/';
 
 const NAMES = [

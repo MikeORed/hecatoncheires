@@ -10,8 +10,8 @@ const arbOrigin = fc.oneof(
 );
 const arbClientId = fc.stringMatching(/^[A-Za-z0-9]{1,40}$/);
 
-// Feature: operator-ui-local, Property 4: The logout URL is well-formed and leaks nothing
-describe('Property 4: logout URL and return path', () => {
+// The logout URL is well-formed and leaks nothing
+describe('logout URL and return path', () => {
   it('has exactly client_id and logout_uri, decoding to the inputs', () => {
     fc.assert(
       fc.property(arbClientId, arbOrigin, (clientId, origin) => {

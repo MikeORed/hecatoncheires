@@ -5,7 +5,7 @@ import { METRIC_NAMESPACE } from './metrics.js';
 /**
  * Native Bedrock CloudWatch metrics read by the breaker alarms and the fleet dashboard.
  *
- * The Phase 2 spike listed these names in the dev account. `AWS/Bedrock` has no
+ * A metric listing of the dev account showed these names. `AWS/Bedrock` has no
  * `InferenceProfileId` dimension and no `GuardrailBlocked` or `GuardrailObserved` metric.
  */
 export const BEDROCK_METRICS = {
@@ -30,9 +30,9 @@ export const BEDROCK_METRICS = {
 } as const;
 
 /**
- * CloudWatch dimension names of the metrics in the Metric_Namespace, defined once
- * (Requirement 34.10). The first six keys are the Telemetry_Config dimension names
- * (Requirement 34.3); `reason` and `sink` are used only by the pipeline health metrics.
+ * CloudWatch dimension names of the metrics in the Metric_Namespace, defined once. The first six
+ * keys are the Telemetry_Config dimension names; `reason` and `sink` are used only by the pipeline
+ * health metrics.
  * Bedrock dimension names live in `BEDROCK_METRICS`.
  */
 export const METRIC_DIMENSIONS = {
@@ -90,8 +90,8 @@ export interface AlarmMetric {
 }
 
 /**
- * Namespace, metric name, and dimension names of the three per-profile breaker alarms
- * (Requirement 27.5). The `AgentPolicyModulator` construct, the synth alarm-metric pin, and the
+ * Namespace, metric name, and dimension names of the three per-profile breaker alarms. The
+ * `AgentPolicyModulator` construct, the synth alarm-metric pin, and the
  * fleet dashboard read this one definition. Dimension values, statistic, period, and threshold
  * stay with each alarm definition.
  */
@@ -114,7 +114,7 @@ export const ALARM_METRICS = {
   /**
    * Detect-only guardrail outcomes, which no native metric reports. The metric projection sink of
    * the Enrichment_Lambda publishes it; until that Lambda is deployed, the alarm reads no data and
-   * stays `OK` (Requirement 27.4).
+   * stays `OK`.
    */
   observation: {
     namespace: METRIC_NAMESPACE,
@@ -144,7 +144,7 @@ export const ALARM_METRICS = {
 
 /**
  * Pipeline health metrics that the Enrichment_Lambda publishes once per batch from its use-case
- * counters, not through the Telemetry_Config (Requirements 19.1, 34.12).
+ * counters, not through the Telemetry_Config.
  */
 export const PIPELINE_METRICS = {
   /** Dimensions: Stage. */
@@ -157,7 +157,7 @@ export const PIPELINE_METRICS = {
   handlerDurationMs: 'HandlerDurationMs',
   /**
    * Handler start minus the earliest log event timestamp of the batch, which is the largest lag in
-   * the batch; one datum per non-empty batch (Requirement 16.7). Dimensions: Stage only.
+   * the batch; one datum per non-empty batch. Dimensions: Stage only.
    */
   subscriptionLagMs: 'SubscriptionLagMs',
   /**
@@ -182,7 +182,7 @@ export const FAILED_SINK_VALUES = [
 ] as const;
 export type FailedSink = (typeof FAILED_SINK_VALUES)[number];
 
-/** Platform state metrics (Requirement 19.2). Dimensions: ConfigName, Stage. */
+/** Platform state metrics. Dimensions: ConfigName, Stage. */
 export const STATE_METRICS = {
   /** Published by the breaker Lambda with value 1 per trip. */
   breakerTripCount: 'BreakerTripCount',
@@ -204,23 +204,23 @@ export const TELEMETRY_LIMITS = {
   putEventsMaxRequestBytes: 1_048_576,
   /** Conservative cap for one `PutEvents` entry (PutEvents_Limit): 256 KiB. */
   putEventsMaxEntryBytes: 262_144,
-  /** Profile_Cache entry time-to-live: 5 minutes (Requirement 11.6). */
+  /** Profile_Cache entry time-to-live: 5 minutes. */
   profileCacheTtlMs: 300_000,
   /** `PutMetricData` rejects timestamps older than two weeks. */
   metricMaxAgeMs: 14 * 24 * 3600 * 1000,
-  /** Retries of a failed asynchronous Enrichment_Lambda invocation (Requirement 14.7). */
+  /** Retries of a failed asynchronous Enrichment_Lambda invocation. */
   enrichmentMaxRetryAttempts: 2,
-  /** Maximum age of an asynchronous Enrichment_Lambda event (Requirement 14.7). */
+  /** Maximum age of an asynchronous Enrichment_Lambda event. */
   enrichmentMaxEventAgeSeconds: 3600,
-  /** Enrichment_Lambda timeout, at least the 30-second handler maximum (Requirement 16.3). */
+  /** Enrichment_Lambda timeout, at least the 30-second handler maximum. */
   enrichmentTimeoutSeconds: 60,
-  /** Failure_Destination queue retention (Requirement 14.9). */
+  /** Failure_Destination queue retention. */
   failureQueueRetentionDays: 14,
   /** Key prefix of the Canonical_Archive in the Overflow_Bucket. */
   canonicalArchivePrefix: 'canonical-archive/',
-  /** Overflow_Bucket expiration of current objects (Requirement 20.1). */
+  /** Overflow_Bucket expiration of current objects. */
   overflowRetentionDays: 90,
-  /** Overflow_Bucket abort of incomplete multipart uploads (Requirement 20.2). */
+  /** Overflow_Bucket abort of incomplete multipart uploads. */
   multipartAbortDays: 7,
   /** Invocation_Store Hot_Window: `ttl` is `occurredAt` plus this many days. */
   invocationStoreRetentionDays: 30,
@@ -262,12 +262,12 @@ export const INVOCATION_STORE_INDEXES = {
 } as const;
 
 /**
- * Registry_Index names: global secondary indexes on the Agent_Registry table (Requirement 11.11).
+ * Registry_Index names: global secondary indexes on the Agent_Registry table.
  *
  * The table defines only `gsi1` (partition key `sk`, sort key `pk`), which
  * `AgentRegistryAdapter.listAll` queries for the `#META` rows. `profileArn-index` is deliberately
- * absent: no template defines it, and Requirement 11.10 moves `getByProfileArn` to the
- * `PROFILE#{entityId}` rows, so the profile lookups need no index.
+ * absent: no template defines it, and `getByProfileArn` reads the `PROFILE#{entityId}` rows, so
+ * the profile lookups need no index.
  *
  * Expected readers: the adapter's `IndexName`, the registry table's `indexName` in
  * `SharedInfraStack`, and the cdk test asserting that the table defines every name listed here.
@@ -287,23 +287,21 @@ export interface BusRulePattern {
   /**
    * Filters on detail fields; no `BUS_RULE_CONTRACT` entry has one yet. On `InvocationEnriched`
    * events a filter may reference only `envelopeVersion`, `eventId`, and `invocation.<field>` for
-   * a field of `EnrichedInvocationSchemaV1`, the fields that stay stable within `envelopeVersion` 1
-   * (Requirement 32.7).
+   * a field of `EnrichedInvocationSchemaV1`, the fields that stay stable within `envelopeVersion` 1.
    */
   readonly detail?: Readonly<Record<string, unknown>>;
 }
 
 /**
- * Bus_Rule_Contract (Requirement 17.1): the event pattern of each Ops_Event detail type on the
- * Ops_Bus, for the notification rules and for consumer queues added later. It covers the four
- * detail types of Requirement 17.1 and `drift.detected`, which the drift notification rule routes
- * (Requirement 21.1).
+ * Bus_Rule_Contract: the event pattern of each Ops_Event detail type on the
+ * Ops_Bus, for the notification rules and for consumer queues added later. It covers the
+ * detail types listed below, among them `drift.detected`, which the drift notification rule
+ * routes.
  *
  * - Each entry selects one detail type by its Source_Constants pair. The detail types differ, so
  *   no two entries match the same event.
  * - The entries read only the event `source` and `detail-type`, not the detail, so a consumer
- *   queue added later reuses an entry without a change to the Ops_Event_Envelope
- *   (Requirement 17.4).
+ *   queue added later reuses an entry without a change to the Ops_Event_Envelope.
  * - The keys are the EventBridge JSON names, which a rule's `EventPattern` in the synthesized
  *   template also uses, so a synth test can compare the two directly. CDK's `events.EventPattern`
  *   names the detail type `detailType`, renders it as `detail-type`, and declares mutable arrays,

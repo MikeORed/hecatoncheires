@@ -11,7 +11,7 @@ import {
 } from '@hecaton/core';
 import type { TelemetryConfig } from '@hecaton/core';
 
-/** CDK context key that overrides the default Telemetry_Config (Requirement 34.7). */
+/** CDK context key that overrides the default Telemetry_Config. */
 export const TELEMETRY_CONFIG_CONTEXT_KEY = 'telemetryConfig';
 
 const DEFAULT_CONFIG_PATH = join(
@@ -62,7 +62,7 @@ export function loadTelemetryConfig(raw?: unknown): LoadedTelemetryConfig {
 
 /**
  * Fails synthesis when an agent's observation alarm reads a metric that no enabled projection
- * produces (Requirements 34.9, 27.11). Only the observation alarm reads the Metric_Namespace.
+ * produces. Only the observation alarm reads the Metric_Namespace.
  *
  * @param observationAlarmNames Names of the observation alarms of every agent stack. Empty: no check.
  * @throws Error naming each alarm that has no enabled projection.
@@ -92,8 +92,8 @@ export function assertAlarmProjections(
 
 /**
  * Fails synthesis when the detection alarms of the deployed configs read a metric that no enabled
- * projection produces (Requirement 4.6): the Speed_Alarm and the Tool_Alarm, one each per config.
- * It also checks the `trip` entries of the Sensitive_Tool_Catalog (Requirements 4.7, 4.8): the
+ * projection produces: the Speed_Alarm and the Tool_Alarm, one each per config.
+ * It also checks the `trip` entries of the Sensitive_Tool_Catalog: the
  * metrics sink must be enabled and not explicitly `required: false`, and the `TripToolUseCount`
  * projection must be enabled. The trip rules apply even when no agent stack exists.
  *
@@ -107,7 +107,7 @@ export function assertDetectionConfig(
 ): void {
   const errors: string[] = [];
 
-  // A `trip` entry is only a control when its datum reaches the Tool_Alarm (Requirements 4.7, 4.8).
+  // A `trip` entry is only a control when its datum reaches the Tool_Alarm.
   const tripEntries = (config.sensitiveTools ?? [])
     .map((entry, index) => ({ entry, index }))
     .filter(({ entry }) => entry.action === 'trip');

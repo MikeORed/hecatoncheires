@@ -5,7 +5,7 @@
     "outDir": "./dist",
     "rootDir": "."
   },
-  "include": ["bin/**/*.ts", "lib/**/*.ts", "test/**/*.ts"],
+  "include": ["lib/**/*.ts", "test/**/*.ts"],
   "references": [
     { "path": "../core" }
   ]

@@ -82,7 +82,7 @@ export interface AgentPolicyModulatorOutputs {
  * registry records.
  *
  * The namespace, metric name, and dimension names of each alarm come from
- * `ALARM_METRICS` in `@hecaton/core` (Requirement 27.5); this construct
+ * `ALARM_METRICS` in `@hecaton/core`; this construct
  * supplies the dimension values.
  */
 export class AgentPolicyModulator extends Construct {
@@ -122,7 +122,7 @@ export class AgentPolicyModulator extends Construct {
         [BEDROCK_METRICS.guardrails.arnDimension]: props.guardrailArn,
         // DRAFT is the guardrailVersion that the harness guardrailConfig sets in
         // agentcore-managed.stack.ts. Whether Bedrock publishes InvocationsIntervened under this
-        // GuardrailVersion value is not verified yet (O9); the dev hand-off (Task 4.11) checks it.
+        // GuardrailVersion value is not verified yet (O9); the dev hand-off checks it.
         [BEDROCK_METRICS.guardrails.versionDimension]: BEDROCK_METRICS.guardrails.defaultVersion,
         // The values that the Enrichment_Lambda metric projection emits: the canonical config
         // name, the CDK stage name (the Lambda's STAGE variable), and the profile entity ID.
@@ -175,7 +175,7 @@ export class AgentPolicyModulator extends Construct {
 
       // GuardrailObservedCount is a custom metric that the Enrichment_Lambda metric projection
       // publishes. Until that Lambda is deployed, this alarm reads no data and stays OK under
-      // notBreaching (Requirement 27.4).
+      // notBreaching.
       const observationAlarm = new cloudwatch.Alarm(this, `ObservationAlarm-${binding.label}`, {
         alarmName: names.observation,
         metric: new cloudwatch.Metric({
@@ -306,8 +306,8 @@ export class AgentPolicyModulator extends Construct {
         // Bump when the registry-seed handler's write logic changes so
         // CloudFormation re-invokes onUpdate (a code-only change to the handler
         // does not otherwise change the custom resource's properties, so the
-        // seeded record would not be refreshed). v2: #META now carries the
-        // `profiles` List attribute the AgentRegistryAdapter reads back.
+        // seeded record would not be refreshed). Version 2 writes the `profiles`
+        // List attribute on #META that the AgentRegistryAdapter reads back.
         handlerVersion: '2',
       },
     });

@@ -54,11 +54,9 @@ function record(configName: string) {
 
 describe('expireGrants isolation properties', () => {
   /**
-   * Property 7: A failed config does not stop or damage the others.
-   *
-   * **Validates: Requirements 4.5**
+   * A failed config does not stop or damage the others.
    */
-  it('Property 7: failed configs keep all rows, others are processed, and the error names the failed configs', async () => {
+  it('failed configs keep all rows, others are processed, and the error names the failed configs', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await fc.assert(
       fc.asyncProperty(scenarioArb, async ({ failing, rows }) => {
@@ -126,7 +124,7 @@ describe('expireGrants isolation properties', () => {
                 .sort(),
             );
           } else {
-            // Every other config is processed as in Property 6.
+            // Every other config is processed as in a sweep without failures.
             expect(
               remaining
                 .filter((r) => r.configName === configName)

@@ -10,7 +10,7 @@ import {
 import { formatZodIssues } from './format-zod-issues.js';
 
 /**
- * Canonical v1 example from the design ("Canonical record"): the spike fixture `tool-use.json`
+ * Canonical v1 example: the fixture `tool-use.json`
  * derived with stage `dev` and illustrative registry values.
  */
 const TOOL_USE_EXAMPLE: EnrichedInvocation = {
@@ -118,7 +118,7 @@ describe('GuardrailOutcomeSchema', () => {
 });
 
 describe('EnrichedInvocationSchemaV1 (producer, strict)', () => {
-  it('defines exactly the fields of Requirement 29.2', () => {
+  it('defines exactly the Enriched_Invocation fields', () => {
     expect(Object.keys(EnrichedInvocationSchemaV1.shape)).toEqual([
       'canonicalVersion',
       'invocationId',

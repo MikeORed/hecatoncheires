@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  deleteRuntimeLogGroups,
   deleteWebStackIfPresent,
+  runtimeLogGroupPrefix,
   runCleanupSteps,
   type CleanupStep,
   type StackPort,
@@ -128,5 +130,42 @@ describe('runCleanupSteps', () => {
     const calls: string[] = [];
     const steps = makeSteps({ a: 'plain failure' }, calls);
     await expect(runCleanupSteps(steps)).rejects.toThrow(/a: plain failure/);
+  });
+});
+
+describe('runtime log groups', () => {
+  it('uses the runtime stem of the stage under the AgentCore root', () => {
+    expect(runtimeLogGroupPrefix('itest')).toBe('/aws/bedrock-agentcore/runtimes/hecaton_itest_');
+    expect(runtimeLogGroupPrefix('itest-b')).toBe(
+      '/aws/bedrock-agentcore/runtimes/hecaton_itest_b_',
+    );
+  });
+
+  it('refuses a stage that is not an itest stage', () => {
+    for (const stage of ['dev', 'prod', 'synth', '']) {
+      expect(() => runtimeLogGroupPrefix(stage)).toThrow('not an itest stage');
+    }
+  });
+
+  it('deletes every group under the prefix and nothing else', async () => {
+    const prefix = runtimeLogGroupPrefix('itest');
+    const names = [`${prefix}test_runtime_runtime-AbC123-DEFAULT`, `${prefix}other-xyz-DEFAULT`];
+    const sent: { name: string; input: Record<string, unknown> }[] = [];
+    const logs = {
+      send: (command: { constructor: { name: string }; input: Record<string, unknown> }) => {
+        sent.push({ name: command.constructor.name, input: command.input });
+        if (command.constructor.name === 'DescribeLogGroupsCommand') {
+          return Promise.resolve({ logGroups: names.map((logGroupName) => ({ logGroupName })) });
+        }
+        return Promise.resolve({});
+      },
+    };
+    const deleted = await deleteRuntimeLogGroups('itest', logs as never);
+    expect(deleted).toEqual(names);
+    const describes = sent.filter((s) => s.name === 'DescribeLogGroupsCommand');
+    expect(describes.map((s) => s.input.logGroupNamePrefix)).toEqual([prefix]);
+    expect(
+      sent.filter((s) => s.name === 'DeleteLogGroupCommand').map((s) => s.input.logGroupName),
+    ).toEqual(names);
   });
 });

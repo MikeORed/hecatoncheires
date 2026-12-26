@@ -9,7 +9,6 @@ const defaultConfig: unknown = JSON.parse(
 
 // ---------------------------------------------------------------------------
 // Default Telemetry_Config document
-// Validates: Requirements 19.7, 34.6
 // ---------------------------------------------------------------------------
 
 function parsed() {

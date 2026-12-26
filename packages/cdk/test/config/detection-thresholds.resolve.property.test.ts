@@ -25,10 +25,7 @@ const contextArb: fc.Arbitrary<DetectionContextValues> = fc.record({
   toolPeriodSeconds: maybe,
 });
 
-describe('Property 13: A threshold resolves from the seed, then the context, then the default', () => {
-  /**
-   * **Validates: Requirements 10.2**
-   */
+describe('A threshold resolves from the seed, then the context, then the default', () => {
   it('resolves each of the four fields as seed ?? context ?? default', () => {
     fc.assert(
       fc.property(seedArb, contextArb, (seed, context) => {
@@ -55,9 +52,6 @@ describe('Property 13: A threshold resolves from the seed, then the context, the
     );
   });
 
-  /**
-   * **Validates: Requirements 10.2**
-   */
   it('returns the defaults when seed and context are both empty', () => {
     expect(resolveDetectionThresholds(undefined, {})).toEqual(DETECTION_DEFAULTS);
   });

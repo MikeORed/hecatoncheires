@@ -1,4 +1,3 @@
-// Feature: detection-and-speed, Property 6: Derived record fields equal the classifier on the full list
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { RawInvocationRecordSchema } from '../../schemas/raw-invocation-record.schema.js';
@@ -39,8 +38,7 @@ const arbCatalogFor = (names: readonly string[]): fc.Arbitrary<ResolvedCatalogEn
   return fc.tuple(arbRandom, arbDerived).map(([a, b]) => [...a, ...b]);
 };
 
-describe('Property 6: Derived record fields equal the classifier on the full list', () => {
-  /** **Validates: Requirements 2.8, 3.2, 3.10** */
+describe('derived record fields equal the classifier on the full list', () => {
   it('notifyToolCount and tripToolCount equal classifyTools on the full tool-name list', () => {
     fc.assert(
       fc.property(
@@ -61,7 +59,6 @@ describe('Property 6: Derived record fields equal the classifier on the full lis
     );
   });
 
-  /** **Validates: Requirements 3.2, 3.10** */
   it('yields both counts as 0 when no catalog is supplied', () => {
     fc.assert(
       fc.property(arbRawInvocationRecord, ({ record }) => {

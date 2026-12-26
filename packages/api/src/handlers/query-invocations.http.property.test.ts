@@ -115,9 +115,7 @@ describe('query-invocations.http property tests', () => {
   });
 
   /**
-   * Feature: telemetry-store, Property 14: An invalid query string is refused before any repository call
-   *
-   * **Validates: Requirements 11.5**
+   * An invalid query string is refused before any repository call
    */
   it('refuses any invalid query string with 400 and makes no repository call', async () => {
     await fc.assert(

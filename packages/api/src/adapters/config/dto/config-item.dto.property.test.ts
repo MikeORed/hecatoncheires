@@ -51,8 +51,7 @@ const badPresent = fc.oneof(
 /** A bad resourceName: the same, or absent/null. */
 const badResourceName = fc.oneof(badPresent, fc.constant(undefined), fc.constant(null));
 
-describe('Property 8: the mapper names the role name field it read', () => {
-  /** **Validates: Requirements 4.5, 4.6** */
+describe('the mapper names the role name field it read', () => {
   it('reports configuration.roleName when a bad roleName is present', () => {
     fc.assert(
       fc.property(badPresent, fc.oneof(fc.string({ minLength: 1 }), badResourceName), (bad, rn) => {
@@ -63,7 +62,6 @@ describe('Property 8: the mapper names the role name field it read', () => {
     );
   });
 
-  /** **Validates: Requirements 4.5, 4.6** */
   it('reports resourceName when roleName is absent and resourceName is bad', () => {
     fc.assert(
       fc.property(

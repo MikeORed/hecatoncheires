@@ -1,0 +1,10 @@
+{
+  "app": "pnpm exec tsx --conditions=hecaton-source bin/app.ts",
+  "watch": {
+    "include": ["bin/**", "seeds/**", "../cdk/lib/**"]
+  },
+  "context": {
+    "@aws-cdk/core:stackRelativeExports": true,
+    "@aws-cdk/core:defaultCrossStackReferences": "strong"
+  }
+}

@@ -218,11 +218,8 @@ function toSizes(slots: readonly Slot[]): number[] {
   return sizes;
 }
 
-// Feature: phase-2-telemetry-pipeline, Property 13: PutEvents batch planning
 describe('planPutEventsBatches (property)', () => {
   /**
-   * **Validates: Requirements 12.6**
-   *
    * For any list of entry sizes, `planPutEventsBatches` returns batches that each hold at most
    * `putEventsMaxEntries` entries and at most `putEventsMaxRequestBytes` bytes in total, contain
    * every entry at or below the entry cap exactly once and in input order, and list every entry
@@ -230,7 +227,7 @@ describe('planPutEventsBatches (property)', () => {
    * the next batch would break a request limit. Because sizes are non-negative and the order is
    * kept, that greedy packing uses the fewest requests possible.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 13: PutEvents batch planning', () => {
+  it('PutEvents batch planning', () => {
     const coverage = {
       multiBatch: 0,
       splitByEntries: 0,
@@ -297,14 +294,12 @@ describe('planPutEventsBatches (property)', () => {
   });
 
   /**
-   * **Validates: Requirements 12.6**
-   *
    * For any list that holds at least one size that is not a non-negative integer (a negative
    * number, a fraction, NaN, an infinity, or an array hole), `planPutEventsBatches` returns no plan
    * and throws `ValidationError` whose `details.invalidIndices` lists exactly the positions of those
    * sizes, in ascending order. Valid sizes in the same list, oversize ones included, are not listed.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 13: a size that is not a non-negative integer fails with every invalid index', () => {
+  it('a size that is not a non-negative integer fails with every invalid index', () => {
     const runsWith: Record<Slot['kind'], number> = {
       valid: 0,
       negative: 0,

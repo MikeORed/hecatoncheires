@@ -80,7 +80,6 @@ function createTemplate(overrides?: {
 
 // ---------------------------------------------------------------------------
 // Tests for AgentPolicyModulator construct (multi-profile)
-// Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5, 5.6
 // ---------------------------------------------------------------------------
 
 describe('AgentPolicyModulator construct', () => {
@@ -458,11 +457,11 @@ describe('AgentPolicyModulator construct', () => {
   });
 
   // -------------------------------------------------------------------------
-  // Token-alarm metric contract — the static substitute for the deferred
-  // live natural-breach test (deploy-verify-agentcore-harness.tmp.md, Task 9).
+  // Token-alarm metric contract: the static substitute for a live
+  // natural-breach test.
   //
-  // Task 9 would have driven real Bedrock traffic until OutputTokenCount
-  // crossed the threshold and waited for the alarm to fire on its own. That
+  // A live test would drive real Bedrock traffic until OutputTokenCount
+  // crossed the threshold and wait for the alarm to fire on its own. That
   // path exercises AWS's own metric aggregation, not our logic, and costs an
   // hour of latency. The one genuinely-ours thing it validates is that the
   // token alarm is wired to the exact metric identity Bedrock emits. This
@@ -470,7 +469,7 @@ describe('AgentPolicyModulator construct', () => {
   // metric name, dimension key, statistic, period, comparison, or
   // missing-data handling fails here instead of silently never firing live.
   // -------------------------------------------------------------------------
-  describe('Token-alarm metric contract (Task 9 substitute)', () => {
+  describe('Token-alarm metric contract', () => {
     it('matches the OutputTokenCount metric identity Bedrock emits, as one contract', () => {
       const binding: ProfileBinding = {
         ...defaultBinding,
@@ -489,7 +488,7 @@ describe('AgentPolicyModulator construct', () => {
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         Namespace: 'AWS/Bedrock',
         MetricName: 'OutputTokenCount',
-        // Exactly one dimension: ModelId carries the profile entity ID (Phase 2 spike).
+        // Exactly one dimension: ModelId carries the profile entity ID (seen on dev).
         Dimensions: [{ Name: 'ModelId', Value: 'contract-profile-id' }],
         Statistic: 'Sum',
         Period: 3600,

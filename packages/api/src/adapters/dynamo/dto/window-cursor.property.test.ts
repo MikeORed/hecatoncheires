@@ -64,8 +64,7 @@ function expectCursorRejected(cursor: string, w: { from: string; to: string }): 
   expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
 }
 
-describe('Property 11: A cursor round-trips, and a cursor outside the window is rejected', () => {
-  /** **Validates: Requirements 6.5** */
+describe('A cursor round-trips, and a cursor outside the window is rejected', () => {
   it('decoding an encoded in-window cursor returns the same position', () => {
     fc.assert(
       fc.property(arbInside, ({ w, cursor }) => {
@@ -75,7 +74,6 @@ describe('Property 11: A cursor round-trips, and a cursor outside the window is 
     );
   });
 
-  /** **Validates: Requirements 6.5** */
   it('rejects a cursor whose day or sk lies outside the window, naming cursor only', () => {
     fc.assert(
       fc.property(arbOutside, ({ w, cursor }) => {
@@ -85,7 +83,6 @@ describe('Property 11: A cursor round-trips, and a cursor outside the window is 
     );
   });
 
-  /** **Validates: Requirements 6.5** */
   it('rejects any string that is not a cursor', () => {
     fc.assert(
       fc.property(arbWindow, fc.string({ maxLength: 60 }), (w, s) => {

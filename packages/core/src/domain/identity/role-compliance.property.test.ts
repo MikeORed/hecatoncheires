@@ -21,9 +21,8 @@ const tagFaultArb = fc.constantFrom<TagFault>('none', 'missing', 'wrong');
 const anyTagsArb = fc.dictionary(fc.string({ maxLength: 30 }), fc.string({ maxLength: 30 }));
 
 describe('evaluateRoleCompliance properties', () => {
-  // Feature: phase-3-drift-and-closeout, Property 1: Roles outside the agent-role shape are not applicable
-  // **Validates: Requirements 1.1**
-  it('Property 1: a role name outside the stage agent-role shape is NOT_APPLICABLE with no findings', () => {
+  // Roles outside the agent-role shape are not applicable
+  it('a role name outside the stage agent-role shape is NOT_APPLICABLE with no findings', () => {
     fc.assert(
       fc.property(
         stageArb,
@@ -67,9 +66,7 @@ describe('evaluateRoleCompliance properties', () => {
     );
   });
 
-  // Feature: phase-3-drift-and-closeout, Property 2: The findings equal the injected faults
-  // **Validates: Requirements 1.2, 1.3, 1.4, 1.5, 1.6**
-  it('Property 2: the findings equal the injected faults', () => {
+  it('the findings equal the injected faults', () => {
     fc.assert(
       fc.property(
         stageArb,
@@ -125,9 +122,7 @@ describe('evaluateRoleCompliance properties', () => {
     );
   });
 
-  // Feature: phase-3-1-preflight-hardening, Property 6: The boundary verdict is a three-way split on the policy name
-  // **Validates: Requirements 2.3, 2.4, 2.5**
-  it('Property 6: the boundary verdict is a three-way split on the policy name', () => {
+  it('the boundary verdict is a three-way split on the policy name', () => {
     const policyNameArb = fc.stringMatching(/^[A-Za-z0-9+=,.@_/-]{1,60}$/);
     fc.assert(
       fc.property(

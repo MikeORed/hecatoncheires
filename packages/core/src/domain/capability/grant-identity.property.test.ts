@@ -232,16 +232,13 @@ const arbRowPair: fc.Arbitrary<RowPair> = fc.oneof(
   },
 );
 
-// Feature: phase-2-telemetry-pipeline, Property 1: Grant identity equals duplicate detection
 describe('Grant_Identity (property)', () => {
   /**
-   * **Validates: Requirements 2.9, 2.10**
-   *
    * For any two grant rows, `sameGrantIdentity` returns true exactly when `validateGrantSet`
    * reports the pair as a duplicate, and `grantIdentityKey` is equal for two rows exactly when
    * their `configName`, `shapeName`, and key-sorted parameters are equal.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 1: Grant identity equals duplicate detection', () => {
+  it('grant identity equals duplicate detection', () => {
     const outcomes = { same: 0, different: 0 };
 
     fc.assert(

@@ -50,10 +50,7 @@ function oracle(record: Json): 'unknown' | 'blocked' | 'observed' | 'passed' | '
   return 'none';
 }
 
-describe('Property 7: Guardrail outcome derivation', () => {
-  /**
-   * **Validates: Requirements 29.3**
-   */
+describe('guardrail outcome derivation', () => {
   it('matches the independent oracle for any raw record', () => {
     fc.assert(
       fc.property(arbRawInvocationRecord, ({ record }) => {

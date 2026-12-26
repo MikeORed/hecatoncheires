@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Live scenarios for the Config rule `agent-role-drift`. Each raises one `drift.state-detected`
  * event and returns to COMPLIANT when the role is restored:
  *  1. The agent role loses its `hecatoncheires:managed` tag (finding `missing-tag`).
@@ -46,10 +46,9 @@ import {
 } from '@aws-sdk/client-sqs';
 import { BUS_RULE_CONTRACT, NamingGenerator } from '@hecaton/core';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import { runCleanupSteps, type CleanupStep } from '../support/cleanup-steps.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 
 const POLL_INTERVAL_MS = 10_000;
 const POLL_TIMEOUT_MS = 10 * 60_000;
@@ -59,12 +58,7 @@ const TEST_TIMEOUT_MS = 30 * 60_000;
 const ctx = inject('liveContext');
 const { stage, region } = ctx;
 const naming = new NamingGenerator(stage);
-const seed = JSON.parse(
-  readFileSync(
-    join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', 'example-agentcore-managed.json'),
-    'utf-8',
-  ),
-) as { configName: string };
+const seed = JSON.parse(readFileSync(MANAGED_SEED_PATH, 'utf-8')) as { configName: string };
 const roleName = naming.roleName(seed.configName);
 const managedTagKey = `${naming.projectFullName}:managed`;
 const ruleName = naming.roleDriftRuleName();

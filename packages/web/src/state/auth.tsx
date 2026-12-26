@@ -34,7 +34,7 @@ export const SessionContextProvider = SessionContext.Provider;
 const defaultAssign = (url: string): void => window.location.assign(url);
 
 function onSigninCallback(user: User | void): void {
-  // Drops `code` and `state` from the address bar, then tells the router (Requirement 3.4).
+  // Drops `code` and `state` from the address bar, then tells the router.
   window.history.replaceState({}, document.title, safeReturnPath(user?.state));
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

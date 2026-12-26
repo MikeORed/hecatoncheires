@@ -6,11 +6,8 @@ import { arbRuntimeTunables } from '@hecaton/core';
 import type { RuntimeTunables } from '@hecaton/core';
 import { AppConfigRuntimeTunablesAdapter } from './runtime-tunables.adapter.js';
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 4: Polling respects the interval
+// Polling respects the interval
 describe('AppConfigRuntimeTunablesAdapter polling (property)', () => {
-  /**
-   * **Validates: Requirements 10.5, 10.6**
-   */
   it('polls only when the interval has elapsed and returns the previous value on empty responses', async () => {
     await fc.assert(
       fc.asyncProperty(

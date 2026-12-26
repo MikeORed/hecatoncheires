@@ -26,10 +26,7 @@ function build(
   };
 }
 
-describe('Property 16: A trip entry makes the metrics sink required (core)', () => {
-  /**
-   * **Validates: Requirements 4.7, 16.6**
-   */
+describe('A trip entry makes the metrics sink required (core)', () => {
   it('resolves an absent metrics.required to true iff the catalog has a trip entry', () => {
     fc.assert(
       fc.property(arbSensitiveToolCatalog, fc.boolean(), (catalog, metricsEnabled) => {
@@ -42,9 +39,6 @@ describe('Property 16: A trip entry makes the metrics sink required (core)', () 
     );
   });
 
-  /**
-   * **Validates: Requirements 4.7, 16.6**
-   */
   it('keeps an explicit metrics.required, including false, whatever the catalog holds', () => {
     fc.assert(
       fc.property(arbSensitiveToolCatalog, fc.boolean(), (catalog, required) => {
@@ -55,9 +49,6 @@ describe('Property 16: A trip entry makes the metrics sink required (core)', () 
     );
   });
 
-  /**
-   * **Validates: Requirements 4.7, 16.6**
-   */
   it('leaves the other sinks unchanged by the catalog', () => {
     fc.assert(
       fc.property(arbSensitiveToolCatalog, arbRequired, (catalog, required) => {

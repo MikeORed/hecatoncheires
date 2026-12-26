@@ -26,7 +26,7 @@ function collectAssessments(record: RawInvocationRecord): Assessment[] {
 }
 
 /**
- * Derives the guardrail outcome from a raw invocation record (Requirement 29.3).
+ * Derives the guardrail outcome from a raw invocation record.
  * Rules, in order: `unknown` without an output body; `blocked` on stopReason
  * `guardrail_intervened` or any BLOCKED filter; `observed` on a detected filter
  * with action NONE; `passed` when a guardrail trace exists; otherwise `none`.

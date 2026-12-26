@@ -23,8 +23,7 @@ import type {
  * DynamoDB adapter for the Agent_Registry table.
  *
  * Every `IndexName` it sends is a `REGISTRY_INDEXES` value from `@hecaton/core`, and the
- * `@hecaton/cdk` test `registry-index.test.ts` asserts that the registry table defines each one
- * (Requirement 11.11).
+ * `@hecaton/cdk` test `registry-index.test.ts` asserts that the registry table defines each one.
  */
 export class AgentRegistryAdapter implements AgentRegistryPort {
   constructor(
@@ -50,7 +49,7 @@ export class AgentRegistryAdapter implements AgentRegistryPort {
   }
 
   /**
-   * Resolves the agent that owns an application inference profile ARN (Requirement 11.10).
+   * Resolves the agent that owns an application inference profile ARN.
    *
    * Extracts the Profile_Entity_Id, the last path segment of the ARN, with
    * `extractProfileEntityId` and delegates to `getByProfileEntityId`, which queries the

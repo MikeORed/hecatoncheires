@@ -12,8 +12,6 @@ import {
 } from '@hecaton/core';
 import { FleetDashboard } from '../../lib/constructs/fleet-dashboard.construct.js';
 
-// Validates: Requirements 18.1-18.8, 18.10, 28.8
-
 const STAGE = 'test';
 const naming = new NamingGenerator(STAGE);
 

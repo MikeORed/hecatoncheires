@@ -23,9 +23,7 @@ const arbMultiProfileArns = arbProfileArns.filter((arns) => arns.length >= 2);
 
 describe('assemblePolicy idempotence for multi-profile agents (property)', () => {
   /**
-   * Feature: phase-3-foundations, Property 4: Assembly is idempotent under repeated grants for multi-profile agents
-   *
-   * **Validates: Requirements 3.5**
+   * Assembly is idempotent under repeated grants for multi-profile agents
    */
   it('returns the same document for [...grants, ...grants] as for grants', () => {
     fc.assert(

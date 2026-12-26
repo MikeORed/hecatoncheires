@@ -47,7 +47,7 @@ export const arbSensitiveToolCatalog: fc.Arbitrary<SensitiveToolEntry[]> = fc.un
   { maxLength: 8, selector: (entry) => entry.pattern },
 );
 
-/** The kinds of invalid catalog (Requirements 1.5, 1.6). */
+/** The kinds of invalid catalog. */
 export const INVALID_CATALOG_KINDS = [
   'bad-action',
   'empty-pattern',

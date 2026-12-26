@@ -27,11 +27,8 @@ const REQUIRED_FIELDS = [
 ] as const;
 
 /**
- * Property 14: Subscription payload round trip and decode failures
- *
- * **Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.7**
  */
-describe('Property 14: subscription payload round trip and decode failures', () => {
+describe('subscription payload round trip and decode failures', () => {
   it('encode then decode returns the original data payload', () => {
     fc.assert(
       fc.property(arbSubscriptionPayload(), (payload) => {

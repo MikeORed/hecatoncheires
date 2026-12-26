@@ -42,15 +42,12 @@ const arbDatetime = fc
 const arbCatalogShape = fc.constantFrom(...SHAPE_CATALOG);
 
 describe('Validators Property Tests', () => {
-  // Feature: core-foundation, Property 12: Grant validator rejects references to unknown shapes
-  describe('Property 12: Grant validator rejects references to unknown shapes', () => {
+  describe('grant validator rejects references to unknown shapes', () => {
     /**
-     * **Validates: Requirements 8.1**
-     *
      * For any grant record whose shapeName is NOT present in the provided catalog,
      * validateGrant SHALL return { valid: false } with a ShapeNotFoundError.
      */
-    it('Property 12: validates that unknown shapes produce ShapeNotFoundError', () => {
+    it('validates that unknown shapes produce ShapeNotFoundError', () => {
       fc.assert(
         fc.property(
           arbConfigName,
@@ -80,16 +77,13 @@ describe('Validators Property Tests', () => {
     });
   });
 
-  // Feature: core-foundation, Property 13: Grant validator rejects incomplete parameter sets
-  describe('Property 13: Grant validator rejects incomplete parameter sets', () => {
+  describe('grant validator rejects incomplete parameter sets', () => {
     /**
-     * **Validates: Requirements 8.2**
-     *
      * For any grant whose parameters map is missing one or more required parameters
      * of its referenced shape, validateGrant SHALL return { valid: false } with
      * InvalidShapeParametersError.
      */
-    it('Property 13: validates that missing parameters produce InvalidShapeParametersError', () => {
+    it('validates that missing parameters produce InvalidShapeParametersError', () => {
       // Only test shapes that have required parameters
       const shapesWithParams = SHAPE_CATALOG.filter((s) => s.requiredParameters.length > 0);
       const arbShapeWithParams = fc.constantFrom(...shapesWithParams);
@@ -140,15 +134,12 @@ describe('Validators Property Tests', () => {
     });
   });
 
-  // Feature: core-foundation, Property 14: Grant validator rejects invalid expiry timestamps
-  describe('Property 14: Grant validator rejects invalid expiry timestamps', () => {
+  describe('grant validator rejects invalid expiry timestamps', () => {
     /**
-     * **Validates: Requirements 4.7, 8.3**
-     *
      * For any grant where expiresAt is present and <= grantedAt,
      * validateGrant SHALL return { valid: false } with ValidationError.
      */
-    it('Property 14: validates that expiresAt <= grantedAt produces ValidationError', () => {
+    it('validates that expiresAt <= grantedAt produces ValidationError', () => {
       // Use core-invocation shape (single required param) to ensure shape/param checks pass
       const shape = SHAPE_CATALOG.find((s) => s.shapeName === 'core-invocation')!;
 
@@ -198,15 +189,12 @@ describe('Validators Property Tests', () => {
     });
   });
 
-  // Feature: core-foundation, Property 15: Grant set validator detects duplicate grants
-  describe('Property 15: Grant set validator detects duplicate grants', () => {
+  describe('grant set validator detects duplicate grants', () => {
     /**
-     * **Validates: Requirements 8.4**
-     *
      * For any set of grants containing two or more entries with the same configName,
      * shapeName, and parameters, validateGrantSet SHALL return a GrantConflictError.
      */
-    it('Property 15: validates that duplicate grants produce GrantConflictError', () => {
+    it('validates that duplicate grants produce GrantConflictError', () => {
       fc.assert(
         fc.property(
           arbConfigName,
@@ -256,16 +244,13 @@ describe('Validators Property Tests', () => {
     });
   });
 
-  // Feature: core-foundation, Property 16: Policy size validator rejects oversized policies
-  describe('Property 16: Policy size validator rejects oversized policies', () => {
+  describe('policy size validator rejects oversized policies', () => {
     /**
-     * **Validates: Requirements 8.5**
-     *
      * For any IAM policy document whose JSON serialization exceeds 10,240 bytes,
      * the Policy_Size_Validator SHALL return a validation failure reporting the
      * actual size and the limit.
      */
-    it('Property 16: validates that oversized policies produce validation failure', () => {
+    it('validates that oversized policies produce validation failure', () => {
       // Generate policies that always exceed the limit by using many statements with long ARNs
       const arbOversizedPolicy: fc.Arbitrary<IamPolicyDocument> = fc
         .tuple(

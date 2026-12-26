@@ -15,7 +15,8 @@
  * The time from send to deny and the lag are printed and never asserted.
  *
  * One real harness invocation at the end (1 of MAX_HARNESS_INVOCATIONS) reads the real
- * LogDeliveryLagMs datum. It is the only model spend of this file.
+ * LogDeliveryLagMs datum. It is the only model spend of this file. It runs only with
+ * `HECATON_LIVE_LOG_TAP=1`, which subscribes the live stage to the owner's log group (D103).
  *
  * Budget (./budget.ts): records are counted when sent (25 + 1 + 1 = 27 of MAX_SYNTHETIC_RECORDS).
  * Waits for an alarm to change state are counted when they start (enter ALARM, leave ALARM, enter
@@ -49,7 +50,10 @@ import {
   MAX_OUTPUT_TOKENS_PER_INVOCATION,
   MAX_SYNTHETIC_RECORDS,
 } from './budget.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { INVOCATION_LOG_FIXTURES } from '../support/fixtures.js';
+import { LIVE_LOG_TAP_VARIABLE, isLiveLogTapEnabled } from '../support/live-guard.js';
+import { reserveInvocation } from '../support/spend-ledger.js';
+import { MANAGED_SEED_PATH } from '../support/synth.js';
 import { createLiveAuth } from './auth.js';
 
 interface PolicyStatement {
@@ -97,26 +101,10 @@ const POLICY_TIMEOUT_MS = 5 * 60_000;
 const TEST_TIMEOUT_MS = 90 * 60_000;
 const TOOL_PERIOD_MARGIN_MS = 30_000;
 
-const FIXTURE_DIR = join(
-  CDK_PACKAGE_DIR,
-  '..',
-  '..',
-  '.kiro',
-  'specs',
-  'phase-2-telemetry-pipeline',
-  'spike',
-  'fixtures',
-);
-
 const ctx = inject('liveContext');
 const { stage, region, account } = ctx;
 const naming = new NamingGenerator(stage);
-const seed = JSON.parse(
-  readFileSync(
-    join(CDK_PACKAGE_DIR, 'lib', 'config', 'seeds', 'example-agentcore-managed.json'),
-    'utf-8',
-  ),
-) as Seed;
+const seed = JSON.parse(readFileSync(MANAGED_SEED_PATH, 'utf-8')) as Seed;
 const configName = seed.configName;
 const binding = seed.modelBindings[0];
 const roleName = naming.roleName(configName);
@@ -308,6 +296,10 @@ let harnessInvocations = 0;
 async function invokeHarnessOnce(): Promise<void> {
   harnessInvocations += 1;
   expect(harnessInvocations).toBeLessThanOrEqual(MAX_HARNESS_INVOCATIONS);
+  await reserveInvocation(inject('spendLedgerPath'), {
+    file: 'detection-and-speed',
+    kind: 'harness',
+  });
   const harnessArn = output(agentStackPurpose, 'HarnessArn');
   const client = new BedrockAgentCoreClient({ region });
   const response = await pollUntil(
@@ -349,7 +341,7 @@ function countAlarmWait(): void {
 
 type JsonObject = Record<string, unknown>;
 function readFixture(name: string): JsonObject {
-  return JSON.parse(readFileSync(join(FIXTURE_DIR, name), 'utf-8')) as JsonObject;
+  return JSON.parse(readFileSync(join(INVOCATION_LOG_FIXTURES, name), 'utf-8')) as JsonObject;
 }
 
 /** One synthetic record: a fresh request id, the current time, and the itest profile. */
@@ -567,21 +559,29 @@ describe('detection and speed (live)', () => {
         expect(allowsInvoke(await readOperatingPolicy())).toBe(true);
 
         // Step 6. One real harness invocation. Its log record reaches the pipeline through the
-        // CloudWatch subscription, so the LogDeliveryLagMs datum is the real delivery lag.
-        const invokeStartedAtMs = Date.now();
-        await invokeHarnessOnce();
-        const realLag = await pollUntil(
-          'the LogDeliveryLagMs datum of the real invocation',
-          () => readLagDatum(invokeStartedAtMs),
-          (reading) => reading.count > 0,
-          LAG_TIMEOUT_MS,
-          15_000,
-        );
-        expect(realLag.count).toBeGreaterThan(0);
-        console.log(
-          `[live] real invocation: LogDeliveryLagMs maximum ${String(realLag.maxMs)} ms, ` +
-            `${String(Date.now() - invokeStartedAtMs)} ms from invoke to datum (not asserted)`,
-        );
+        // Log_Tap on the Logging_Owner_Stage's log group, so the LogDeliveryLagMs datum is the real
+        // delivery lag. The live stage does not own account logging, so without the Log_Tap its
+        // own log group gets no record and the step is skipped (D103).
+        if (isLiveLogTapEnabled(process.env)) {
+          const invokeStartedAtMs = Date.now();
+          await invokeHarnessOnce();
+          const realLag = await pollUntil(
+            'the LogDeliveryLagMs datum of the real invocation',
+            () => readLagDatum(invokeStartedAtMs),
+            (reading) => reading.count > 0,
+            LAG_TIMEOUT_MS,
+            15_000,
+          );
+          expect(realLag.count).toBeGreaterThan(0);
+          console.log(
+            `[live] real invocation: LogDeliveryLagMs maximum ${String(realLag.maxMs)} ms, ` +
+              `${String(Date.now() - invokeStartedAtMs)} ms from invoke to datum (not asserted)`,
+          );
+        } else {
+          console.log(
+            `[live] real invocation step skipped: set ${LIVE_LOG_TAP_VARIABLE}=1 for the Log_Tap`,
+          );
+        }
       } finally {
         // Best effort: leave the agent without grants. Global teardown destroys the stage.
         try {

@@ -164,7 +164,7 @@ export interface LegacyDuplicateFixture {
 }
 
 /**
- * Builds the legacy duplicate scenario of Requirement 3.9: ledger rows written before grant IDs
+ * Builds the legacy duplicate scenario: ledger rows written before grant IDs
  * were derived from the Grant_Identity, when every grant got a random UUIDv7 `grantId`.
  * Every row passes `validateGrant`. Each call generates new IDs.
  */

@@ -1,9 +1,18 @@
 import { ValidationError } from '../errors/index.js';
 import type { AgentType } from '../types/index.js';
+import { AWS_IAM_ROLE_NAME_MAX_LENGTH } from './limits.js';
 
 /** Options for agent-scoped tag helpers. */
 export interface AgentTagOptions {
   agentType: AgentType;
+}
+
+/** Accepted AgentCore Runtime names: a letter, then up to 47 letters, digits or underscores. */
+export const RUNTIME_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
+
+/** True when `name` is an acceptable AgentCore Runtime name. */
+export function isValidRuntimeName(name: string): boolean {
+  return RUNTIME_NAME_PATTERN.test(name);
 }
 
 /**
@@ -34,9 +43,19 @@ export class NamingGenerator {
     return `${this.projectPrefix}-operating-policy`;
   }
 
-  /** Pattern: hecaton-{stage}-{configName}-agent-role */
+  /**
+   * Pattern: hecaton-{stage}-{configName}-agent-role. Throws a ValidationError when the name
+   * exceeds the IAM role name limit, so an over-long config name fails at synth.
+   */
   roleName(configName: string): string {
-    return `${this.projectPrefix}-${this.stage}-${configName}-agent-role`;
+    const name = `${this.projectPrefix}-${this.stage}-${configName}-agent-role`;
+    if (name.length > AWS_IAM_ROLE_NAME_MAX_LENGTH) {
+      throw new ValidationError(
+        `Role name for stage "${this.stage}" and config "${configName}" is ${name.length} ` +
+          `characters; the IAM limit is ${AWS_IAM_ROLE_NAME_MAX_LENGTH}`,
+      );
+    }
+    return name;
   }
 
   /** Permission boundary managed policy. Pattern: hecaton-{stage}-{configName}-agent-boundary */
@@ -149,6 +168,25 @@ export class NamingGenerator {
    */
   harnessName(configName: string): string {
     return `${this.projectPrefix}_${this.stage}_${configName}_harness`.replace(/-/g, '_');
+  }
+
+  /**
+   * Pattern: hecaton_{stage}_{configName}_runtime (underscore-delimited).
+   * AWS::BedrockAgentCore::Runtime names must match RUNTIME_NAME_PATTERN; hyphens are
+   * normalized to underscores. Callers check the result with `isValidRuntimeName`.
+   */
+  runtimeName(configName: string): string {
+    return `${this.projectPrefix}_${this.stage}_${configName}_runtime`.replace(/-/g, '_');
+  }
+
+  /** Account-wide daily AI cost budget of the stage. Pattern: hecaton-{stage}-spend-budget */
+  spendBudgetName(): string {
+    return `${this.projectPrefix}-${this.stage}-spend-budget`;
+  }
+
+  /** SNS topic that carries the spend budget notification. Pattern: hecaton-{stage}-spend-budget-alerts */
+  budgetTopicName(): string {
+    return `${this.projectPrefix}-${this.stage}-spend-budget-alerts`;
   }
 
   /** Pattern: Hecaton-{Stage}-{Purpose} (first letter of stage capitalized) */

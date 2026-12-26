@@ -6,8 +6,6 @@ import {
   validateDetectionThresholds,
 } from '../../lib/config/detection-thresholds.js';
 
-// Validates: Requirements 10.1, 10.2, 10.3, 10.4
-
 describe('resolveDetectionThresholds', () => {
   it('returns the defaults when seed and context are empty', () => {
     expect(resolveDetectionThresholds(undefined, {})).toEqual(DETECTION_DEFAULTS);

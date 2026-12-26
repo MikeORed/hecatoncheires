@@ -39,10 +39,7 @@ function entryBytes(event: { source: string; detailType: string; detail: unknown
   );
 }
 
-describe('Property 12: Events fit the entry cap and stay valid', () => {
-  /**
-   * **Validates: Requirements 12.8, 12.9, 9.9**
-   */
+describe('events fit the entry cap and stay valid', () => {
   it('fits the cap, validates, and keeps a prefix of the tool names', () => {
     fc.assert(
       fc.property(arbInvocation, (inv) => {
@@ -61,9 +58,6 @@ describe('Property 12: Events fit the entry cap and stay valid', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 12.8, 12.9, 9.9**
-   */
   it('keeps the largest prefix that fits when a smaller cap forces truncation', () => {
     fc.assert(
       fc.property(arbInvocation, fc.integer({ min: 1_000, max: 20_000 }), (inv, cap) => {

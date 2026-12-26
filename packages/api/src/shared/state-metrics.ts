@@ -8,7 +8,7 @@ import type { BreakerGaugeState, GrantIdentityInput } from '@hecaton/core';
 import type { MetricEmitterPort } from '../ports/metric-emitter.port.js';
 
 /**
- * Publishes one platform state datum (Requirements 19.2, 19.5). Best-effort: the datum is built
+ * Publishes one platform state datum. Best-effort: the datum is built
  * and emitted inside the try, so neither a validation nor an emit failure reaches the caller.
  * Logs names only, never the error message.
  */

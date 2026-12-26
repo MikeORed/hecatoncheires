@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-/** Requirement 13.4: the Sizing_Script imports no AWS client and writes only to stdout. */
+/** The Sizing_Script imports no AWS client and writes only to stdout. */
 const SCRIPT = fileURLToPath(new URL('./estimate-store-sizing.mjs', import.meta.url));
 const source = readFileSync(SCRIPT, 'utf8');
 

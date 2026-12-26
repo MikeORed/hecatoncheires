@@ -1,4 +1,4 @@
-// Feature: phase-3-foundations, Property 3: Condition values compare as sets
+// Condition values compare as sets
 import fc from 'fast-check';
 import { describe, it, expect } from 'vitest';
 import { assemblePolicy } from './assemble-policy.js';
@@ -75,10 +75,7 @@ function arbFormOf(set: string[]): fc.Arbitrary<ConditionValue> {
 const sameEntries = (a: string[], b: string[]): boolean =>
   new Set(a).size === new Set(b).size && [...new Set(a)].every((v) => new Set(b).has(v));
 
-describe('assemblePolicy condition values as sets (Property 3)', () => {
-  /**
-   * **Validates: Requirements 3.1, 3.2, 3.3, 3.4**
-   */
+describe('assemblePolicy condition values as sets', () => {
   it('a permuted, repeat-padded, scalar or one-element form is a duplicate of the original', () => {
     fc.assert(
       fc.property(
@@ -94,9 +91,6 @@ describe('assemblePolicy condition values as sets (Property 3)', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 3.1, 3.2, 3.3, 3.4**
-   */
   it('statements whose condition value sets differ both survive deduplication', () => {
     fc.assert(
       fc.property(
