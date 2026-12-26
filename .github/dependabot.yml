@@ -1,0 +1,48 @@
+# Grouped weekly updates for the pnpm workspace and the workflow actions (D143).
+version: 2
+updates:
+  - package-ecosystem: npm
+    # The root holds pnpm-lock.yaml; each workspace package has its own package.json.
+    directories:
+      - /
+      - /packages/*
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # The AWS SDK clients stay on one release with the Strands SDK pin (D117).
+      aws-sdk:
+        patterns:
+          - '@aws-sdk/*'
+          - '@strands-agents/sdk'
+      cdk:
+        patterns:
+          - aws-cdk
+          - aws-cdk-lib
+          - constructs
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Held until the lint upgrade (D142, DEF-P3-50).
+      - dependency-name: eslint
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@typescript-eslint/*'
+        update-types:
+          - version-update:semver-major
+      # Core, api and web stay on zod 3 (D117).
+      - dependency-name: zod
+        update-types:
+          - version-update:semver-major
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns:
+          - '*'

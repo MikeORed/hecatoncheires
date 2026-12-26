@@ -1240,3 +1240,43 @@ Alternatives: deleting all of them (breaks logging); leaving all of them (the ro
 Decided: 2026-12-26
 Code: `scripts/cleanup-retained-resources.ps1`.
 Supersedes: None.
+
+### D140: The README opens with the pitch, the governance loop, CI badges and the measured results
+Question: What does a first-time reader see on the README's first screen, and where does the outcome summary live?
+Decision: The README starts with the CI badges, a two-sentence statement of what the platform does and for whom, a Mermaid diagram of the grant, invoke, detect and trip loop, and a "Measured results" section that cites the load test, the Detection_Floor and the live run of D136. The outcome summary lives in the README, because the Doc_Reference_Check holds the Product_Docs_Dir to exactly five documents and the README is the page a reader opens first. A monthly run cost is not stated until GAP-P3-77 closes. The README diagram is a summary; the diagrams in `docs/product/diagrams.md` stay the ones drawn from the code.
+Alternatives: a sixth product document `overview.md` (changes the five-document rule for one page); a page under `docs/` outside both document folders (outside the documented layout); a "skills shown" line (a portfolio note, not a product fact).
+Decided: 2026-12-26
+Code: `README.md`.
+Supersedes: None.
+
+### D141: `AgentBusChannel` stays in the platform ahead of the signals bus
+Question: Does the per-agent signals channel stay in the code while no signals bus exists (DEF-P2-12)?
+Decision: Yes. `AgentCoreManagedStack` creates `AgentBusChannel` only when a seed supplies a `signalChannel`, no seed does, and no stage contains it. Its construct tests keep it buildable for the event-augmentation workstream. The README, the Architecture_Doc and the construct diagram say that it is not deployed.
+Alternatives: removing the construct, its props, the seed field and its tests until the workstream starts (the same code comes back with it); keeping it with no note (a reader takes it for dead code).
+Decided: 2026-12-26
+Code: `packages/cdk/lib/constructs/agent-bus-channel.construct.ts`, `packages/cdk/lib/stacks/agentcore-managed.stack.ts`, `packages/cdk/test/constructs/agent-bus-channel.construct.test.ts`.
+Supersedes: None.
+
+### D142: ESLint stays on 8 with `.eslintrc.js`, and typescript-eslint stays on 7, until the lint upgrade
+Question: Why are `eslint` 8.57.1 and `@typescript-eslint/*` 7.18.0 held while newer majors exist?
+Decision: They are held until the lint upgrade (DEF-P3-50). ESLint 9 and later read flat config, so the per-package `no-restricted-imports` overrides of `.eslintrc.js` need a rewrite and a check that each forbidden import still fails. `eslint-plugin-import` 2.32.0 accepts ESLint up to 9 only. typescript-eslint 8 accepts ESLint 8.57, so it can move first, and its rule set changes can raise new findings. Dependabot does not propose majors of these packages (D143).
+Alternatives: upgrading in the same change as this decision (a lint rewrite outside its scope); leaving the hold unrecorded.
+Decided: 2026-12-26
+Code: `package.json`, `.eslintrc.js`, `.github/dependabot.yml`.
+Supersedes: None.
+
+### D143: Dependabot proposes grouped weekly updates for the workspace and the workflow actions
+Question: How do dependency updates reach the repository?
+Decision: `.github/dependabot.yml` checks the root and every `packages/*` manifest of the pnpm workspace, and the GitHub Actions of the workflows, once a week. The `@aws-sdk/*` clients and `@strands-agents/sdk` update in one group, so the client specifiers stay on one release (D117). The CDK packages update in one group. Every other minor and patch update shares one group, and each major update gets its own pull request. Majors of `eslint` and `@typescript-eslint/*` (D142) and of `zod` (D117) are ignored; the `zod` rule also holds the zod 4 of `packages/examples` at its major. A Dependabot pull request passes the same CI as any other, and the definition of done still applies.
+Alternatives: Renovate (a GitHub App to install, for the same result); no update tool (the audit of 2026-12-25 found 78 advisories); one pull request per dependency (too many to review).
+Decided: 2026-12-26
+Code: `.github/dependabot.yml`.
+Supersedes: None.
+
+### D144: A pull request carries one work item and names its decisions and register rows
+Question: How large is a pull request, and what does its description name?
+Decision: One pull request per work item, so a reviewer can read the squashed commit. The description names each Decision_ID it adds, amends or supersedes, and each Register_ID it opens or closes. The pull request template and the PR description hook carry those sections. Earlier phases merged as single commits of 269 to 559 files, and history is not rewritten.
+Alternatives: one pull request per phase (the earlier practice, too large to review); rewriting the merged history (rewrites `main`).
+Decided: 2026-12-26
+Code: `.github/pull_request_template.md`, `.kiro/hooks/generate-pr-description.json`, `.kiro/steering/definition-of-done.md`.
+Supersedes: None.

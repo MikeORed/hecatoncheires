@@ -69,7 +69,7 @@ Every area below is built. Areas marked opt-in need a context switch.
 
 ### Event augmentation
 
-A separate workstream makes agents signal processors on a shared EventBridge fabric, with one SQS FIFO queue per agent ordered by `correlationId`. The `AgentBusChannel` construct builds the per-agent queue, dead-letter queue and rule, and `AgentCoreManagedStack` creates it when a seed supplies a `signalChannel`. No signals bus is deployed and no seed supplies one, so no stage contains the channel today.
+A separate workstream makes agents signal processors on a shared EventBridge fabric, with one SQS FIFO queue per agent ordered by `correlationId`. The `AgentBusChannel` construct builds the per-agent queue, dead-letter queue and rule, and `AgentCoreManagedStack` creates it when a seed supplies a `signalChannel`. No signals bus is deployed and no seed supplies one, so no stage contains the channel today. The construct stays in the code ahead of the bus ([D141](./decisions.md#d141-agentbuschannel-stays-in-the-platform-ahead-of-the-signals-bus)).
 
 ## 2. Harness types
 

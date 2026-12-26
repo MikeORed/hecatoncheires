@@ -1,6 +1,14 @@
 ## Summary
 
-<!-- What does this PR do and why? -->
+<!-- What does this PR do and why? One work item per PR, so the squashed commit stays readable. -->
+
+## Decisions
+
+<!-- Each Decision_ID added, amended or superseded in docs/product/decisions.md, or "None". -->
+
+## Open items
+
+<!-- Each Register_ID opened or closed in docs/product/open-items.md, or "None". -->
 
 ## Packages affected
 

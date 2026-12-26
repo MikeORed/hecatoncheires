@@ -19,6 +19,7 @@ hecatoncheires/
 │   └── operations/      Operations_Dir: index, service limits, runbooks, load results
 ├── scripts/             Cleanup_Script (cleanup-retained-resources.ps1)
 ├── .github/workflows/   CI per package (core, api, cdk, examples, web), the synth tier (integration) and the docs site (docs)
+├── .github/             Also the PR template and dependabot.yml: grouped weekly updates (D143)
 └── .kiro/               Steering files, hooks, and the run-and-capture helper script
 ```
 

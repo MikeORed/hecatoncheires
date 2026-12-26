@@ -45,7 +45,8 @@ The Strands SDK needs zod 4 as a peer and pins `@aws-sdk/client-bedrock-runtime`
 ## Code style
 
 - **Prettier** (`.prettierrc`): single quotes, trailing commas, print width 100, semicolons. Covers `packages/**` and `test/**` `.ts` and `.tsx`.
-- **ESLint** (`.eslintrc.js`): `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck` are banned, `no-explicit-any` is an error, unused variables are errors unless prefixed `_`, and the per-package import rules of `structure.md` are `no-restricted-imports` overrides.
+- **ESLint** (`.eslintrc.js`): `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck` are banned, `no-explicit-any` is an error, unused variables are errors unless prefixed `_`, and the per-package import rules of `structure.md` are `no-restricted-imports` overrides. ESLint 8 and typescript-eslint 7 are held until the lint upgrade ([D142](../../docs/product/decisions.md#d142-eslint-stays-on-8-with-eslintrcjs-and-typescript-eslint-stays-on-7-until-the-lint-upgrade)).
+- **Dependency updates** (`.github/dependabot.yml`): grouped weekly Dependabot pull requests, with the majors of `eslint`, `@typescript-eslint/*` and `zod` ignored ([D143](../../docs/product/decisions.md#d143-dependabot-proposes-grouped-weekly-updates-for-the-workspace-and-the-workflow-actions)).
 
 ## Commands
 

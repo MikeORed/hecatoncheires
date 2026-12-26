@@ -6,9 +6,47 @@
 
 > _The Hundred-Handed Ones: primordial giants who guarded the gates of Tartarus._
 
-Hecatoncheires is a CDK-deployed AWS platform that governs autonomous AI agents that call Amazon Bedrock. Every agent runs under a three-layer IAM role model: a permission boundary as the ceiling, a base config as the floor, and an operating policy that the platform rewrites. The resting state is deny-by-default, and operators grant and revoke capability shapes through a grant ledger. An enrichment pipeline turns Bedrock invocation logs into metadata-only events on an operations EventBridge bus, a DynamoDB invocation store and CloudWatch dashboards. Alarm-driven circuit breakers write a deny-all operating policy when an agent burns too many tokens, calls too fast or uses a sensitive tool, and an optional daily AI cost budget trips them too. Operators work through a Cognito-protected API and an optional hosted web UI.
+[![Integration](https://github.com/MikeORed/hecatoncheires/actions/workflows/integration.yml/badge.svg)](https://github.com/MikeORed/hecatoncheires/actions/workflows/integration.yml) [![core](https://github.com/MikeORed/hecatoncheires/actions/workflows/core.yml/badge.svg)](https://github.com/MikeORed/hecatoncheires/actions/workflows/core.yml) [![api](https://github.com/MikeORed/hecatoncheires/actions/workflows/api.yml/badge.svg)](https://github.com/MikeORed/hecatoncheires/actions/workflows/api.yml) [![cdk](https://github.com/MikeORed/hecatoncheires/actions/workflows/cdk.yml/badge.svg)](https://github.com/MikeORed/hecatoncheires/actions/workflows/cdk.yml) [![web](https://github.com/MikeORed/hecatoncheires/actions/workflows/web.yml/badge.svg)](https://github.com/MikeORed/hecatoncheires/actions/workflows/web.yml) [![examples](https://github.com/MikeORed/hecatoncheires/actions/workflows/examples.yml/badge.svg)](https://github.com/MikeORed/hecatoncheires/actions/workflows/examples.yml)
 
-Status: every area below is delivered. The AgentCore Managed and AgentCore Runtime harnesses are verified against a real account. OpenClaw agents (Phase 4), fleet onboarding through the API, the event augmentation signals bus and multi-account deployment are not built. The platform runs in one AWS account and Region.
+Hecatoncheires keeps AI agents that call Amazon Bedrock inside the identity, cost and capability limits an operator sets, and cuts an agent off when it spends too many tokens, calls too fast or asks for a sensitive tool. It is for the team that runs a fleet of agents in an AWS account and pays for them, and the agents need no platform code.
+
+Every agent runs under a three-layer IAM role: a permission boundary as the ceiling, a base config as the floor, and an operating policy that the platform rewrites. The resting state is deny-by-default, and operators grant and revoke capability shapes through a grant ledger. An enrichment pipeline turns Bedrock invocation logs into metadata-only events, store items and metrics. Alarm-driven circuit breakers write a deny-all operating policy, and an optional daily AI cost budget trips them too.
+
+Status: every area below is delivered. The AgentCore Managed and AgentCore Runtime harnesses are verified against a real account. OpenClaw agents (Phase 4), fleet onboarding through the API, the event augmentation signals bus and multi-account deployment are not built. The per-agent signals channel construct exists ahead of that bus, and no stage deploys it (D141). The platform runs in one AWS account and Region.
+
+## How it works
+
+One loop: the operator grants capability, the agent works inside it, and the telemetry can take it away. The full set of diagrams is in [docs/product/diagrams.md](./docs/product/diagrams.md).
+
+```mermaid
+flowchart LR
+    Operator(["Operator"])
+    API["Operator API<br/>(Cognito scopes)"]
+    Ledger["Grant ledger"]
+    Policy["Operating policy<br/>(deny-by-default)"]
+    Agent["Agent<br/>(AgentCore Managed or Runtime)"]
+    Bedrock["Amazon Bedrock"]
+    Pipeline["Enrichment Lambda<br/>(metadata only)"]
+    Alarms["Token, guardrail, speed<br/>and tool alarms"]
+    Breaker["Breaker Lambda"]
+
+    Operator -->|"grant, revoke, re-arm"| API
+    API --> Ledger
+    API -->|"rewrites"| Policy
+    Policy -->|"bounds"| Agent
+    Agent -->|"invokes through its inference profiles"| Bedrock
+    Bedrock -.->|"invocation logs"| Pipeline
+    Pipeline -->|"metrics"| Alarms
+    Alarms -->|"composite alarm"| Breaker
+    Breaker -->|"deny-all"| Policy
+```
+
+## Measured results
+
+- The telemetry pipeline stored all 9,600 synthetic records at rates up to 100 per second with no throttle, so its limit is above that ([load test results](./docs/operations/load-test-results.md)).
+- In the same run the speed breaker tripped 63 s after the first record. The shortest burst the speed and tool breakers can stop is about 110 s: 12.8 s of log delivery at p95, the 60 s alarm period, 36 s of evaluation and 1 s to write the policy ([architecture, section 7](./docs/product/architecture.md#7-detection-signals-and-their-limits)).
+- The live tier runs 39 tests against a real account and tears the stage down, and the computed spend bound of a run stays at or below 3 US dollars. The run of 2026-12-26 had 32 tests passed, 7 skipped and none failed (D136).
+- A monthly run cost is not measured yet: no bill has been read against the price figures (GAP-P3-77).
 
 | Area | Delivered |
 | --- | --- |
