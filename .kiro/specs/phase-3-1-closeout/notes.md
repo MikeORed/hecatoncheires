@@ -815,3 +815,43 @@ The lockfile address is the contact in the npm `deprecated:` notice of `glob@7.2
 - `test/support/secret-scan.property.test.ts`: new block `secret-scan message properties`. It reuses the task 10.2 segment generators over generated paths and checks that `formatSecretFindings` gives one `path:line kind` line per finding and contains no injected value (account ID, address, access key ID and its body, JWT and each segment, private key header) nor any six-character piece of one that is not part of a path or kind name. 100 runs.
 - The Defined_Term failure above is fixed: the comment at line 198 now reads `An Allowed_Address from each rule class.` The term check is unchanged.
 - Checks: the file alone (6 tests passed), `pnpm typecheck:test`, `pnpm lint` and `pnpm format:check` exit 0, `pnpm test:synth` (run-and-capture, exit 0): 51 files, 445 tests passed.
+
+## Task 12: Full_Checks before Owner review (2026-12-25)
+
+### Full_Checks
+
+All six passed on `070f1e3` (working tree: only this spec's `tasks.md` modified and `tasks.meta.json` untracked): `pnpm build` (through `cmd`, exit 0; Vite's chunk size warning is the only warning), `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth` (the last two through `run-and-capture.ps1`, exit 0).
+
+`pnpm test`, workspace part: 315 files (314 passed, 1 skipped), 2617 tests passed, 5 todo, 0 failed. Per project, from a second workspace run with `--reporter=json` (scratch output `$env:TEMP\hecaton-3-1-5\task12-workspace.json`):
+
+| Project | Files | Passed | Todo | Change from task 9.3 |
+|---|---|---|---|---|
+| core | 105 | 859 | 0 | none |
+| api | 123 | 755 | 0 | none |
+| cdk | 45 | 774 | 5 | none |
+| examples | 6 | 20 | 0 | none |
+| web | 31 | 192 | 0 | none |
+| contract | 5 | 17 | 0 | none |
+| Total | 315 | 2617 | 5 | none |
+
+`pnpm test:synth` (alone and as the second part of `pnpm test`): 51 files passed, 445 tests passed, equal to task 10.3. Change from task 9.3 (414): +31 tests, from the Secret_Scan work of task 10 (no new synth file).
+
+### Comment pass diff summary
+
+`git diff --stat 0a6c34d 3dd105a | tail -1`: `222 files changed, 537 insertions(+), 1051 deletions(-)`.
+
+| Path | Files | Insertions | Deletions |
+|---|---|---|---|
+| `packages/core` | 83 | 257 | 541 |
+| `packages/api` | 77 | 131 | 283 |
+| `packages/cdk` | 42 | 114 | 184 |
+| `packages/web` | 15 | 24 | 25 |
+| `packages/examples` | 4 | 4 | 12 |
+| `scripts/` (Cleanup_Script) | 1 | 7 | 6 |
+| Total | 222 | 537 | 1051 |
+
+The Comment_Only_Check of task 9.3 passed on the 221 package files; the Cleanup_Script was checked by hand (task 9.2).
+
+### Owner review
+
+Owner, 2026-12-25: approved the comment pass, the Secret_Scan resolutions (including the email pattern and angle-bracket choices) and the Audit_Report with no changes.
