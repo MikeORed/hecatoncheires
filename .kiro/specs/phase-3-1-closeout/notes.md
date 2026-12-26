@@ -708,3 +708,37 @@ Expected fail (exit 1): `a + 1` to `a + 2`; `!result` to `-result`; `const` to `
 
 - `ec7fc0e..0edefe9` (task 7 commits, 7 package files with Register_ID edits in comments and one `describe` title): 0 failures.
 - `pre-docs-crush..HEAD` (23 package files): 13 failures, all real code changes from tasks 2 and 3 (fixture paths, the limits constant, the role name guard). This confirms the tool sees code changes.
+
+## Task 9.2: Comment_Pass over packages and scripts (2026-12-25)
+
+### Counts
+
+`git grep -P` over the tracked `.ts`, `.tsx`, `.mjs`, `.js` and `.ps1` files under `packages/` and `scripts/`, at `c5521db` (before) and in the pass commit (after):
+
+| Pattern | Before: lines | Before: matches | Before: files | After |
+|---|---|---|---|---|
+| Spec_Tag `Feature:\s*[a-z0-9-]+` | 138 | 138 | 89 | 0 |
+| Requirement_Reference `\bRequirements?\s+\d+(?:\.\d+)?` | 392 | 393 | 188 | 0 |
+| Task_Reference `\b[Tt]asks?\s+\d+(?:\.\d+)?\b` | 20 | 20 | 10 | 0 |
+| Design_Property_Reference `\bProperty\s+\d+\b` | 320 | 320 | 143 | 0 |
+| Any of the four | 870 | | 213 | 0 |
+
+No intentional survivor. The pass changed 222 files.
+
+### Method
+
+- A scratch script (`$env:TEMP\hecaton-3-1-5\comment-pass.mjs`, not in the repository; run with the Owner's approval after the tool guard blocked it) did the mechanical part over the 212 hit files with code (the Cleanup_Script was edited by hand). It touched only comment lines and the first string argument of `describe`, `it`, `test` and `suite` calls: it dropped `Feature: <spec>,` and `Property N:` prefixes from titles and lower-cased the first word of a stripped property title; deleted `**Validates: Requirements ...**` lines and their continuation lines; replaced a `Feature:`/`Property N:` comment line with its plain description, or deleted it when a title in the file already carries that text; removed `(Requirement N)`, `(Requirements N, N)` and `(Task N)` parentheticals; and dropped JSDoc blocks and blank comment lines left empty.
+- By hand: the 7 wrapper `describe('Feature: <spec>')` titles got plain group names (`grantShape`, `revokeShape`, `onboardAgent`, `response envelopes`, `grant record mapper properties`, `grant-shape HTTP mapper`, `grant identity in the HTTP mapper`); the template title `` `Property 9 (${name})` `` became `` `idempotent batch write: ${name}` ``; 22 places where a removed parenthetical left a leading `.`, `,` or `;` were rejoined; and about 70 prose references (`Requirement 11.10: ...`, `Task 5.1: ...` section banners, `task 1.2`, `Property 6`, `Requirements 2 to 7`) were rephrased.
+- Also removed, beyond the four patterns: bare requirement numbers in comments (`// 5.8: ...`, `(2.3)`, `(13.2, 13.7)`) in `ops-event.property.test.ts`, `revoke-selection.property.test.ts`, `enriched-invocation.property.test.ts`, `assemble-policy.dedupe.property.test.ts` and `derive-enriched-invocation.ts`; spec names in titles and comments (`Phase 3.1-0:`, `Phase 3.1:`, `Multi-Profile Identity:`, `Cognito auth migration:`, `Tag Consolidation Properties`, `agentcore-runtime-keystone 4.x, 5.x`, `pre-phase-3-cleanup`, `detection-and-speed design`); references to the spec design (`from the design ("Canonical record")`, `the design values`, `each directive of the design`, `invariants of the design`); and the link to the untracked `deploy-verify-agentcore-harness.tmp.md`.
+- History_Comments rewritten to the current state: `previously covered` (now `Properties to cover again`, with the design numbers dropped), `no longer needs parameters`, `now split`, `now expands`, `#META now carries`, `as before`, `buildPipelineMetrics is unchanged`, `the old fallback read`, `that was the cause of`, `the fields of the builder that the core factory replaced` and `the inline detail before the migration` (5 tests; now `The detail fields that existing consumers read`), `the events that the api published before this envelope existed`, the `Phase 2 spike` and `in the spike` provenance notes (now `on dev` or `A metric listing of the dev account`), and in the Cleanup_Script the `See the ACTIVE-resources-reported-missing bug` pointer and `which made every call` wording.
+- Kept: reason comments, Decision_IDs and Register_IDs (for example `O9`), every `Authored against commit` and `Earlier stamp` line of the Cleanup_Script header (unchanged), and the code identifiers that contain the old words (`preMigrationFields`, `runProperty9`, the `prop7` to `prop10` file names).
+- Cleanup_Script: the three U+2014 em dashes (shown as mojibake by Windows PowerShell 5.1) replaced with a colon or commas, and `(Requirement 5.4)` replaced by the reason. The file is ASCII (0 bytes above 127), has no BOM and LF endings; the `Parser::ParseFile` check gives 0 errors.
+- The `agent-config.property.test.ts` describe title held a U+FFFD replacement character (`disabled ? pending`); it is now `disabled, pending`. Em dashes in the rewritten comments of `invoke-harness.mjs`, `agent-identity.construct.ts` and `assemble-policy.property.test.ts` became a colon or a semicolon. Other em dashes in TypeScript comments (valid UTF-8) were left alone.
+- Prettier `--write` was run on the 12 files `format:check` flagged (blank lines left at the start of a block and shortened titles).
+
+### Checks
+
+- Every changed line under `packages/` and `scripts/` is a comment line, a blank line or a test-title call line (scripted filter over `git diff -U0`: 0 other lines).
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck:test`: exit 0. `node --check packages/api/scripts/invoke-harness.mjs` (the only changed `.mjs`): exit 0.
+- `pnpm test` through `run-and-capture.ps1`, exit 0: workspace 315 files (314 passed, 1 skipped), 2617 tests passed, 5 todo, equal to task 7.3; synth 51 files, 414 tests passed (413 at task 7.3 plus the one test task 8 added in `test/synth/operations-docs.test.ts`).
+- The Comment_Only_Check tool runs on the pass commit in task 9.3 (`HEAD~1` is the commit before the pass).
