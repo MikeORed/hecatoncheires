@@ -15,7 +15,7 @@ export interface PipelineCounts {
 }
 
 /**
- * Builds the pipeline health datums for one batch (Requirements 14.3, 16.2, 16.7, 19.1, 34.12):
+ * Builds the pipeline health datums for one batch:
  * `RecordsProcessed`, `RecordsSkipped` per reason, `RecordsFailed` per sink, `HandlerDurationMs`,
  * and one `SubscriptionLagMs` datum (handler start minus the earliest log event timestamp, floored
  * at 0 against clock skew, `Stage` dimension only). No lag datum is built for an empty batch.
@@ -90,7 +90,7 @@ export function buildPipelineMetrics(
 
 /**
  * Largest of (handlerStartMs - occurredAt), each floored at 0 against clock skew or a record
- * stamped after the handler start. Null for an empty list (Requirements 9.1, 9.2).
+ * stamped after the handler start. Null for an empty list.
  */
 export function computeLogDeliveryLagMs(
   handlerStartMs: number,
@@ -102,7 +102,7 @@ export function computeLogDeliveryLagMs(
 
 /**
  * One `LogDeliveryLagMs` datum (`Milliseconds`, dimension `Stage`) stamped at the handler end, or
- * none for an empty list (Requirements 9.1-9.3). `buildPipelineMetrics` is unchanged.
+ * none for an empty list. `buildPipelineMetrics` does not build this datum.
  */
 export function buildLogDeliveryLagMetric(
   handlerStartMs: number,

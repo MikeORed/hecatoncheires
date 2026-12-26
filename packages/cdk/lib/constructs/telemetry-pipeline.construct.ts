@@ -18,7 +18,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /**
  * Fails synthesis when the Lambda environment exceeds the service limit. The size is the sum of
- * the UTF-8 bytes of every key and value (Requirements 1.6, 12.6).
+ * the UTF-8 bytes of every key and value.
  *
  * @throws Error naming the total, the limit and the largest variable.
  */
@@ -49,6 +49,13 @@ export interface TelemetryPipelineProps {
   registryTable: dynamodb.ITable;
   /** The Invocation_Log_Group the Subscription_Filter reads from. */
   invocationLogGroup: logs.ILogGroup;
+  /**
+   * Log_Tap: the name of another stage's Invocation_Log_Group in the same account. A second
+   * Subscription_Filter on it sends its records to the Enrichment_Lambda too (D103). The
+   * filter belongs to this stack and is deleted with it.
+   * @default - no Log_Tap
+   */
+  tapLogGroupName?: string;
   /** Serialized Telemetry_Config document, passed as `TELEMETRY_CONFIG`. */
   telemetryConfigJson: string;
   /**
@@ -188,6 +195,29 @@ export class TelemetryPipeline extends Construct {
       destinationArn: fn.functionArn,
     });
     filter.addResourceDependency(invokePermission);
+
+    if (props.tapLogGroupName !== undefined) {
+      const tapLogGroup = logs.LogGroup.fromLogGroupName(
+        this,
+        'TapLogGroup',
+        props.tapLogGroupName,
+      );
+      const tapPermission = new lambda.CfnPermission(this, 'InvokeFromLogTap', {
+        action: 'lambda:InvokeFunction',
+        functionName: fn.functionName,
+        principal: 'logs.amazonaws.com',
+        sourceArn: tapLogGroup.logGroupArn,
+        sourceAccount: cdk.Stack.of(this).account,
+      });
+      // The filter name carries this stage, so it does not collide with the owner's filter.
+      const tapFilter = new logs.CfnSubscriptionFilter(this, 'TapSubscriptionFilter', {
+        filterName: naming.enrichmentSubscriptionFilterName(),
+        logGroupName: props.tapLogGroupName,
+        filterPattern: '',
+        destinationArn: fn.functionArn,
+      });
+      tapFilter.addResourceDependency(tapPermission);
+    }
 
     this.enrichmentLambda = fn;
     this.failureQueue = failureQueue;

@@ -23,6 +23,7 @@ import type { LoadedTelemetryConfig } from '../config/telemetry-config.js';
 import { OperatorAuth } from '../constructs/operator-auth.construct.js';
 import { ConfigRecorder } from '../constructs/config-recorder.construct.js';
 import { RoleDriftRule } from '../constructs/role-drift-rule.construct.js';
+import { SpendBackstop } from '../constructs/spend-backstop.construct.js';
 import { FleetDashboard } from '../constructs/fleet-dashboard.construct.js';
 import { NotificationRouting } from '../constructs/notification-routing.construct.js';
 import { TelemetryPipeline } from '../constructs/telemetry-pipeline.construct.js';
@@ -79,6 +80,14 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    */
   manageBedrockLogging?: boolean;
   /**
+   * Log_Tap: the name of another stage's Invocation_Log_Group, already validated by
+   * `resolveLogTap`. The Enrichment_Lambda is subscribed to it as well, so a stage that does not
+   * own logging still receives real invocation records. Records of other stages' profiles are
+   * skipped as `unknown-profile` (D103).
+   * @default - no Log_Tap
+   */
+  bedrockLogTapGroupName?: string;
+  /**
    * Whether to create the AWS Config recorder (AWS::IAM::Role only), its role, delivery channel
    * and delivery bucket. A recorder is one per account and Region, so only the stage that owns
    * it sets this.
@@ -86,13 +95,13 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    */
   manageConfigRecorder?: boolean;
   /**
-   * Subscriber_Config: one Notification_Topic subscription per entry. `bin/app.ts` reads it from
+   * Subscriber_Config: one Notification_Topic subscription per entry. `composeStage` reads it from
    * the `notificationSubscribers` context value. An invalid entry fails synthesis.
    * @default - no subscription
    */
   notificationSubscribers?: readonly SubscriberEntry[];
   /**
-   * Validated Telemetry_Config. in/app.ts loads it from the 	elemetryConfig context value or
+   * Validated Telemetry_Config. `composeStage` loads it from the `telemetryConfig` context value or
    * the default file.
    * @default - the default Telemetry_Config file
    */
@@ -108,6 +117,12 @@ export interface SharedInfraStackProps extends cdk.StackProps {
    * @default - no Admin_User
    */
   adminEmail?: string;
+  /**
+   * Daily Spend_Budget in USD, already validated by resolveSpendBudget (K1, K14). composeStage reads
+   * it from the spendBudgetUsd context value. The SpendBackstop construct consumes it.
+   * @default - no Spend_Budget
+   */
+  spendBudgetUsd?: number;
 }
 
 /**
@@ -278,7 +293,7 @@ export class SharedInfraStack extends cdk.Stack {
     );
 
     // IAM — EventBridge PutEvents. No sns:Publish: the notify-breaker rule delivers the
-    // BreakerTripped event to the Notification_Topic (Requirement 28.2).
+    // BreakerTripped event to the Notification_Topic.
     bus.grantPutEventsTo(breakerLambda);
 
     // IAM — PutRolePolicy scoped to agent role pattern
@@ -442,7 +457,7 @@ export class SharedInfraStack extends cdk.Stack {
     );
     bus.grantPutEventsTo(revokeLambda);
 
-    // Metric publication (Requirements 19.3, 19.4): PutMetricData only, restricted to the
+    // Metric publication: PutMetricData only, restricted to the
     // Hecatoncheires namespace. No other cloudwatch action is granted.
     for (const fn of [breakerLambda, grantLambda, revokeLambda]) {
       fn.addToRolePolicy(
@@ -663,10 +678,25 @@ export class SharedInfraStack extends cdk.Stack {
     const appConfigEnv = new appconfig.CfnEnvironment(this, 'AppConfigEnvironment', {
       applicationId: appConfigApp.ref,
       name: stage,
+      // AppConfig deletion protection refuses to delete an environment read in the last 60 minutes,
+      // so an itest* teardown right after its live run fails. Other stages keep the account default.
+      ...(stage.startsWith('itest') ? { deletionProtectionCheck: 'BYPASS' } : {}),
     });
 
     this.appConfigAppId = appConfigApp.ref;
     this.appConfigEnvId = appConfigEnv.ref;
+
+    // --- Spend_Budget and Budget_Tripper: only when the spendBudgetUsd context key is set ---
+    const spendBackstop =
+      props.spendBudgetUsd === undefined
+        ? undefined
+        : new SpendBackstop(this, 'SpendBackstop', {
+            stage,
+            spendBudgetUsd: props.spendBudgetUsd,
+            opsBus: bus,
+            grantLedgerTable: table,
+            agentRegistryTable: registryTable,
+          });
 
     // --- Drift Detection Lambda ---
     const driftLambda = new NodejsFunction(this, 'DriftDetectionLambda', {
@@ -689,12 +719,13 @@ export class SharedInfraStack extends cdk.Stack {
           expireGrantsLambda.role!.roleArn,
           rearmLambda.role!.roleArn,
           breakerStateLambda.role!.roleArn,
+          ...(spendBackstop ? [spendBackstop.tripper.role!.roleArn] : []),
         ]),
       },
     });
 
     // IAM — EventBridge PutEvents on ops bus. No sns:Publish: the notify-drift rule delivers the
-    // drift.detected event to the Notification_Topic (Requirement 28.2).
+    // drift.detected event to the Notification_Topic.
     bus.grantPutEventsTo(driftLambda);
 
     // --- EventBridge rule on default bus for CloudTrail IAM mutations ---
@@ -758,7 +789,7 @@ export class SharedInfraStack extends cdk.Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
-      // Whole-bucket rule (no prefix filter) so future prefixes are covered (Requirement 20.3).
+      // Whole-bucket rule (no prefix filter) so future prefixes are covered.
       lifecycleRules: [
         {
           id: 'ExpireOverflowObjects',
@@ -780,6 +811,9 @@ export class SharedInfraStack extends cdk.Stack {
       opsBus: bus,
       registryTable,
       invocationLogGroup: bedrockLogGroup,
+      ...(props.bedrockLogTapGroupName === undefined
+        ? {}
+        : { tapLogGroupName: props.bedrockLogTapGroupName }),
       telemetryConfigJson: telemetryConfig.json,
       archiveBucket: resolveSinkPolicy(telemetryConfig.value).canonicalArchive.enabled
         ? bedrockOverflowBucket
@@ -1019,6 +1053,13 @@ export class SharedInfraStack extends cdk.Stack {
       value: appConfigEnv.ref,
       exportName: `${id}-appConfigEnvId`,
     });
+
+    if (spendBackstop) {
+      new cdk.CfnOutput(this, 'BudgetTopicArn', {
+        value: spendBackstop.topic.topicArn,
+        exportName: `${id}-budgetTopicArn`,
+      });
+    }
 
     new cdk.CfnOutput(this, 'BedrockLogGroupArn', {
       value: bedrockLogGroup.logGroupArn,

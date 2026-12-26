@@ -4,11 +4,8 @@ import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { arbMetricDatum, InternalError } from '@hecaton/core';
 import { CloudWatchMetricEmitterAdapter } from './metric-emitter.adapter.js';
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 3: Adapter failures are wrapped and keep the cause (emitter half)
+// Adapter failures are wrapped and keep the cause (emitter half)
 describe('CloudWatchMetricEmitterAdapter error wrapping (property)', () => {
-  /**
-   * **Validates: Requirements 13.6**
-   */
   it('wraps any client failure in InternalError that carries the original message', async () => {
     await fc.assert(
       fc.asyncProperty(

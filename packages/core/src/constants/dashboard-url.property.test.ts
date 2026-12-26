@@ -3,8 +3,8 @@ import { describe, it } from 'vitest';
 
 import { dashboardConsoleUrl } from './dashboard-url.js';
 
-// Feature: operator-ui-local, Property 8: The dashboard URL keeps its existing format
-describe('Property 8: dashboard URL format', () => {
+// The dashboard URL keeps its existing format
+describe('dashboard URL format', () => {
   it('inserts region and name unchanged into the template', () => {
     fc.assert(
       fc.property(fc.string(), fc.string(), (region, name) => {

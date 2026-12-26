@@ -56,11 +56,9 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
 
 describe('Tripped_Guard properties', () => {
   /**
-   * Property 10: A tripped agent's policy is never rewritten by grant, revoke or sweep.
-   *
-   * **Validates: Requirements 11.1, 11.2, 11.3**
+   * A tripped agent's policy is never rewritten by grant, revoke or sweep.
    */
-  it('Property 10: no policy write, every grant rejected without a row, revoke and sweep may delete', async () => {
+  it('no policy write, every grant rejected without a row, revoke and sweep may delete', async () => {
     await fc.assert(
       fc.asyncProperty(
         seedRowsArb,

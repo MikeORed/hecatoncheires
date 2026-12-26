@@ -3,8 +3,8 @@ import { describe, it } from 'vitest';
 
 import { GRANT_EXPIRY_PRESETS, buildGrantShapeBody } from './request-builders.js';
 
-// Feature: operator-ui-local, Property 10: Expiry is computed from the submit time
-describe('Property 10: expiry from submit time', () => {
+// Expiry is computed from the submit time
+describe('expiry from submit time', () => {
   it('sets expiresAt to now plus the preset, or none', () => {
     fc.assert(
       fc.property(

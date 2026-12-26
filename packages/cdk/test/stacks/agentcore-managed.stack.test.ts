@@ -80,8 +80,7 @@ const defaultTemplate = defaultStacks.template;
 const defaultManagedStack = defaultStacks.managedStack;
 
 // ---------------------------------------------------------------------------
-// Task 5.1: CfnHarness resource creation tests
-// Validates: Requirements 9.1, 9.2, 9.3, 9.6, 9.9
+// CfnHarness resource creation tests
 // ---------------------------------------------------------------------------
 
 describe('AgentCoreManagedStack — CfnHarness resource creation', () => {
@@ -188,8 +187,7 @@ describe('AgentCoreManagedStack — CfnHarness resource creation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 5.2: Harness-native limits (presence/absence)
-// Validates: Requirements 9.4, 9.5
+// Harness-native limits (presence/absence)
 // ---------------------------------------------------------------------------
 
 describe('AgentCoreManagedStack — Harness-native limits', () => {
@@ -321,8 +319,7 @@ describe('AgentCoreManagedStack — Harness-native limits', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 5.3: Tool/Skill configuration and Signal Channel integration
-// Validates: Requirements 9.4, 9.5, 9.8
+// Tool/Skill configuration and Signal Channel integration
 // ---------------------------------------------------------------------------
 
 describe('AgentCoreManagedStack — Tool and Skill configuration', () => {
@@ -487,8 +484,7 @@ describe('AgentCoreManagedStack — Tool and Skill configuration', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 5.3: Signal channel integration tests
-// Validates: Requirement 9.8
+// Signal channel integration tests
 // ---------------------------------------------------------------------------
 
 describe('AgentCoreManagedStack — Signal channel integration', () => {
@@ -569,8 +565,7 @@ describe('AgentCoreManagedStack — Signal channel integration', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 5.4: Governance composition and input validation errors
-// Validates: Requirement 9.7
+// Governance composition and input validation errors
 // ---------------------------------------------------------------------------
 
 describe('AgentCoreManagedStack — Governance composition', () => {

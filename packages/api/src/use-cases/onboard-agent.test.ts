@@ -38,8 +38,8 @@ function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {
   };
 }
 
-describe('Feature: phase-1-api-package-setup', () => {
-  describe('Property 10: Onboard-agent critical emission failure propagation', () => {
+describe('onboardAgent', () => {
+  describe('onboard-agent critical emission failure propagation', () => {
     it('if emit throws during onboard-agent, the error propagates to caller', async () => {
       const emitError = new InternalError('EventBridge failure', {});
       const deps = createMockDeps({
@@ -96,12 +96,11 @@ describe('Feature: phase-1-api-package-setup', () => {
 
       expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
       const [event, correlationId] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
-      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      // Literal strings, not the Source_Constants, so a changed constant fails here
       expect(event.source).toBe('hecatoncheires.api');
       expect(event.detailType).toBe('CapabilityChanged');
-      // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
-      // values; timestamp is the onboarding time. No correlationId is supplied, so the detail has
-      // none (Requirement 6.7).
+      // The detail fields that existing consumers read, plus envelopeVersion, with their values;
+      // timestamp is the onboarding time. No correlationId is supplied, so the detail has none.
       const preMigrationFields = ['configName', 'action', 'timestamp'];
       expect(Object.keys(event.detail).sort()).toEqual(
         [...preMigrationFields, 'envelopeVersion'].sort(),

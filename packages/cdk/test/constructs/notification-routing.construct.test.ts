@@ -17,7 +17,6 @@ import { NotificationRouting } from '../../lib/constructs/notification-routing.c
 
 // ---------------------------------------------------------------------------
 // NotificationRouting construct assertion tests
-// Validates: Requirements 9.4, 17.2, 21.1, 21.2, 21.3, 21.4, 21.7, 21.8, 28.5, 28.6
 // ---------------------------------------------------------------------------
 
 const STAGE = 'test';
@@ -357,12 +356,12 @@ describe('NotificationRouting construct', () => {
       );
     }
 
-    it('creates no subscription without a Subscriber_Config or for an empty one (Requirement 21.8)', () => {
+    it('creates no subscription without a Subscriber_Config or for an empty one', () => {
       template.resourceCountIs('AWS::SNS::Subscription', 0);
       synthWith([]).resourceCountIs('AWS::SNS::Subscription', 0);
     });
 
-    it('creates one subscription for one entry, with its protocol and endpoint (Requirement 21.4)', () => {
+    it('creates one subscription for one entry, with its protocol and endpoint', () => {
       const t = synthWith([EMAIL]);
       t.resourceCountIs('AWS::SNS::Subscription', 1);
       t.hasResourceProperties('AWS::SNS::Subscription', {
@@ -372,7 +371,7 @@ describe('NotificationRouting construct', () => {
       });
     });
 
-    it('creates one subscription per entry, including https (Requirement 21.4)', () => {
+    it('creates one subscription per entry, including https', () => {
       const t = synthWith([EMAIL, HTTPS]);
       const subscriptions = Object.values(t.findResources('AWS::SNS::Subscription'));
       const subscriberTopicId = Object.keys(t.findResources('AWS::SNS::Topic'))[0];
@@ -399,7 +398,7 @@ describe('NotificationRouting construct', () => {
       });
     });
 
-    describe('fails synthesis naming an invalid entry (Requirement 21.7)', () => {
+    describe('fails synthesis naming an invalid entry', () => {
       it('rejects an empty endpoint', () => {
         expect(() => synthWith([HTTPS, { protocol: 'email', endpoint: '  ' }])).toThrow(
           'notificationSubscribers[1] (email): endpoint is empty',

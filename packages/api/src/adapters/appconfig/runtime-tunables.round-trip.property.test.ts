@@ -4,11 +4,8 @@ import type { AppConfigDataClient } from '@aws-sdk/client-appconfigdata';
 import { arbRuntimeTunables } from '@hecaton/core';
 import { AppConfigRuntimeTunablesAdapter } from './runtime-tunables.adapter.js';
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 1: Tunables round-trip
+// Tunables round-trip
 describe('AppConfigRuntimeTunablesAdapter round-trip (property)', () => {
-  /**
-   * **Validates: Requirements 10.2, 16.4**
-   */
   it('returns a value deeply equal to any valid tunables served as JSON bytes', async () => {
     await fc.assert(
       fc.asyncProperty(arbRuntimeTunables, async (tunables) => {

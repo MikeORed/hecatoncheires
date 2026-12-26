@@ -1,4 +1,4 @@
-// Feature: phase-3-foundations, Property 1: The Profile_Condition and the profile resource cover exactly the context
+// The Profile_Condition and the profile resource cover exactly the context
 import fc from 'fast-check';
 import { describe, it, expect } from 'vitest';
 import { assemblePolicy } from './assemble-policy.js';
@@ -18,10 +18,7 @@ const coreInvocationGrant: GrantRecord = {
   grantedBy: 'test',
 };
 
-describe('assemblePolicy multi-profile (Property 1)', () => {
-  /**
-   * **Validates: Requirements 2.1, 2.2, 2.3, 2.5**
-   */
+describe('assemblePolicy multi-profile', () => {
   it('the profile resource and the Profile_Condition cover exactly the context ARNs', () => {
     fc.assert(
       fc.property(arbProfileArns, (profileArns) => {

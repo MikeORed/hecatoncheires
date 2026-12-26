@@ -37,13 +37,10 @@ const validInputWithGrantIdArb = fc.record({
 
 describe('GrantRecord Factory - Property Tests', () => {
   /**
-   * Property 1: Factory produces frozen, equivalent output for valid input
-   * **Validates: Requirements 4.8, 4.9**
-   *
    * For any valid input, the factory returns a frozen object whose fields
    * match the input values (with grantId auto-generated if not provided).
    */
-  it('Property 1: factory produces frozen, equivalent output for valid input', () => {
+  it('factory produces frozen, equivalent output for valid input', () => {
     fc.assert(
       fc.property(validInputWithGrantIdArb, (input) => {
         const result = createGrantRecord(input);
@@ -61,13 +58,10 @@ describe('GrantRecord Factory - Property Tests', () => {
   });
 
   /**
-   * Property 2: Factory rejects all invalid input with ValidationError
-   * **Validates: Requirements 4.8, 4.9**
-   *
    * For any invalid input (wrong types, missing fields, pattern violations),
    * the factory throws a ValidationError with non-empty details.
    */
-  it('Property 2: factory rejects all invalid input with ValidationError', () => {
+  it('factory rejects all invalid input with ValidationError', () => {
     const invalidInputArb = fc.oneof(
       // Empty object
       fc.constant({}),
@@ -126,13 +120,12 @@ describe('GrantRecord Factory - Property Tests', () => {
   });
 
   /**
-   * Property 4: Grant Record factory auto-generates a valid UUIDv7 grantId
-   * **Validates: Requirements 4.1, 10.1, 10.2**
+   * Grant Record factory auto-generates a valid UUIDv7 grantId
    *
    * For any valid GrantRecord input WITHOUT grantId, the output has
    * a grantId matching the UUIDv7 regex pattern.
    */
-  it('Property 4: factory auto-generates a valid UUIDv7 grantId when omitted', () => {
+  it('factory auto-generates a valid UUIDv7 grantId when omitted', () => {
     const inputWithoutGrantIdArb = fc.record({
       configName: configNameArb,
       shapeName: nonEmptyStringArb,

@@ -57,7 +57,7 @@ function ids(page: InvocationPage): string[] {
 }
 
 /**
- * Behavior of Requirements 2 to 7, asserted through the port only.
+ * Behavior of the Invocation_Store repository, asserted through the port only.
  * Cursors are opaque: tests only pass back what a page returned.
  */
 export function runInvocationRepositoryContract(

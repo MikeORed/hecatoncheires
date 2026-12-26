@@ -28,7 +28,7 @@ import {
 const NUM_RUNS = 200;
 
 /**
- * The Source_Constants pair that each factory must produce (Requirement 6.6). The table names the
+ * The Source_Constants pair that each factory must produce. The table names the
  * constants itself, so the expected pair comes neither from the schema under test nor from the
  * event.
  */
@@ -305,17 +305,14 @@ const arbUnsupportedVersion: fc.Arbitrary<unknown> = fc.oneof(
   fc.jsonValue().filter((version) => version !== 1),
 );
 
-// Feature: phase-2-telemetry-pipeline, Property 4: Ops event envelope round trip and version gate
 describe('Ops_Event_Envelope (property)', () => {
   /**
-   * **Validates: Requirements 5.2, 5.6, 5.8, 5.9, 6.6**
-   *
    * For any valid Ops_Event created by a core factory, parsing the JSON serialization of its
    * detail with the envelope returns an equal value, the produced source and detail type equal the
    * pair in the constants for that detail type, and for any detail whose `envelopeVersion` is
    * absent or not supported, parsing fails.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 4: Ops event envelope round trip and version gate', () => {
+  it('ops event envelope round trip and version gate', () => {
     const runs: Record<FactoryName, number> = {
       createGrantChangedEvent: 0,
       createCapabilityChangedEvent: 0,
@@ -334,18 +331,18 @@ describe('Ops_Event_Envelope (property)', () => {
           correlation[correlationId === undefined ? 'absent' : 'supplied'] += 1;
         }
 
-        // 6.6: the Source_Constants pair of the factory that was called.
+        // The Source_Constants pair of the factory that was called.
         expect([event.source, event.detailType]).toEqual(EXPECTED_PAIR[call.factory]);
 
-        // 5.6: the factory returns an Ops_Event that the envelope accepts unchanged.
+        // The factory returns an Ops_Event that the envelope accepts unchanged.
         expect(OpsEventSchema.parse(event)).toStrictEqual(event);
 
-        // 5.2: envelope version 1, and a correlationId exactly when one was supplied.
+        // Envelope version 1, and a correlationId exactly when one was supplied.
         expect(event.detail.envelopeVersion).toBe(1);
         expect(Object.hasOwn(event.detail, 'correlationId')).toBe(correlationId !== undefined);
         expect(event.detail.correlationId).toBe(correlationId);
 
-        // 5.8: the detail as it arrives over JSON parses to an equal event, and so does the whole
+        // The detail as it arrives over JSON parses to an equal event, and so does the whole
         // event. toStrictEqual also tells a key that holds undefined, which JSON drops, from no key.
         const { source, detailType } = event;
         const wireDetail: Record<string, unknown> = JSON.parse(JSON.stringify(event.detail));
@@ -354,7 +351,7 @@ describe('Ops_Event_Envelope (property)', () => {
         );
         expect(OpsEventSchema.parse(JSON.parse(JSON.stringify(event)))).toStrictEqual(event);
 
-        // 5.9: the same detail fails on envelopeVersion alone, without the field or with an
+        // The same detail fails on envelopeVersion alone, without the field or with an
         // unsupported value.
         const { envelopeVersion: _supported, ...withoutVersion } = wireDetail;
         expectVersionRejected({ source, detailType, detail: withoutVersion });
@@ -377,13 +374,11 @@ describe('Ops_Event_Envelope (property)', () => {
   });
 
   /**
-   * **Validates: Requirements 5.7, 5.8**
-   *
    * The values that `arbLatencyMs` leaves out: for any valid Enriched_Invocation with `latencyMs`
    * set to Infinity, -Infinity, or NaN, `createInvocationEnrichedEvent` throws `ValidationError`
    * with issues at `invocation.latencyMs` only, so no event can lose its latency to JSON null.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 4: a non-finite latencyMs fails the InvocationEnriched factory', () => {
+  it('a non-finite latencyMs fails the InvocationEnriched factory', () => {
     const runs = new Map<number, number>();
 
     fc.assert(

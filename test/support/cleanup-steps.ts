@@ -1,4 +1,7 @@
 import { NamingGenerator } from '@hecaton/core';
+import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { deleteLogGroupsByPrefix } from './cleanup.js';
+import { LIVE_STAGE_PATTERN } from './live-guard.js';
 
 export interface CleanupStep {
   readonly name: string;
@@ -51,4 +54,28 @@ export async function deleteWebStackIfPresent(stage: string, stacks: StackPort):
     throw new Error(`Web stack ${name} was not deleted (status ${status ?? 'DELETED'}): ${reason}`);
   }
   return true;
+}
+
+/** Log group prefix of AgentCore Runtime sessions, which CloudFormation does not own. */
+export const RUNTIME_LOG_GROUP_ROOT = '/aws/bedrock-agentcore/runtimes/';
+
+/**
+ * Prefix of the stage's runtime log groups: the root plus the stage's runtime ID stem
+ * (`hecaton_{stage}_`). Runtime IDs are the runtime name plus a random suffix, so the stem is the
+ * most the stage knows. The stage must be an isolated live stage (`itest*`).
+ */
+export function runtimeLogGroupPrefix(stage: string): string {
+  if (!LIVE_STAGE_PATTERN.test(stage)) {
+    throw new Error(`Refusing to clean runtime log groups of stage "${stage}": not an itest stage`);
+  }
+  const stem = new NamingGenerator(stage).runtimeName('x').replace(/x_runtime$/, '');
+  return `${RUNTIME_LOG_GROUP_ROOT}${stem}`;
+}
+
+/** Deletes the AgentCore runtime log groups of a live stage. Returns the names deleted. */
+export async function deleteRuntimeLogGroups(
+  stage: string,
+  logs: Pick<CloudWatchLogsClient, 'send'>,
+): Promise<string[]> {
+  return deleteLogGroupsByPrefix(logs, runtimeLogGroupPrefix(stage));
 }

@@ -12,7 +12,7 @@ import {
   resolveSinkPolicy,
 } from './telemetry-config.schema.js';
 
-/** Copy of packages/cdk/lib/config/telemetry-config.default.json from the design. */
+/** Copy of packages/cdk/lib/config/telemetry-config.default.json. */
 const DEFAULT_CONFIG = {
   configVersion: 1,
   sinks: {
@@ -101,7 +101,7 @@ describe('telemetry config constants', () => {
 });
 
 describe('parseTelemetryConfig', () => {
-  it('accepts the default configuration from the design', () => {
+  it('accepts the default configuration', () => {
     expect(parseTelemetryConfig(DEFAULT_CONFIG).status).toBe('ok');
   });
 

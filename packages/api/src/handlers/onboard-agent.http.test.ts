@@ -71,7 +71,7 @@ describe('onboard-agent.http handler', () => {
     vi.restoreAllMocks();
   });
 
-  describe('Property 9: Validation failure produces 400 VALIDATION_ERROR', () => {
+  describe('validation failure produces 400 VALIDATION_ERROR', () => {
     it('returns 400 VALIDATION_ERROR for any invalid request body', async () => {
       await fc.assert(
         fc.asyncProperty(

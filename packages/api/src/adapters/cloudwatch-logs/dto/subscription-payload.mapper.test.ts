@@ -14,7 +14,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const fixturePath = resolve(
   here,
-  '../../../../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/subscription-envelope.json',
+  '../../../../../../test/fixtures/invocation-logs/subscription-envelope.json',
 );
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as { decoded: SubscriptionPayload };
 

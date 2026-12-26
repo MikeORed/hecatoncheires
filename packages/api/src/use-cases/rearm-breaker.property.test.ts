@@ -6,9 +6,6 @@ import type { GrantRecord } from '@hecaton/core';
 import { rearmBreaker } from './rearm-breaker.js';
 import type { RearmDependencies } from './rearm-breaker.js';
 
-// Feature: breaker-rearm-and-grant-expiry, Property 8: Re-arm refuses on ALARM and otherwise proceeds
-// **Validates: Requirements 7.1, 7.2, 7.3**
-
 const NOW = new Date('2026-07-20T12:00:00.000Z');
 const ALARM_NAME = new NamingGenerator('test').compositeAlarmName('test-agent');
 
@@ -100,7 +97,7 @@ function build(alarm: AlarmCase, grants: GrantRecord[], breakerState: 'armed' | 
   return { deps, calls };
 }
 
-describe('Property 8: Re-arm refuses on ALARM and otherwise proceeds', () => {
+describe('re-arm refuses on ALARM and otherwise proceeds', () => {
   it('ALARM: throws BREAKER_ALARM_ACTIVE with no writes; otherwise writes the policy after the alarm read', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     await fc.assert(

@@ -254,7 +254,7 @@ describe('assemblePolicy condition value deduplication', () => {
    * Shape templates are scalar-only, and `resolveShape` passes each condition value through
    * `String.prototype.replace`. A stand-in whose `replace` returns the wanted value puts a list
    * into an assembled statement, so it reaches the deduplication pass through `assemblePolicy`.
-   * The Property 3 test uses the same technique.
+   * The property test in `assemble-policy.condition-sets.property.test.ts` uses the same technique.
    */
   const carrying = (value: string | string[]): string =>
     ({ replace: () => value }) as unknown as string;

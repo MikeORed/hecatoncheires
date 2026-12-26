@@ -7,9 +7,7 @@ import {
 } from '../../lib/config/detection-thresholds.js';
 
 /**
- * Property 12: The threshold validator accepts exactly the valid values.
- *
- * **Validates: Requirements 10.3**
+ * The threshold validator accepts exactly the valid values.
  */
 
 const { periodStepSeconds, maxPeriodSeconds } = DETECTION_LIMITS;
@@ -43,7 +41,7 @@ const thresholdsArb: fc.Arbitrary<DetectionThresholds> = fc.record({
   tool: fc.record({ threshold: thresholdArb, periodSeconds: periodArb }),
 });
 
-describe('Property 12: threshold validator accepts exactly the valid values', () => {
+describe('threshold validator accepts exactly the valid values', () => {
   it('does not throw iff every threshold and period is valid', () => {
     fc.assert(
       fc.property(thresholdsArb, (t) => {

@@ -3,8 +3,8 @@ import fc from 'fast-check';
 
 import { successResponse, errorResponse } from './envelope.js';
 
-describe('Feature: phase-1-api-package-setup', () => {
-  describe('Property 3: Success envelope structure', () => {
+describe('response envelopes', () => {
+  describe('success envelope structure', () => {
     it('for any status code and JSON-serializable data, successResponse produces correct envelope', () => {
       fc.assert(
         fc.property(fc.integer({ min: 100, max: 599 }), fc.jsonValue(), (statusCode, data) => {
@@ -22,7 +22,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     });
   });
 
-  describe('Property 4: Error envelope structure', () => {
+  describe('error envelope structure', () => {
     it('for any status code, code, message, and optional details, errorResponse produces correct envelope', () => {
       fc.assert(
         fc.property(

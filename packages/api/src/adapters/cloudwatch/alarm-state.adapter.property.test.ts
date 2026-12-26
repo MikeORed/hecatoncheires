@@ -8,9 +8,7 @@ type Input = { AlarmNames: string[]; NextToken?: string };
 
 describe('CloudWatchAlarmStateAdapter property tests', () => {
   /**
-   * Property 12: Alarm reads are batched at 100
-   *
-   * **Validates: Requirements 10.2**
+   * Alarm reads are batched at 100
    */
   it('issues ceil(N/100) first-page calls, follows NextToken, and returns every existing alarm', async () => {
     await fc.assert(

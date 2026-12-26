@@ -21,13 +21,10 @@ const validInputArb = fc.record({
 
 describe('RuntimeTunables Factory - Property Tests', () => {
   /**
-   * Property 1: Factory produces frozen, equivalent output for valid input
-   * **Validates: Requirements 2.6, 2.7**
-   *
    * For any valid input, the factory returns a frozen object whose fields
    * match the input values.
    */
-  it('Property 1: factory produces frozen, equivalent output for valid input', () => {
+  it('factory produces frozen, equivalent output for valid input', () => {
     fc.assert(
       fc.property(validInputArb, (input) => {
         const result = createRuntimeTunables(input);
@@ -50,13 +47,10 @@ describe('RuntimeTunables Factory - Property Tests', () => {
   });
 
   /**
-   * Property 2: Factory rejects all invalid input with ValidationError
-   * **Validates: Requirements 2.6, 2.7**
-   *
    * For any invalid input (wrong types, missing fields, negative numbers,
    * non-integers), the factory throws a ValidationError with non-empty details.
    */
-  it('Property 2: factory rejects all invalid input with ValidationError', () => {
+  it('factory rejects all invalid input with ValidationError', () => {
     const invalidInputArb = fc.oneof(
       // Empty object
       fc.constant({}),

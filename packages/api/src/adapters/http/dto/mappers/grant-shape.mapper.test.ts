@@ -46,8 +46,8 @@ const arbGrantShapeRequest: fc.Arbitrary<GrantShapeRequest> = fc
     ...(expiresAt !== undefined && { expiresAt }),
   }));
 
-describe('Feature: phase-1-api-package-setup', () => {
-  describe('Property 2: HTTP-to-domain mapper correctness', () => {
+describe('grant-shape HTTP mapper', () => {
+  describe('HTTP-to-domain mapper correctness', () => {
     it('for any valid GrantShapeRequest + configName, toDomain produces a GrantRecord passing schema validation', () => {
       fc.assert(
         fc.property(arbGrantShapeRequest, arbConfigName, (dto, configName) => {
@@ -90,7 +90,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const agentId = 'aaaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee';
 
@@ -112,7 +112,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: {},
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
         expiresAt: '2027-01-01T00:00:00.000Z',
       };
 
@@ -122,10 +122,7 @@ describe('Feature: phase-1-api-package-setup', () => {
   });
 });
 
-describe('Feature: phase-2-telemetry-pipeline', () => {
-  /**
-   * **Validates: Requirements 2.2, 2.9**
-   */
+describe('grant identity in the HTTP mapper', () => {
   describe('toDomain derives grantId from the Grant_Identity', () => {
     const request: GrantShapeRequest = {
       agentId: 'aaaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee',

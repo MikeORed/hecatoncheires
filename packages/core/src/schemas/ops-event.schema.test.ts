@@ -14,7 +14,7 @@ import {
   OpsEventSchema,
 } from './ops-event.schema.js';
 
-/** Canonical v1 example from the design ("Canonical record"): the spike fixture `tool-use.json`. */
+/** Canonical v1 example: the record derived from the fixture `tool-use.json`. */
 const INVOCATION: EnrichedInvocation = {
   canonicalVersion: 1,
   invocationId: 'bedrock:44444444-4444-4444-8444-444444444444',

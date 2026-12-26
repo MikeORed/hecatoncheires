@@ -14,8 +14,7 @@ vi.mock('../shared/dependencies.js', () => ({
 
 import { getDependencies, getRearmDependencies } from '../shared/dependencies.js';
 
-// Feature: cognito-auth-migration, Property 6: Handler logs carry no token and no email
-// **Validates: Requirements 6.9**
+// Handler logs carry no token and no email
 
 const AGENT_ID = '01912345-6789-7abc-8def-0123456789ab';
 

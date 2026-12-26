@@ -203,21 +203,18 @@ const arbPolicyCase: fc.Arbitrary<PolicyCase> = fc
     })),
   );
 
-// Feature: phase-2-telemetry-pipeline, Property 2: Assembled policy has no duplicates and is idempotent
 describe('assemblePolicy deduplication (property)', () => {
   /**
-   * **Validates: Requirements 2.3, 2.4, 2.5, 2.11**
-   *
    * For any list of grant rows `g` (including rows with equal identity and independent random
    * UUIDv7 `grantId` values, as legacy rows have), `assemblePolicy(g)` contains no
    * Duplicate_Statement, and `assemblePolicy(g ++ g)` equals `assemblePolicy(g)`.
    *
    * The policy also holds every statement that any row of `g` resolves to, so removing duplicates
-   * drops no permission and rows of one shape with different parameters all contribute (2.3).
+   * drops no permission and rows of one shape with different parameters all contribute.
    * Legacy duplicate rows change nothing: the policy equals that of `dedupeGrants(g)` and that of
-   * `g` with more legacy copies inserted after the first row of their identity (2.11).
+   * `g` with more legacy copies inserted after the first row of their identity.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 2: Assembled policy has no duplicates and is idempotent', () => {
+  it('assembled policy has no duplicates and is idempotent', () => {
     const coverage = {
       /** Runs where two or more rows hold one identity (legacy duplicates). */
       repeatedIdentity: 0,
@@ -239,7 +236,7 @@ describe('assemblePolicy deduplication (property)', () => {
         const policy = assemble(rows);
         const statements = policy.Statement;
 
-        // No Duplicate_Statement (2.4).
+        // No Duplicate_Statement.
         const duplicatePairs = statements.flatMap((s, i) =>
           statements
             .slice(i + 1)
@@ -248,14 +245,14 @@ describe('assemblePolicy deduplication (property)', () => {
         );
         expect(duplicatePairs).toEqual([]);
 
-        // Idempotence (2.5).
+        // Idempotence.
         expect(assemble([...rows, ...rows])).toEqual(policy);
 
-        // Every statement of every row is in the policy (2.3).
+        // Every statement of every row is in the policy.
         const missing = rows.flatMap((row) => missingFrom(resolveRow(row, context), statements));
         expect(missing).toEqual([]);
 
-        // Legacy duplicate rows change nothing (2.11).
+        // Legacy duplicate rows change nothing.
         expect(assemble(dedupeGrants(rows))).toEqual(policy);
         expect(assemble(rowsWithCopies)).toEqual(policy);
 

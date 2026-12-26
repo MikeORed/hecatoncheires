@@ -12,10 +12,6 @@ const PBT_CONFIG = { numRuns: 200 };
 
 describe('Model Bindings Validation Property Tests', () => {
   /**
-   * **Validates: Requirements 1.1, 1.2, 1.3, 1.4, 1.6, 8.1, 8.2**
-   *
-   * Property 1: Valid model bindings are accepted, invalid are rejected
-   *
    * For any object with a modelBindings array where every entry has a non-empty modelId,
    * a label matching /^[a-z][a-z0-9-]*$/ (1–30 chars), optional thresholds with a positive
    * integer outputTokensPerHour, and the array length is between 1 and 5 inclusive, the
@@ -24,7 +20,7 @@ describe('Model Bindings Validation Property Tests', () => {
    * thresholds.outputTokensPerHour is not a positive integer, or the array length is 0 or
    * exceeds 5, the schema SHALL reject the input.
    */
-  describe('Property 1: Valid model bindings are accepted, invalid are rejected', () => {
+  describe('valid model bindings are accepted, invalid are rejected', () => {
     it('valid AgentConfiguration with valid modelBindings is accepted', () => {
       fc.assert(
         fc.property(arbAgentConfiguration, (config) => {

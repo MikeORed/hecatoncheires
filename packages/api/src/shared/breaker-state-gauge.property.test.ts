@@ -6,9 +6,8 @@ import { tripBreaker } from '../use-cases/trip-breaker.js';
 import { rearmBreaker } from '../use-cases/rearm-breaker.js';
 import type { RearmDependencies } from '../use-cases/rearm-breaker.js';
 
-// Feature: per-config-dashboards, Property 2: A transition publishes exactly one matching gauge datum after the registry write
-// Feature: per-config-dashboards, Property 3: A failed registry write publishes no gauge datum
-// Feature: per-config-dashboards, Property 4: A failing gauge publish does not change the outcome
+// A transition publishes exactly one matching gauge datum after the registry write
+// A failing gauge publish does not change the outcome
 
 const NOW = new Date('2026-07-20T12:00:00.000Z');
 const SECRET = 'SECRET-EMITTER-MESSAGE';
@@ -132,7 +131,7 @@ describe('BreakerState gauge properties', () => {
     vi.restoreAllMocks();
   });
 
-  it('Property 2: one matching datum, two dimensions, after the registry write', async () => {
+  it('one matching datum, two dimensions, after the registry write', async () => {
     await fc.assert(
       fc.asyncProperty(configNameArb, stageArb, operationArb, async (configName, stage, op) => {
         const s = build(configName, stage, {});
@@ -151,7 +150,7 @@ describe('BreakerState gauge properties', () => {
     );
   });
 
-  it('Property 3: a failed registry write publishes no gauge datum', async () => {
+  it('a failed registry write publishes no gauge datum', async () => {
     await fc.assert(
       fc.asyncProperty(configNameArb, stageArb, operationArb, async (configName, stage, op) => {
         const s = build(configName, stage, { registryThrows: true });
@@ -163,7 +162,7 @@ describe('BreakerState gauge properties', () => {
     );
   });
 
-  it('Property 4: a rejecting emitter changes neither result nor registry calls nor leaks the message', async () => {
+  it('a rejecting emitter changes neither result nor registry calls nor leaks the message', async () => {
     await fc.assert(
       fc.asyncProperty(configNameArb, stageArb, operationArb, async (configName, stage, op) => {
         const ok = build(configName, stage, {});

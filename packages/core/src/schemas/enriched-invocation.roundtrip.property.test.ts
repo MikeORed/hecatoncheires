@@ -5,10 +5,7 @@ import { readEnrichedInvocation } from './enriched-invocation.schema.js';
 
 const NUM_RUNS = 200;
 
-describe('Property 9: the record round-trips, and an old record still reads', () => {
-  /**
-   * **Validates: Requirements 3.3, 3.4, 3.9**
-   */
+describe('the record round-trips, and an old record still reads', () => {
   it('JSON serialize then readEnrichedInvocation gives an equal record', () => {
     fc.assert(
       fc.property(arbEnrichedInvocation, (record) => {
@@ -22,9 +19,6 @@ describe('Property 9: the record round-trips, and an old record still reads', ()
     );
   });
 
-  /**
-   * **Validates: Requirements 3.3, 3.4, 3.9**
-   */
   it('a record without notifyToolCount and tripToolCount still reads as ok', () => {
     fc.assert(
       fc.property(arbEnrichedInvocation, (record) => {

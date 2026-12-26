@@ -8,8 +8,8 @@ const arbShape = fc.constantFrom(...SHAPE_CATALOG);
 const arbPreset = fc.constantFrom(...GRANT_EXPIRY_PRESETS.map((p) => p.id));
 const arbValue = fc.string({ minLength: 1, maxLength: 30 });
 
-// Feature: operator-ui-local, Property 9: A grant body has exactly the API's fields
-describe('Property 9: grant body', () => {
+// A grant body has exactly the API's fields
+describe('grant body', () => {
   it('has the API fields and the shape parameters only', () => {
     fc.assert(
       fc.property(

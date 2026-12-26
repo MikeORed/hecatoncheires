@@ -1,4 +1,3 @@
-// Feature: detection-and-speed, Property 8: Appending a catalog entry does not lower the trip count
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { TOOL_ACTIONS } from '../../constants/index.js';
@@ -16,8 +15,7 @@ const resolve = (entry: { pattern: string; action?: (typeof TOOL_ACTIONS)[number
 /** Names that match a pattern when `*` is dropped, so matches are common and not only by chance. */
 const literalOf = (pattern: string): string => pattern.replace(/\*/g, '');
 
-describe('Property 8: Appending a catalog entry does not lower the trip count', () => {
-  /** **Validates: Requirements 2.11** */
+describe('appending a catalog entry does not lower the trip count', () => {
   it('tripToolCount with an appended entry is at least the count without it', () => {
     fc.assert(
       fc.property(

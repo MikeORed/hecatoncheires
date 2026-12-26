@@ -2,7 +2,7 @@ import { PROJECTION_DIMENSIONS } from '../../schemas/index.js';
 import type { TelemetryConfig } from '../../schemas/index.js';
 
 /**
- * Synth-time coupling check (Requirements 34.9, 27.11). Returns the alarms for which no enabled
+ * Synth-time coupling check. Returns the alarms for which no enabled
  * projection has an equal metric name and an equal dimension set. Dimensions are compared as sets
  * of CloudWatch dimension names, so order is irrelevant. A disabled matching projection counts as
  * missing.

@@ -18,8 +18,8 @@ const arbBody = fc.oneof(
   fc.string(),
 );
 
-// Feature: operator-ui-local, Property 5: Every response gets exactly one outcome
-describe('Property 5: classifyResponse', () => {
+// Every response gets exactly one outcome
+describe('classifyResponse', () => {
   it('follows the outcome rules for every status and body', () => {
     fc.assert(
       fc.property(fc.integer({ min: 100, max: 599 }), arbBody, (status, body) => {

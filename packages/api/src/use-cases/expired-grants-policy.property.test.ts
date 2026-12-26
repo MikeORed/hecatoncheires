@@ -87,10 +87,7 @@ function expectedPolicy(active: GrantRecord[]) {
   return assemblePolicy(active, SHAPE_CATALOG, { profileArns: [PROFILE_ARN] });
 }
 
-describe('Property 2: Every policy rebuild ignores expired grants', () => {
-  /**
-   * **Validates: Requirements 1.5, 4.2, 6.1**
-   */
+describe('every policy rebuild ignores expired grants', () => {
   it('grant: the written policy equals assemblePolicy of the active rows plus the new grant, with or without expired rows', async () => {
     await fc.assert(
       fc.asyncProperty(arbScenario, async ([now, generated]) => {
@@ -122,9 +119,6 @@ describe('Property 2: Every policy rebuild ignores expired grants', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 1.5, 4.2, 6.1**
-   */
   it('revoke: the written policy equals assemblePolicy of the other active identities, with or without expired rows', async () => {
     await fc.assert(
       fc.asyncProperty(arbScenario, async ([now, generated]) => {
@@ -148,9 +142,6 @@ describe('Property 2: Every policy rebuild ignores expired grants', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 1.5, 4.2, 6.1**
-   */
   it('rearm: the written policy equals assemblePolicy of the active rows, with or without expired rows', async () => {
     await fc.assert(
       fc.asyncProperty(arbScenario, async ([now, generated]) => {
@@ -178,9 +169,6 @@ describe('Property 2: Every policy rebuild ignores expired grants', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 1.5, 4.2, 6.1**
-   */
   it('sweep: the written policy equals assemblePolicy of the active rows', async () => {
     await fc.assert(
       fc.asyncProperty(arbScenario, async ([now, generated]) => {

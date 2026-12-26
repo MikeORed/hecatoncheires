@@ -4,15 +4,15 @@ import { EVENT_DETAIL_TYPE, EVENT_SOURCE } from '../constants/events.js';
 import { EnrichedInvocationSchemaV1 } from './enriched-invocation.schema.js';
 
 /**
- * Envelope_Version of every Ops_Event detail defined here (Requirement 5.2). It changes only when
+ * Envelope_Version of every Ops_Event detail defined here. It changes only when
  * the envelope structure changes; a new `canonicalVersion` of the Enriched_Invocation does not
- * change it (Requirement 32.2). Internal: the factories in `entity/` set it.
+ * change it. Internal: the factories in `entity/` set it.
  */
 export const OPS_EVENT_ENVELOPE_VERSION = 1;
 
 /**
  * Fields of every detail. `correlationId` is optional because the Bus_Emitter merges one into the
- * detail only when it is supplied (Requirement 5.2).
+ * detail only when it is supplied.
  */
 const EnvelopeFields = {
   envelopeVersion: z.literal(OPS_EVENT_ENVELOPE_VERSION),
@@ -20,13 +20,13 @@ const EnvelopeFields = {
 };
 
 /*
- * The detail schemas keep the field names, optionality, and value formats of the events that the
- * api published before this envelope existed, adding only the envelope fields (Requirement 6.7).
+ * The detail schemas keep the field names, optionality, and value formats that consumers of the
+ * api events read, and add only the envelope fields.
  * The factories in `entity/ops-event.factory.ts` are the only builders of these events; the api
  * use-cases and the drift-detect handler call them.
  *
  * Every detail is strict, so an undeclared field fails the parse, and none of the declared fields
- * holds Content_Fields (Requirement 5.10).
+ * holds Content_Fields.
  */
 
 /**
@@ -49,7 +49,7 @@ export const GrantChangedDetailSchema = z
 /**
  * `CapabilityChanged`: an agent was onboarded with the deny-all operating policy. `timestamp` is
  * the onboarding time from `Date.toISOString()`. Kept although no deployed Lambda emits this event
- * today (Requirement 6.8).
+ * today.
  */
 export const CapabilityChangedDetailSchema = z
   .object({
@@ -140,15 +140,14 @@ export const DriftStateDetectedDetailSchema = z
   .strict();
 /**
  * `InvocationEnriched` (Enriched_Event): one whole Enriched_Invocation, so the Ops_Bus archive
- * holds every canonical record (Requirement 31.1).
+ * holds every canonical record.
  *
  * - `eventId` is the Enriched_Event_ID and equals `invocation.invocationId`, `bedrock:{requestId}`.
  *   It depends only on the request ID, so redelivery, Lambda retry, and replay give the same value.
  *   EventBridge assigns its own event `id` and does not deduplicate on `eventId`, so consumers
- *   must treat `eventId` as the idempotency key and tolerate duplicates and out-of-order delivery
- *   (Requirement 12.5).
+ *   must treat `eventId` as the idempotency key and tolerate duplicates and out-of-order delivery.
  * - The invocation sits under its own key, so `envelopeVersion` and `canonicalVersion` evolve
- *   independently (Requirement 32.2). The invocation schema is the strict producer schema.
+ *   independently. The invocation schema is the strict producer schema.
  */
 export const InvocationEnrichedDetailSchema = z
   .object({
@@ -159,16 +158,16 @@ export const InvocationEnrichedDetailSchema = z
   .strict();
 
 /**
- * Ops_Event_Envelope (Requirement 5.1): every event that the platform publishes to the Ops_Bus,
+ * Ops_Event_Envelope: every event that the platform publishes to the Ops_Bus,
  * as a discriminated union keyed by `detailType`.
  *
  * - Each member pins `source` and `detailType` to its Source_Constants pair, so a mismatched pair
- *   fails. No member has the `hecatoncheires.signals` source (Requirement 5.4).
- * - A detail without `envelopeVersion`, or with a value other than 1, fails (Requirement 5.9).
+ *   fails. No member has the `hecatoncheires.signals` source.
+ * - A detail without `envelopeVersion`, or with a value other than 1, fails.
  * - This is the producer-side contract: the members and every detail are strict, so an
  *   undeclared field fails at any level. The factories in `entity/ops-event.factory.ts` build
- *   events through these schemas. Consumers of the bus must ignore unknown fields
- *   (Requirement 32.3), so a consumer does not validate a received event with this schema; it
+ *   events through these schemas. Consumers of the bus must ignore unknown fields,
+ *   so a consumer does not validate a received event with this schema; it
  *   reads the invocation of an `InvocationEnriched` detail with `readEnrichedInvocation`.
  */
 export const OpsEventSchema = z.discriminatedUnion('detailType', [

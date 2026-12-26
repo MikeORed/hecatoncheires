@@ -15,7 +15,7 @@ describe('synthesis helper', () => {
 
   it('removes credentials and disables metadata lookups', () => {
     const env = buildSynthEnv(
-      { AWS_PROFILE: 'p', AWS_ACCESS_KEY_ID: 'k', AWS_SECRET_ACCESS_KEY: 's', PATH: 'x' },
+      { AWS_PROFILE: 'p', AWS_ACCESS_KEY_ID: 'k', AWS_SECRET_ACCESS_KEY: '<secret>', PATH: 'x' },
       { stage: 'synth', outdir: 'out' },
     );
     expect(env.AWS_PROFILE).toBeUndefined();

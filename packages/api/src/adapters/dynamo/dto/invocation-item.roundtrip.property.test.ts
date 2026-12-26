@@ -11,8 +11,7 @@ const arbInvocation = arbEnrichedInvocationWith({ occurredAt: 'any' });
 const arbIngestedAt = fc.date({ min: new Date('2020-01-01'), max: new Date('2040-01-01') });
 const arbRetentionDays = fc.integer({ min: 1, max: 3650 });
 
-describe('Property 4: The item mapping is a round trip', () => {
-  /** **Validates: Requirements 3.2, 3.5** */
+describe('the item mapping is a round trip', () => {
   it('fromItem(toItem(x)) returns x', () => {
     fc.assert(
       fc.property(arbInvocation, arbIngestedAt, arbRetentionDays, (inv, ingestedAt, days) => {
@@ -26,7 +25,6 @@ describe('Property 4: The item mapping is a round trip', () => {
     );
   });
 
-  /** **Validates: Requirements 3.2, 3.5** */
   it('the round trip survives an unmarshall and marshall of the whole item', () => {
     fc.assert(
       fc.property(arbInvocation, arbIngestedAt, arbRetentionDays, (inv, ingestedAt, days) => {

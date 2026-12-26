@@ -1,6 +1,3 @@
-// Feature: phase1-infra-completion, Property 3: Known principal identification is correct for all ARN formats
-// Feature: phase1-infra-completion, Property 4: Known principal check is symmetric with list membership
-
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { isKnownPrincipal } from './drift-detect.event.js';
@@ -57,9 +54,7 @@ const unrecognizedArn = fc
   .map(([account, name]) => `arn:aws:lambda::${account}:function/${name}`);
 
 describe('isKnownPrincipal property tests', () => {
-  // **Validates: Requirements 3.4, 3.7**
-
-  describe('Property 3: Known principal identification is correct for all ARN formats', () => {
+  describe('known principal identification is correct for all ARN formats', () => {
     it('returns true when modifier role name matches a known principal role name (IAM role ARN modifier)', () => {
       fc.assert(
         fc.property(
@@ -136,7 +131,7 @@ describe('isKnownPrincipal property tests', () => {
     });
   });
 
-  describe('Property 4: Known principal check is symmetric with list membership', () => {
+  describe('known principal check is symmetric with list membership', () => {
     it('isKnownPrincipal returns true iff modifier resolved role name is in the set of known resolved role names', () => {
       fc.assert(
         fc.property(

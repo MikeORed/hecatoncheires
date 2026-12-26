@@ -10,8 +10,8 @@ import { formatPath } from './format-zod-issues.js';
 import { MetricUnitSchema } from './metric-datum.schema.js';
 
 /**
- * Numeric Enriched_Invocation fields that a Metric_Projection may use as its `source`
- * (Requirement 34.3). A unit test checks that each name exists in `EnrichedInvocationSchemaV1.shape`.
+ * Numeric Enriched_Invocation fields that a Metric_Projection may use as its `source`.
+ * A unit test checks that each name exists in `EnrichedInvocationSchemaV1.shape`.
  */
 export const CANONICAL_NUMERIC_FIELDS = [
   'inputTokens',
@@ -25,8 +25,8 @@ export const CANONICAL_NUMERIC_FIELDS = [
 ] as const;
 
 /**
- * Allowlist of metric dimensions (Requirement 34.3): config name -> Enriched_Invocation path and
- * the PascalCase CloudWatch dimension name (Requirement 34.10). High-cardinality fields are absent.
+ * Allowlist of metric dimensions: config name -> Enriched_Invocation path and
+ * the PascalCase CloudWatch dimension name. High-cardinality fields are absent.
  * A null or empty field value is published as the dimension value `none`, so the dimension set of
  * a projection stays constant (see `projectMetrics`).
  */
@@ -50,7 +50,7 @@ const DIMENSION_NAMES = [
   'guardrailOutcome',
 ] as const satisfies readonly ProjectionDimensionName[];
 
-/** Scalar Enriched_Invocation paths that a `when` clause may test (Requirement 34.3). */
+/** Scalar Enriched_Invocation paths that a `when` clause may test. */
 export const WHEN_FIELDS = [
   'stage',
   'configName',
@@ -250,8 +250,8 @@ export function parseTelemetryConfig(input: unknown): TelemetryConfigParseResult
 }
 
 /**
- * Applies the default `required` values: true for ops events, false for archive and metrics
- * (Requirement 30.8). An absent `invocationStore` entry resolves to enabled and required (Requirement 4.2).
+ * Applies the default `required` values: true for ops events, false for archive and metrics.
+ * An absent `invocationStore` entry resolves to enabled and required.
  */
 export function resolveSinkPolicy(config: TelemetryConfig): ResolvedSinkPolicy {
   return resolveSinks(config.sinks, resolveSensitiveToolCatalog(config));

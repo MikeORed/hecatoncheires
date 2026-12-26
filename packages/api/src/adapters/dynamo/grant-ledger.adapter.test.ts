@@ -29,7 +29,7 @@ describe('GrantLedgerAdapter', () => {
     shapeName: 'core-invocation',
     parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
     grantedAt: '2026-07-20T12:00:00.000Z',
-    grantedBy: 'admin@company.com',
+    grantedBy: 'admin@example.com',
   };
 
   beforeEach(() => {
@@ -76,7 +76,7 @@ describe('GrantLedgerAdapter', () => {
       const storedGrant: GrantRecord = {
         ...testGrant,
         grantedAt: '2026-07-19T08:30:00.000Z',
-        grantedBy: 'first-operator@company.com',
+        grantedBy: 'first-operator@example.com',
       };
       mockClient.send
         .mockRejectedValueOnce(conditionalCheckFailed())
@@ -171,7 +171,7 @@ describe('GrantLedgerAdapter', () => {
               S: '{"inferenceProfileArn":"arn:aws:bedrock:us-east-1:123:profile/test"}',
             },
             grantedAt: { S: '2026-07-20T12:00:00.000Z' },
-            grantedBy: { S: 'admin@company.com' },
+            grantedBy: { S: 'admin@example.com' },
           },
         ],
       });
@@ -201,7 +201,7 @@ describe('GrantLedgerAdapter', () => {
       shapeName: { S: 'core-invocation' },
       parameters: { S: '{}' },
       grantedAt: { S: '2026-07-20T12:00:00.000Z' },
-      grantedBy: { S: 'admin@company.com' },
+      grantedBy: { S: 'admin@example.com' },
       expiresAt: { S: '2026-07-20T12:30:00Z' },
       expiryScope: { S: 'GRANT' },
       expiryAt: { S: '2026-07-20T12:30:00.000Z' },
@@ -267,7 +267,7 @@ describe('GrantLedgerAdapter', () => {
             shapeName: { S: 's3-prefix-read' },
             parameters: { S: '{"bucketArn":"arn:aws:s3:::bucket","prefix":"data/"}' },
             grantedAt: { S: '2026-07-20T12:00:00.000Z' },
-            grantedBy: { S: 'admin@company.com' },
+            grantedBy: { S: 'admin@example.com' },
           },
         ],
       });

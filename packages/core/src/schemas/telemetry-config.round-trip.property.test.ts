@@ -4,10 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { arbTelemetryConfig } from '../test-generators/index.js';
 import { parseTelemetryConfig } from './telemetry-config.schema.js';
 
-describe('Property 1: Telemetry_Config parse round trip', () => {
-  /**
-   * **Validates: Requirements 1.8**
-   */
+describe('Telemetry_Config parse round trip', () => {
   it('parsing the JSON of a parsed config gives an equal value, including sensitiveTools', () => {
     fc.assert(
       fc.property(arbTelemetryConfig, (config) => {

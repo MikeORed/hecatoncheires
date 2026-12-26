@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Import-graph guard (Requirement 6.5): the Enrichment_Lambda must not reach the
+ * Import-graph guard: the Enrichment_Lambda must not reach the
  * breaker use-case, so it cannot trip a breaker directly. Detection goes through
  * alarms only.
  */

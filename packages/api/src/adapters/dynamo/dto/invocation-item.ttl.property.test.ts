@@ -14,12 +14,11 @@ function expectedTtl(occurredAt: string, days: number): number {
   return Math.floor(new Date(occurredAt).getTime() / 1000) + days * 86400;
 }
 
-describe('Property 5: ttl is a Number of epoch seconds, counted from occurredAt', () => {
+describe('ttl is a Number of epoch seconds, counted from occurredAt', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  /** **Validates: Requirements 8.1, 8.6** */
   it('ttl has the Number type and equals floor(occurredAt ms / 1000) + days * 86400', () => {
     fc.assert(
       fc.property(
@@ -38,7 +37,6 @@ describe('Property 5: ttl is a Number of epoch seconds, counted from occurredAt'
     );
   });
 
-  /** **Validates: Requirements 8.1, 8.6** */
   it('does not depend on ingestedAt or the wall clock, even when occurredAt is older than the window', () => {
     fc.assert(
       fc.property(

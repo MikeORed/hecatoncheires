@@ -136,8 +136,7 @@ function expectedRetry(s: Scenario): boolean {
   }
 }
 
-describe('Property 13: required store sink asks for a retry exactly when an entry can still succeed', () => {
-  /** **Validates: Requirements 4.6, 4.7** */
+describe('required store sink asks for a retry exactly when an entry can still succeed', () => {
   it('mustRetry iff some failed entry is retryable or the sink failed; other sinks always run', async () => {
     await fc.assert(
       fc.asyncProperty(scenarioArb, fc.integer({ min: 1, max: 3 }), async (scenario, count) => {

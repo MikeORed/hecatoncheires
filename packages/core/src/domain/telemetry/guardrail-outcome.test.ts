@@ -3,10 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { RawInvocationRecordSchema } from '../../schemas/raw-invocation-record.schema.js';
 import { deriveGuardrailOutcome } from './guardrail-outcome.js';
 
-const FIXTURES = new URL(
-  '../../../../../.kiro/specs/phase-2-telemetry-pipeline/spike/fixtures/',
-  import.meta.url,
-);
+const FIXTURES = new URL('../../../../../test/fixtures/invocation-logs/', import.meta.url);
 
 function fixture(name: string) {
   return RawInvocationRecordSchema.parse(

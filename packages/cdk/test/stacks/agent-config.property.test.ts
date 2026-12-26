@@ -8,19 +8,19 @@
 // - Reducing numRuns to 3-5 for CDK synth tests
 // - Caching esbuild output across iterations
 //
-// Properties previously covered:
-// 1. Resource naming consistency (NamingGenerator patterns)
-// 3. Tag propagation completeness (mandatory tags on all resources)
-// 9. External principal validation (openclaw requires externalPrincipalArn)
-// 10. AgentConfigStack identity availability (outputs populated post-construction)
-// 11. Resource co-location (profile, guardrail, boundary, role in same stack)
+// Properties to cover again:
+// - Resource naming consistency (NamingGenerator patterns)
+// - Tag propagation completeness (mandatory tags on all resources)
+// - External principal validation (openclaw requires externalPrincipalArn)
+// - AgentConfigStack identity availability (outputs populated post-construction)
+// - Resource co-location (profile, guardrail, boundary, role in same stack)
 
 import { describe, it } from 'vitest';
 
-describe('CDK property tests (disabled � pending bundling optimization)', () => {
-  it.todo('Property 1: Resource naming consistency');
-  it.todo('Property 3: Tag propagation completeness');
-  it.todo('Property 9: External principal validation for openclaw');
-  it.todo('Property 10: AgentConfigStack identity availability');
-  it.todo('Property 11: Resource co-location');
+describe('CDK property tests (disabled, pending bundling optimization)', () => {
+  it.todo('resource naming consistency');
+  it.todo('tag propagation completeness');
+  it.todo('external principal validation for openclaw');
+  it.todo('AgentConfigStack identity availability');
+  it.todo('resource co-location');
 });

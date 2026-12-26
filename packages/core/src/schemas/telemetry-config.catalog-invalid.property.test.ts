@@ -3,10 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { arbInvalidSensitiveToolCatalog, arbTelemetryConfig } from '../test-generators/index.js';
 import { parseTelemetryConfig } from './telemetry-config.schema.js';
 
-describe('Property 2: Invalid catalogs are rejected and name the entry', () => {
-  /**
-   * **Validates: Requirements 1.5, 1.6**
-   */
+describe('invalid catalogs are rejected and name the entry', () => {
   it('rejects every invalid catalog with an issue path naming the mutated entry', () => {
     fc.assert(
       fc.property(

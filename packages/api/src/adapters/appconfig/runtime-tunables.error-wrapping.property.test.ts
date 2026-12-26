@@ -12,11 +12,8 @@ function makeAdapter(send: ReturnType<typeof vi.fn>): AppConfigRuntimeTunablesAd
   });
 }
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 3: Adapter failures are wrapped and keep the cause
+// Adapter failures are wrapped and keep the cause
 describe('AppConfigRuntimeTunablesAdapter error wrapping (property)', () => {
-  /**
-   * **Validates: Requirements 10.4**
-   */
   it('wraps any session-start failure in an InternalError carrying the original message', async () => {
     await fc.assert(
       fc.asyncProperty(fc.string(), async (message) => {
@@ -35,9 +32,6 @@ describe('AppConfigRuntimeTunablesAdapter error wrapping (property)', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 10.4**
-   */
   it('wraps any poll failure in an InternalError carrying the original message', async () => {
     await fc.assert(
       fc.asyncProperty(fc.string(), async (message) => {

@@ -20,14 +20,24 @@ import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
 import type { TestProject } from 'vitest/node';
 import { cleanupRetainedResources } from '../support/cleanup.js';
 import { cliSecrets, cliStacks, cliUserPools } from '../support/cleanup-cli.js';
-import { deleteWebStackIfPresent } from '../support/cleanup-steps.js';
+import { deleteRuntimeLogGroups, deleteWebStackIfPresent } from '../support/cleanup-steps.js';
+import {
+  createSpendLedger,
+  readSpendLedger,
+  summarizeSpendLedger,
+} from '../support/spend-ledger.js';
+import { LIVE_BUDGET_CEILING_USD, MAX_RUN_INVOCATIONS } from './budget.js';
+import { NamingGenerator } from '@hecaton/core';
 import {
   assertLiveEnabled,
+  assertLoggingNotOwnedByLiveStage,
+  isLiveLogTapEnabled,
   isLiveWebEnabled,
+  resolveLiveLogTap,
   resolveLiveStage,
   type LiveEnv,
 } from '../support/live-guard.js';
-import { CDK_PACKAGE_DIR } from '../support/synth.js';
+import { EXAMPLES_PACKAGE_DIR } from '../support/synth.js';
 
 /** Stack outputs as written by `cdk deploy --outputs-file`: stack name to output key to value. */
 export type LiveStackOutputs = Record<string, Record<string, string>>;
@@ -43,6 +53,8 @@ export interface LiveContext {
 declare module 'vitest' {
   export interface ProvidedContext {
     liveContext: LiveContext;
+    /** Path of the Spend_Ledger file. Every billable invocation reserves through it. */
+    spendLedgerPath: string;
   }
 }
 
@@ -68,7 +80,7 @@ function runCdk(args: string): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     // shell is required on Windows, where pnpm is a .cmd shim.
     const child = spawn(`pnpm exec cdk ${args}`, {
-      cwd: CDK_PACKAGE_DIR,
+      cwd: EXAMPLES_PACKAGE_DIR,
       env: process.env,
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -91,19 +103,45 @@ export const LIVE_TELEMETRY_CONFIG_PATH = resolve(
   'itest-telemetry-config.json',
 );
 
-/** Context for deploy and destroy. A low speed threshold keeps the burst within the budget. */
-export function contextArgs(stage: string, env: LiveEnv = process.env): string {
-  const base =
+/** Log group names as CloudWatch Logs accepts them; anything else is refused before the shell. */
+const LOG_GROUP_NAME = /^[A-Za-z0-9_\-/.#]{1,512}$/;
+
+/**
+ * Context for deploy and destroy. A low speed threshold keeps the burst within the budget.
+ * `logTapGroup` adds the Log_Tap (D103); destroy does not need it.
+ */
+export function contextArgs(
+  stage: string,
+  env: LiveEnv = process.env,
+  logTapGroup?: string,
+): string {
+  let args =
     `-c stage=${stage} -c manageBedrockLogging=false ` +
     `-c telemetryConfig="${LIVE_TELEMETRY_CONFIG_PATH}" ` +
-    `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60`;
-  return isLiveWebEnabled(env) ? `${base} -c deployWeb=true` : base;
+    `-c speedAlarmThreshold=20 -c speedAlarmPeriodSeconds=60 ` +
+    `-c spendBudgetUsd=${LIVE_BUDGET_CEILING_USD}`;
+  if (isLiveWebEnabled(env)) args += ' -c deployWeb=true';
+  if (logTapGroup !== undefined) {
+    if (!LOG_GROUP_NAME.test(logTapGroup)) {
+      throw new Error('The Log_Tap value is not a CloudWatch Logs log group name.');
+    }
+    args += ` -c bedrockLogTapGroup=${logTapGroup}`;
+  }
+  return args;
 }
 
-async function isAccountLoggingEnabled(bedrock: BedrockClient): Promise<boolean> {
+interface AccountLogging {
+  readonly enabled: boolean;
+  readonly logGroupName: string | undefined;
+}
+
+async function readAccountLogging(bedrock: BedrockClient): Promise<AccountLogging> {
   const response = await bedrock.send(new GetModelInvocationLoggingConfigurationCommand({}));
   const config = response.loggingConfig;
-  return Boolean(config?.cloudWatchConfig ?? config?.s3Config);
+  return {
+    enabled: Boolean(config?.cloudWatchConfig ?? config?.s3Config),
+    logGroupName: config?.cloudWatchConfig?.logGroupName,
+  };
 }
 
 async function destroyAndClean(stage: string, account: string, region: string): Promise<void> {
@@ -136,6 +174,13 @@ async function destroyAndClean(stage: string, account: string, region: string): 
   } catch (err) {
     failures.push(err instanceof Error ? err.message : String(err));
   }
+  try {
+    // AgentCore runtime log groups are not owned by CloudFormation.
+    const runtimeGroups = await deleteRuntimeLogGroups(stage, new CloudWatchLogsClient({ region }));
+    console.log(`[live] deleted ${runtimeGroups.length} runtime log group(s)`);
+  } catch (err) {
+    failures.push(err instanceof Error ? err.message : String(err));
+  }
   if (failures.length > 0) {
     throw new Error(`Live teardown for stage "${stage}" had failures: ${failures.join('; ')}`);
   }
@@ -154,18 +199,35 @@ export default async function setup(project: TestProject): Promise<() => Promise
   console.log(`[live] account=${account} region=${region} stage=${stage}`);
 
   const bedrock = new BedrockClient({ region });
-  if (!(await isAccountLoggingEnabled(bedrock))) {
+  const logging = await readAccountLogging(bedrock);
+  if (!logging.enabled) {
     throw new Error(
       'Account-level Bedrock invocation logging is not enabled. The live stage does not manage ' +
         'logging (manageBedrockLogging=false), so enable it on the account first, then rerun.',
     );
   }
+  const ownLogGroup = new NamingGenerator(stage).bedrockLogGroupName();
+  assertLoggingNotOwnedByLiveStage(logging.logGroupName, ownLogGroup);
+  const logTapGroup = isLiveLogTapEnabled(process.env)
+    ? resolveLiveLogTap(logging.logGroupName, ownLogGroup)
+    : undefined;
+  if (logTapGroup !== undefined) console.log(`[live] Log_Tap on ${logTapGroup}`);
 
   // Outside the repository, so the outputs file can never be committed.
   const tempDir = await mkdtemp(join(tmpdir(), 'hecaton-live-'));
   const outputsFile = join(tempDir, 'outputs.json');
+  const spendLedgerPath = join(tempDir, 'spend-ledger.json');
+  await createSpendLedger(spendLedgerPath, MAX_RUN_INVOCATIONS);
 
   const teardown = async (): Promise<void> => {
+    try {
+      const summary = summarizeSpendLedger(await readSpendLedger(spendLedgerPath));
+      console.log(`[live] spend ledger: ${JSON.stringify(summary)}`);
+    } catch (err) {
+      console.error(
+        `[live] spend ledger unreadable: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
     try {
       await destroyAndClean(stage, account, region);
     } finally {
@@ -175,10 +237,12 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   try {
     await runCdk(
-      `deploy --all ${contextArgs(stage)} --require-approval never --outputs-file "${outputsFile}"`,
+      `deploy --all ${contextArgs(stage, process.env, logTapGroup)} --require-approval never ` +
+        `--outputs-file "${outputsFile}"`,
     );
     const outputs = JSON.parse(await readFile(outputsFile, 'utf-8')) as LiveStackOutputs;
     project.provide('liveContext', { stage, account, region, outputs });
+    project.provide('spendLedgerPath', spendLedgerPath);
   } catch (err) {
     // Vitest does not call the returned teardown when setup throws, so clean up here.
     try {

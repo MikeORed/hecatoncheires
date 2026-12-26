@@ -3,7 +3,7 @@ import { PROJECTION_DIMENSIONS } from '../../schemas/index.js';
 import type { MetricProjection, TelemetryConfig } from '../../schemas/index.js';
 import type { EnrichedInvocation, MetricDatumInput } from '../../types/index.js';
 
-/** Reason listed for a datum older than `TELEMETRY_LIMITS.metricMaxAgeMs` (Requirement 34.11). */
+/** Reason listed for a datum older than `TELEMETRY_LIMITS.metricMaxAgeMs`. */
 export const METRIC_DROP_REASON_TIMESTAMP_OUT_OF_RANGE = 'timestamp-out-of-range';
 
 /** Value of a dimension whose canonical field is null, so the dimension set stays the declared one. */
@@ -46,11 +46,11 @@ function readSource(inv: EnrichedInvocation, source: MetricProjection['source'])
 }
 
 /**
- * Projects one Enriched_Invocation to metric datums per the Telemetry_Config (Requirements 34.5,
- * 34.10, 34.11, 19.9). Disabled projections and projections whose `when` clause is false or whose
- * source is null yield nothing. A datum older than `metricMaxAgeMs` relative to `now` is listed in
- * `dropped` instead of `data`. The function never branches on `metricName`. A datum carries no
- * namespace: the emitter publishes every datum to `METRIC_NAMESPACE`.
+ * Projects one Enriched_Invocation to metric datums per the Telemetry_Config. Disabled
+ * projections and projections whose `when` clause is false or whose source is null yield nothing.
+ * A datum older than `metricMaxAgeMs` relative to `now` is listed in `dropped` instead of `data`.
+ * The function never branches on `metricName`. A datum carries no namespace: the emitter
+ * publishes every datum to `METRIC_NAMESPACE`.
  */
 export function projectMetrics(
   inv: EnrichedInvocation,

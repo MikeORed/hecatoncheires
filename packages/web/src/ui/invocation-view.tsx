@@ -56,7 +56,7 @@ function isWindowUnit(unit: string): unit is WindowUnit {
 
 /**
  * The window a picker value stands for, at `now`. Throws ValidationError for a unit with no fixed
- * length (month, year): the old fallback read "2 months" as 2 hours.
+ * length (month, year), so "2 months" is never read as another unit.
  */
 export function rangeToWindow(
   value: DateRangePickerProps.Value,

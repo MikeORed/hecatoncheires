@@ -1,4 +1,3 @@
-// Feature: phase-2-telemetry-pipeline, Property: deriveGrantId determinism and IdSchema conformance
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { IdSchema } from '@hecaton/core';
@@ -13,10 +12,7 @@ const arbCodeUnitString = fc.string({
 /** Any code points across the full Unicode range, or any UTF-16 code units. */
 const arbKey = fc.oneof(fc.string({ unit: 'binary' }), arbCodeUnitString);
 
-describe('Feature: phase-2-telemetry-pipeline, Property: deriveGrantId determinism and IdSchema conformance', () => {
-  /**
-   * **Validates: Requirements 2.2**
-   */
+describe('deriveGrantId determinism and IdSchema conformance', () => {
   it('returns the same IdSchema-valid ID on every call for any key', () => {
     fc.assert(
       fc.property(arbKey, (key) => {

@@ -13,8 +13,8 @@ const accepts = (s: string): boolean => {
   }
 };
 
-// Feature: operator-ui-local, Property 2: The local stage guard accepts only dev and itest stages
-describe('Property 2: local stage guard', () => {
+// The local stage guard accepts only dev and itest stages
+describe('local stage guard', () => {
   it('accepts exactly dev and itest* stages', () => {
     const arbStage = fc.oneof(
       fc.string(),

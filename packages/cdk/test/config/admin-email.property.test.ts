@@ -3,8 +3,7 @@ import fc from 'fast-check';
 
 import { resolveAdminEmail } from '../../lib/config/admin-email.js';
 
-// Feature: cognito-auth-migration, Property 2: The admin email check fails closed and never echoes the value
-// **Validates: Requirements 2.2, 2.3**
+// The admin email check fails closed and never echoes the value
 
 const stageArb = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/);
 const itestStage = stageArb.map((s) => `itest${s}`);

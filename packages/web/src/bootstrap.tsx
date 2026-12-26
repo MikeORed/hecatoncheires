@@ -16,7 +16,7 @@ export interface BootstrapOptions {
 
 /**
  * Loads the Runtime_Config first. An invalid config renders the error screen and the auth
- * provider is never built, so no sign-in can start (Requirement 2.3).
+ * provider is never built, so no sign-in can start.
  */
 export async function bootstrap(
   container: HTMLElement,

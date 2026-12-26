@@ -84,7 +84,7 @@ const arbNonEmptyConfig = arbConfigWithProjections(1, 20);
 
 /**
  * Arbitrary for invalid Telemetry_Config values. Each sample carries the path of the offending
- * entry, which must appear among the reported issue paths (Requirements 30.5, 34.3, 34.4).
+ * entry, which must appear among the reported issue paths.
  */
 export const arbInvalidTelemetryConfig: fc.Arbitrary<InvalidTelemetryConfigSample> = fc.oneof(
   // Every sink disabled.

@@ -22,11 +22,8 @@ const arbInvalidContent = fc.oneof(
 
 const arbConfigName = fc.string({ minLength: 1, maxLength: 40 });
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 2: Invalid content is rejected with the config name
+// Invalid content is rejected with the config name
 describe('AppConfigRuntimeTunablesAdapter invalid content (property)', () => {
-  /**
-   * **Validates: Requirements 10.3**
-   */
   it('throws ValidationError naming the config, and keeps throwing on a later unchanged poll', async () => {
     await fc.assert(
       fc.asyncProperty(arbConfigName, arbInvalidContent, async (configName, content) => {

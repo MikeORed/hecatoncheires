@@ -5,9 +5,6 @@ import type { ProfileResolution, TelemetryConfig } from '@hecaton/core';
 import { toItem } from './invocation-item.mapper.js';
 
 /**
- * Feature: telemetry-store, Property 6: No Content_Fields reach an item
- *
- * **Validates: Requirements 3.7**
  */
 const NUM_RUNS = 100;
 const RETENTION_DAYS = 30;
@@ -33,7 +30,7 @@ const cfg: TelemetryConfig = {
   metricProjections: [],
 };
 
-describe('Property 6: No Content_Fields reach an item', () => {
+describe('no Content_Fields reach an item', () => {
   it('no sentinel appears in the JSON of an item built from an enriched raw record', () => {
     fc.assert(
       fc.property(arbRawInvocationRecordWithFreeText, ({ record, sentinels }) => {

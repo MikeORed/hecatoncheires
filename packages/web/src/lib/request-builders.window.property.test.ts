@@ -10,8 +10,8 @@ const arbDate = fc.date({
   noInvalidDate: true,
 });
 
-// Feature: operator-ui-local, Property 11: Invocation window queries are valid or refused
-describe('Property 11: invocation window query', () => {
+// Invocation window queries are valid or refused
+describe('invocation window query', () => {
   it('round-trips windows the API accepts and refuses the others', () => {
     // Half the cases put b within the API maximum of a, so both branches are exercised.
     const arbPair = fc.oneof(

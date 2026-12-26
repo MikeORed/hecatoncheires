@@ -103,7 +103,7 @@ describe('ALARM_METRICS', () => {
     });
   });
 
-  it('uses none of the nonexistent Phase 1 metric and dimension names', () => {
+  it('uses none of the metric and dimension names that AWS/Bedrock does not publish', () => {
     for (const alarm of Object.values(ALARM_METRICS)) {
       expect(['GuardrailBlocked', 'GuardrailObserved']).not.toContain(alarm.metricName);
       expect(alarm.dimensions).not.toContain('InferenceProfileId');
@@ -160,7 +160,7 @@ describe('pipeline and state metrics', () => {
 });
 
 describe('TELEMETRY_LIMITS', () => {
-  it('holds the design values', () => {
+  it('holds the expected values', () => {
     expect(TELEMETRY_LIMITS).toEqual({
       putEventsMaxEntries: 10,
       putEventsMaxRequestBytes: 1_048_576,

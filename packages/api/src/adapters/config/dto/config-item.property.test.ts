@@ -17,11 +17,8 @@ function eventWithTags(tags: unknown): unknown {
   };
 }
 
-// Feature: phase-3-drift-and-closeout, Property 3: The configuration item mapper accepts both tag shapes
+// The configuration item mapper accepts both tag shapes
 describe('toConfigItemInput tag shapes (property)', () => {
-  /**
-   * **Validates: Requirements 2.3**
-   */
   it('yields the same tags for a map and for a list of {key,value}', () => {
     const tagsArb = fc.dictionary(fc.stringMatching(/^[A-Za-z0-9:_./-]{1,30}$/), fc.string(), {
       maxKeys: 10,

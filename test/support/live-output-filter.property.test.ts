@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { isSensitiveLine } from '../live/global-setup.js';
 
-// Feature: cognito-auth-migration, Property 7: The live output filter drops every secret-bearing line
-// **Validates: Requirements 7.5**
-
 const MARKERS = ['ClientSecret', 'client_secret', 'access_token', 'Bearer '];
 
 /** Random letter case per character. */

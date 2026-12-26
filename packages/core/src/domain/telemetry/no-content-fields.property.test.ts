@@ -1,4 +1,3 @@
-// Feature: detection-and-speed, Property 17: No Content_Fields reach a record or an event
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { RawInvocationRecordSchema } from '../../schemas/raw-invocation-record.schema.js';
@@ -50,8 +49,7 @@ const arbCatalogFor = (names: readonly string[]) => {
   });
 };
 
-describe('Property 17: No Content_Fields reach a record or an event', () => {
-  /** **Validates: Requirements 2.12, 13.7** */
+describe('no Content_Fields reach a record or an event', () => {
   it('no sentinel appears in the serialized invocation or event, for any catalog', () => {
     fc.assert(
       fc.property(

@@ -106,11 +106,9 @@ describe('rearm-breaker.http property tests', () => {
   });
 
   /**
-   * Property 15: An invalid re-arm body is rejected before any work
-   *
-   * **Validates: Requirements 8.3**
+   * An invalid re-arm body is rejected before any work
    */
-  it('Property 15: an invalid re-arm body yields 400 VALIDATION_ERROR and no dependency calls', async () => {
+  it('an invalid re-arm body yields 400 VALIDATION_ERROR and no dependency calls', async () => {
     await fc.assert(
       fc.asyncProperty(invalidBodyArb, async (body) => {
         vi.clearAllMocks();

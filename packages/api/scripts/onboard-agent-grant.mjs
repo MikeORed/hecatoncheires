@@ -19,10 +19,14 @@
  *
  * Prereqs: build the api package (`pnpm --filter @hecaton/api build`) and set
  * AWS creds in the environment (AWS_PROFILE + AWS_REGION, or exported keys).
- * The shared-infra and agent stacks must be deployed.
+ * Set STAGE to the target stage (for example `dev`): getDependencies() reads it
+ * as a required variable (the Stage metric dimension) and throws
+ * "Missing required environment variable: STAGE" without it. The script does not
+ * set it from an argument. The shared-infra and agent stacks must be deployed.
  *
  * Usage (PowerShell), from repo root:
  *   $env:AWS_PROFILE = "temp-creds-1"; $env:AWS_REGION = "us-east-1"
+ *   $env:STAGE = "dev"
  *   node packages/api/scripts/onboard-agent-grant.mjs `
  *     --config test-managed `
  *     --shape core-invocation `

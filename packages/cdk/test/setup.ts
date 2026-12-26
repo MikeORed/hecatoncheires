@@ -12,6 +12,23 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { Construct } from 'constructs';
 import { LAMBDA_RUNTIME } from '../lib/config/lambda-runtime.js';
 
+// The real buildAgentBundle runs esbuild over the Strands graph. Tests get an Asset of a small
+// fixture directory instead; agent-bundle.test.ts uses the real module through importActual.
+vi.mock('../lib/constructs/agent-bundle.js', async () => {
+  const { dirname, join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const s3assets = await import('aws-cdk-lib/aws-s3-assets');
+  const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'agent-bundle');
+  return {
+    AGENT_BUNDLE_BANNER: '',
+    bundleAgent: () => undefined,
+    buildAgentBundle: (scope: Construct, id: string, _entry: string) => {
+      const asset = new s3assets.Asset(scope, id, { path: fixtureDir });
+      return { bucketName: asset.s3BucketName, objectKey: asset.s3ObjectKey };
+    },
+  };
+});
+
 vi.mock('aws-cdk-lib/aws-lambda-nodejs', () => {
   return {
     NodejsFunction: class NodejsFunction extends lambda.Function {

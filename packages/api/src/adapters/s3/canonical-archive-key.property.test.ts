@@ -5,9 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { buildArchiveKey, computeBatchKey } from './canonical-archive-sink.adapter.js';
 
 /**
- * Feature: phase-2-telemetry-pipeline, Property 18: Archive batch key is order-independent and idempotent
- *
- * **Validates: Requirements 31.3**
  */
 
 const base = fc.sample(arbEnrichedInvocation, 1)[0] as EnrichedInvocation;
@@ -43,7 +40,7 @@ const arbBatchWithPermutation = fc
       }),
   );
 
-describe('Property 18: Archive batch key is order-independent and idempotent', () => {
+describe('archive batch key is order-independent and idempotent', () => {
   it('any permutation of the batch yields the same key', () => {
     fc.assert(
       fc.property(arbBatchWithPermutation, ({ batch, permuted }) => {

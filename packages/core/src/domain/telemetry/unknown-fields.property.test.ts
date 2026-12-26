@@ -7,9 +7,6 @@ import { arbRawInvocationRecord } from '../../test-generators/raw-invocation-rec
 import { deriveEnrichedInvocation, type ProfileResolution } from './derive-enriched-invocation.js';
 
 /**
- * Feature: phase-2-telemetry-pipeline, Property 10: Unknown fields do not change the result
- *
- * **Validates: Requirements 29.4, 29.8, 32.4, 32.6**
  */
 const NUM_RUNS = 200;
 
@@ -88,7 +85,7 @@ function injectRaw(record: Json, extras: Json): Json {
   };
 }
 
-describe('Property 10: Unknown fields do not change the result', () => {
+describe('unknown fields do not change the result', () => {
   it('raw record: injected unknown fields leave the parsed record and derivation unchanged', () => {
     fc.assert(
       fc.property(arbRawInvocationRecord, arbExtras, ({ record }, extras) => {

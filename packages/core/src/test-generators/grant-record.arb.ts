@@ -141,7 +141,7 @@ function arbRowFields(parameters: Record<string, string>) {
 
 /**
  * Arbitrary for the Grant_Rows of one config as the Grant_Ledger returns them, including legacy
- * duplicates (Requirement 2.11).
+ * duplicates.
  *
  * - Every row is valid against GrantRecordSchema and uses a SHAPE_CATALOG shape with every required
  *   parameter, so `validateGrant` accepts each row and `assemblePolicy` accepts the list.

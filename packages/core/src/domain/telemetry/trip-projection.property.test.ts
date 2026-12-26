@@ -23,10 +23,9 @@ function withTripProjection(cfg: TelemetryConfig): TelemetryConfig {
 
 describe('TripToolUseCount projection properties', () => {
   /**
-   * Property 10: The trip projection follows the field
-   * **Validates: Requirements 4.4, 4.5**
+   * The trip projection follows the field
    */
-  it('Property 10: publishes a datum equal to tripToolCount when the field is present', () => {
+  it('publishes a datum equal to tripToolCount when the field is present', () => {
     fc.assert(
       fc.property(
         arbEnrichedInvocation,
@@ -49,7 +48,7 @@ describe('TripToolUseCount projection properties', () => {
     );
   });
 
-  it('Property 10: publishes no datum when the field is absent', () => {
+  it('publishes no datum when the field is absent', () => {
     fc.assert(
       fc.property(arbEnrichedInvocation, arbTelemetryConfig, (inv, cfg) => {
         const { tripToolCount: _omitted, ...withoutField } = inv;

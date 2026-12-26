@@ -1,6 +1,3 @@
-// Feature: core-foundation, Property 5: Shape resolution substitutes all placeholders
-// Feature: core-foundation, Property 6: Shape resolution rejects incomplete parameter sets
-
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { resolveShape } from './resolve-shape.js';
@@ -136,9 +133,7 @@ function containsPlaceholder(value: string): boolean {
 }
 
 describe('resolveShape property tests', () => {
-  // **Validates: Requirements 3.5, 3.6, 3.7**
-
-  describe('Property 5: Shape resolution substitutes all placeholders', () => {
+  describe('shape resolution substitutes all placeholders', () => {
     it('resolved statements contain no ${...} placeholder patterns in Resource fields', () => {
       fc.assert(
         fc.property(arbShapeTemplate(), (template) => {
@@ -202,7 +197,7 @@ describe('resolveShape property tests', () => {
     });
   });
 
-  describe('Property 6: Shape resolution rejects incomplete parameter sets', () => {
+  describe('shape resolution rejects incomplete parameter sets', () => {
     it('throws InvalidShapeParametersError for incomplete parameters', () => {
       fc.assert(
         fc.property(arbShapeTemplate(), (template) => {

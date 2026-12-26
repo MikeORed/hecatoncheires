@@ -45,10 +45,7 @@ function invocationOf(event: { detail: unknown }): EnrichedInvocation {
   return (event.detail as { invocation: EnrichedInvocation }).invocation;
 }
 
-describe('Property 7: Truncation does not change the counts', () => {
-  /**
-   * **Validates: Requirements 2.10, 3.8**
-   */
+describe('truncation does not change the counts', () => {
   it('keeps notifyToolCount, tripToolCount and toolUseCount when names are dropped', () => {
     fc.assert(
       fc.property(arbInvocation, fc.integer({ min: 1_000, max: 20_000 }), (inv, cap) => {
@@ -65,9 +62,6 @@ describe('Property 7: Truncation does not change the counts', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 2.10, 3.8**
-   */
   it('keeps the counts when the cap forces every name to be dropped', () => {
     fc.assert(
       fc.property(arbInvocation, (inv) => {

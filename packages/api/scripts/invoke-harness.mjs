@@ -1,5 +1,5 @@
 /**
- * Direct SDK harness invoke — the real Task 6 happy path.
+ * Direct SDK harness invoke: the happy path of a governed AgentCore Managed agent.
  *
  * The AWS CLI at 2.36.50 has no `bedrock-agentcore invoke-harness`, and the
  * console can't target a governed application inference profile. This drives

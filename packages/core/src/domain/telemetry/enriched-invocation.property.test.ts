@@ -27,10 +27,7 @@ const COUNT_FIELDS = [
   'toolUseCount',
 ] as const;
 
-describe('Property 8: Canonical record round trip and invariants', () => {
-  /**
-   * **Validates: Requirements 29.1, 29.7, 29.9, 9.9**
-   */
+describe('canonical record round trip and invariants', () => {
   it('derived records read back through JSON unchanged, with sound counts and no content', () => {
     let enrichedCount = 0;
     fc.assert(
@@ -46,13 +43,13 @@ describe('Property 8: Canonical record round trip and invariants', () => {
         enrichedCount += 1;
         const invocation = result.invocation;
 
-        // Round trip through JSON and the reader (29.1, 29.7).
+        // Round trip through JSON and the reader.
         const json = JSON.stringify(invocation);
         const read = readEnrichedInvocation(JSON.parse(json));
         expect(read.status).toBe('ok');
         if (read.status === 'ok') expect(read.value).toEqual(invocation);
 
-        // Token total (29.9) and non-negative integer counts.
+        // Token total and non-negative integer counts.
         expect(invocation.totalTokens).toBe(invocation.inputTokens + invocation.outputTokens);
         for (const field of COUNT_FIELDS) {
           expect(Number.isInteger(invocation[field])).toBe(true);
@@ -63,7 +60,7 @@ describe('Property 8: Canonical record round trip and invariants', () => {
           expect(invocation.latencyMs).toBeGreaterThanOrEqual(0);
         }
 
-        // No content sentinel appears anywhere in the serialized record (9.9).
+        // No content sentinel appears anywhere in the serialized record.
         for (const sentinel of sentinels) {
           expect(json).not.toContain(sentinel);
         }

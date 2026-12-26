@@ -35,10 +35,9 @@ const DECLARED_FIELDS = [
   'timestamp',
 ];
 
-// Feature: breaker-rearm-and-grant-expiry, Property 14: The BreakerRearmed factory builds only valid, strict events
+// The BreakerRearmed factory builds only valid, strict events
 describe('createBreakerRearmedEvent (property)', () => {
-  it('Feature: breaker-rearm-and-grant-expiry, Property 14: valid input builds an event the OpsEventSchema accepts with only declared fields', () => {
-    // **Validates: Requirements 9.1, 9.5**
+  it('valid input builds an event the OpsEventSchema accepts with only declared fields', () => {
     fc.assert(
       fc.property(arbInput, fc.option(fc.string(), { nil: undefined }), (input, correlationId) => {
         const event = createBreakerRearmedEvent(input, correlationId);
@@ -56,8 +55,7 @@ describe('createBreakerRearmedEvent (property)', () => {
     );
   });
 
-  it('Feature: breaker-rearm-and-grant-expiry, Property 14: an extra field throws ValidationError', () => {
-    // **Validates: Requirements 9.1, 9.5**
+  it('an extra field throws ValidationError', () => {
     fc.assert(
       fc.property(
         arbInput,
@@ -74,8 +72,7 @@ describe('createBreakerRearmedEvent (property)', () => {
     );
   });
 
-  it('Feature: breaker-rearm-and-grant-expiry, Property 14: a negative count throws ValidationError', () => {
-    // **Validates: Requirements 9.1, 9.5**
+  it('a negative count throws ValidationError', () => {
     fc.assert(
       fc.property(
         arbInput,

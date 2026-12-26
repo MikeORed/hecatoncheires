@@ -32,11 +32,11 @@ const storedSetArb = fc
   );
 
 /**
- * Property 10: request lookup finds the earliest record, or nothing.
+ * request lookup finds the earliest record, or nothing.
  * Each run uses a fresh repository from the factory.
  */
 export function runProperty10(name: string, factory: InvocationRepositoryFactory): void {
-  describe(`Property 10 (request lookup): ${name}`, () => {
+  describe(`request lookup: ${name}`, () => {
     it('returns the earliest record for a stored request ID and null for an unknown one', async () => {
       await fc.assert(
         fc.asyncProperty(storedSetArb, async (records) => {

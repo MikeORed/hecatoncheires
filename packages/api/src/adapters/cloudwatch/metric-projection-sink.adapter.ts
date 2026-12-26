@@ -18,7 +18,7 @@ export interface MetricProjectionSinkOptions {
  * `retryable: false`.
  *
  * `required` defaults to false and should stay false. The schema accepts `metrics.required: true`
- * (Requirement 34.1 gives every sink the flag), but then each emitter failure makes the use-case
+ * (every sink has the flag), but then each emitter failure makes the use-case
  * retry the whole batch, which republishes the data points that were already accepted and double
  * counts them. Keep the metric sink best-effort.
  */

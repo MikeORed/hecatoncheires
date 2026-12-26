@@ -77,8 +77,7 @@ const arbScenario = arbTelemetryConfig.chain((cfg) => {
   }));
 });
 
-describe('Property 22: Alarm-to-projection coupling check', () => {
-  /** **Validates: Requirements 34.9, 27.11** */
+describe('alarm-to-projection coupling check', () => {
   it('returns exactly the alarms without an enabled projection of equal metric name and dimension set', () => {
     fc.assert(
       fc.property(arbScenario, ({ cfg, alarms }) => {

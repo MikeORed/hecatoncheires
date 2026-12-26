@@ -5,9 +5,7 @@ import type { EnrichedInvocation } from '@hecaton/core';
 import { buildInvocationKeys } from './invocation-keys.js';
 
 /**
- * Feature: telemetry-store, Property 2: The sort key order is the time order
- *
- * **Validates: Requirements 2.1, 2.4**
+ * The sort key order is the time order
  */
 
 const DAY_MS = 86_400_000;
@@ -57,7 +55,7 @@ function utf8Compare(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
 }
 
-describe('Property 2: sort key order is the time order', () => {
+describe('sort key order is the time order', () => {
   it('sk order within a Day_Bucket equals compareInvocations, in string and UTF-8 byte order', () => {
     fc.assert(
       fc.property(

@@ -150,7 +150,7 @@ function duplicateStatements(policy: IamPolicyDocument): string[] {
   });
 }
 
-describe('grantShape idempotency (Requirement 2)', () => {
+describe('grantShape idempotency', () => {
   it('returns the stored row for a repeat grant and writes no row, no policy, and no event', async () => {
     const { ledger, deps, writePolicy, emit } = createHarness();
     const first = httpGrant(s3Read('reports/'), { grantedAt: '2026-07-01T09:00:00.000Z' });
@@ -471,7 +471,7 @@ describe('grantShape idempotency (Requirement 2)', () => {
     });
   });
 
-  describe('legacy duplicate rows with random grant IDs (Requirements 2.11, 3.9)', () => {
+  describe('legacy duplicate rows with random grant IDs', () => {
     it('returns the earliest legacy row for a repeat grant and writes nothing', async () => {
       const fixture = legacyDuplicateFixture();
       const { ledger, deps, writePolicy, emit } = createHarness(

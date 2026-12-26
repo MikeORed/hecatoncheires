@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { extractProfileEntityId } from './profile-entity-id.js';
 
-/** The `modelId` of every record in the spike fixtures (`spike/fixtures/*.json`). */
+/** The `modelId` of every record in the spike fixtures (`test/fixtures/invocation-logs/*.json`). */
 const SPIKE_MODEL_ID =
   'arn:aws:bedrock:us-east-1:111111111111:application-inference-profile/a1b2c3d4e5f6';
 

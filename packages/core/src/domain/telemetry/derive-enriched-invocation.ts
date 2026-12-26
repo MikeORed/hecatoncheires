@@ -29,7 +29,7 @@ export type DeriveResult =
   | { status: 'enriched'; invocation: EnrichedInvocation }
   | { status: 'skipped'; reason: DeriveSkipReason; requestId?: string };
 
-/** Deterministic invocation ID: `bedrock:{requestId}` (Requirement 9.4). */
+/** Deterministic invocation ID: `bedrock:{requestId}`. */
 export function deriveInvocationId(requestId: string): string {
   return `bedrock:${requestId}`;
 }
@@ -44,7 +44,7 @@ export function deriveInvocationId(requestId: string): string {
  * - `malformed`: `modelId` is not an application inference profile ARN.
  * - `overflow-missing-metadata`: the record overflowed and its `modelId` is not a profile ARN.
  *   An output body that overflowed to S3 does not skip the record: it is built with null latency
- *   and stop reason, outcome `unknown`, and no tool names, and its tokens are kept (13.2, 13.7).
+ *   and stop reason, outcome `unknown`, and no tool names, and its tokens are kept.
  * - `malformed` also covers a built candidate that the Enriched_Invocation schema rejects.
  * - `unknown-profile`: `resolution` is null.
  */

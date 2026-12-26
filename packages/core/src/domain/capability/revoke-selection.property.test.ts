@@ -183,11 +183,8 @@ const arbRevokeCase: fc.Arbitrary<RevokeCase> = fc.oneof(
   },
 );
 
-// Feature: phase-2-telemetry-pipeline, Property 3: Revoke selection and residual policy
 describe('Revoke selection (property)', () => {
   /**
-   * **Validates: Requirements 3.1, 3.2, 3.3, 3.4**
-   *
    * For any list of grant rows and any chosen row, `selectGrantsByIdentity` returns every row with
    * the chosen identity and no row with a different identity, and the policy assembled from the
    * remaining rows contains the statements of every row with a different identity and none
@@ -196,7 +193,7 @@ describe('Revoke selection (property)', () => {
    * The revoke use-case deletes `selectGrantsByIdentity(rows, chosen)` and assembles the policy
    * from `rows.filter((r) => !sameGrantIdentity(r, chosen))`. This tests that composition.
    */
-  it('Feature: phase-2-telemetry-pipeline, Property 3: Revoke selection and residual policy', () => {
+  it('revoke selection and residual policy', () => {
     const coverage = {
       selectedMany: 0,
       emptyRemainder: 0,
@@ -213,7 +210,7 @@ describe('Revoke selection (property)', () => {
         const sameRows = rows.filter((row) => oracleSameIdentity(row, chosen));
         const otherRows = rows.filter((row) => !oracleSameIdentity(row, chosen));
 
-        // Selection (3.1, 3.3): every row of the chosen identity, in input order, and no other.
+        // Selection: every row of the chosen identity, in input order, and no other.
         const selected = selectGrantsByIdentity(rows, chosen);
         expect(selected).toContain(chosen);
         expect(positionsOf(selected)).toEqual(positionsOf(sameRows));
@@ -243,9 +240,9 @@ describe('Revoke selection (property)', () => {
         if (sole.length > 0) coverage.soleStatement += 1;
         if (shared.length > 0) coverage.sharedStatement += 1;
 
-        // Residual policy (3.4): the statements of every row with a different identity.
+        // Residual policy: the statements of every row with a different identity.
         expect([...ofOthers].filter((statement) => !inPolicy.has(statement))).toEqual([]);
-        // (3.2, 3.4): no statement derived solely from the chosen identity.
+        // No statement derived solely from the chosen identity.
         expect(sole.filter((statement) => inPolicy.has(statement))).toEqual([]);
         // "Solely": a statement that a row of another identity also resolves to stays.
         expect(shared.filter((statement) => !inPolicy.has(statement))).toEqual([]);

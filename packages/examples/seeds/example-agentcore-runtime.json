@@ -1,0 +1,22 @@
+{
+  "configName": "test-runtime",
+  "agentType": "agentcore-runtime",
+  "modelBindings": [
+    {
+      "modelId": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "label": "default"
+    }
+  ],
+  "thresholds": {
+    "outputTokensPerHour": 500,
+    "guardrailBlocksPer10Min": 3,
+    "guardrailObservationsPerHour": 20
+  },
+  "runtimeConfig": {
+    "entry": "../agents/runtime-strands/src/main.ts",
+    "systemPrompt": "You are a test agent governed by the Hecatoncheires platform. Answer in one short sentence.",
+    "maxOutputTokens": 64,
+    "idleSessionTimeoutSeconds": 120,
+    "maxSessionLifetimeSeconds": 900
+  }
+}

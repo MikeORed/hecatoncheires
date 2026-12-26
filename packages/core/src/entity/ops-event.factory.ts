@@ -26,20 +26,20 @@ import type {
 } from '../types/index.js';
 
 /*
- * Ops_Event factories, one per detail type (Requirement 5.6). Each one:
+ * Ops_Event factories, one per detail type. Each one:
  *
  * - builds the detail from the input fields plus `envelopeVersion` 1 and, when supplied,
  *   `correlationId`, and validates it with the strict detail schema of the Ops_Event_Envelope;
  * - throws `ValidationError` when the detail fails, including for an undeclared field, with the
- *   detail type and one `path: message` issue per failure (Requirement 5.7);
+ *   detail type and one `path: message` issue per failure;
  * - returns a frozen Ops_Event whose `source` and `detailType` are the Source_Constants pair of
- *   the detail type (Requirement 6.6). The return type is the envelope member, so the compiler
+ *   the detail type. The return type is the envelope member, so the compiler
  *   checks the pair too.
  *
  * The event holds the parsed detail, not the input. Keys whose value is undefined are left out, as
  * JSON serialization leaves them out, and the number fields of an Enriched_Invocation hold 0 where
- * the input held -0, as JSON writes it, so every event equals its own JSON round trip
- * (Requirement 5.8). The input is neither changed nor kept: the parse copies every object and
+ * the input held -0, as JSON writes it, so every event equals its own JSON round trip.
+ * The input is neither changed nor kept: the parse copies every object and
  * array into the event.
  */
 
@@ -61,8 +61,7 @@ export function createGrantChangedEvent(
 }
 
 /**
- * Builds a `CapabilityChanged` event. Kept although no deployed Lambda emits this event today
- * (Requirement 6.8).
+ * Builds a `CapabilityChanged` event. Kept although no deployed Lambda emits this event today.
  */
 export function createCapabilityChangedEvent(
   input: CapabilityChangedInput,
@@ -152,7 +151,7 @@ export function createDriftStateDetectedEvent(
 }
 /**
  * Builds the Enriched_Event of one Enriched_Invocation: the whole invocation under
- * `detail.invocation` (Requirement 31.1) and `detail.eventId` set to `invocation.invocationId`.
+ * `detail.invocation` and `detail.eventId` set to `invocation.invocationId`.
  * Both equal `bedrock:{requestId}`, which `deriveInvocationId` defines; this factory copies the
  * value and does not derive it.
  *

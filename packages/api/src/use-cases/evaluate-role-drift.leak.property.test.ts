@@ -1,4 +1,4 @@
-// Feature: phase-3-drift-and-closeout, Property 5: The event leaks no tag value
+// The event leaks no tag value
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { NamingGenerator } from '@hecaton/core';
@@ -17,9 +17,6 @@ const managedKeys = Object.keys(goodTags);
 const leakValue = fc.stringMatching(/^[a-z0-9]{6,16}$/).map((s) => `ZZLEAK${s}QQ`);
 
 describe('evaluateRoleDrift leak property', () => {
-  /**
-   * **Validates: Requirements 3.2**
-   */
   it('the emitted event holds no tag value', async () => {
     await fc.assert(
       fc.asyncProperty(

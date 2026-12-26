@@ -27,14 +27,10 @@ function oracleRejects(names: readonly string[]): boolean {
 }
 
 /**
- * Property 14: The composite guard rejects exactly the oversize rules
- *
  * For any list of alarm names, `assertCompositeWithinLimits` throws if and only if the list
  * has more than 100 names or the sum of `name.length + 72` is above 10,240.
- *
- * **Validates: Requirements 11.3**
  */
-describe('Property 14: The composite guard rejects exactly the oversize rules', () => {
+describe('the composite guard rejects exactly the oversize rules', () => {
   it('throws exactly when the count or the estimated length is over its limit', () => {
     fc.assert(
       fc.property(fc.oneof(arbNames, arbNearLengthLimit), (names) => {

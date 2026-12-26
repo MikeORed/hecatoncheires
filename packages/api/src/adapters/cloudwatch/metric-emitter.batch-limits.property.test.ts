@@ -52,11 +52,8 @@ function assertWithinLimits(requests: readonly (readonly unknown[])[]) {
   }
 }
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 7: Batches stay within service limits
+// Batches stay within service limits
 describe('CloudWatchMetricEmitterAdapter batch limits (property)', () => {
-  /**
-   * **Validates: Requirements 13.3**
-   */
   it(
     'keeps every request within 1000 metrics and the byte budget for long lists',
     async () => {
@@ -75,9 +72,6 @@ describe('CloudWatchMetricEmitterAdapter batch limits (property)', () => {
     LONG_LIST_TIMEOUT_MS,
   );
 
-  /**
-   * **Validates: Requirements 13.3**
-   */
   it('keeps every request within the byte budget for maximum-size dimensions', async () => {
     await fc.assert(
       fc.asyncProperty(

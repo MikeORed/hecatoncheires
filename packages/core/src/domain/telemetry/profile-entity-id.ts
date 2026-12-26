@@ -1,5 +1,5 @@
 /**
- * Result of `extractProfileEntityId`. `malformed` is the typed skip result of Requirement 11.1:
+ * Result of `extractProfileEntityId`. `malformed` is the typed skip result:
  * the record is skipped with the `malformed` value of `SKIP_REASONS`.
  */
 export type ProfileIdResult = { status: 'ok'; profileEntityId: string } | { status: 'malformed' };
@@ -23,9 +23,9 @@ const APPLICATION_INFERENCE_PROFILE_ARN = new RegExp(
 );
 
 /**
- * Extracts the Profile_Entity_Id from the `modelId` of an Invocation_Log_Record
- * (Requirement 11.1). Returns `ok` with the last path segment when `modelId` is an application
- * inference profile ARN, and `malformed` for every other string.
+ * Extracts the Profile_Entity_Id from the `modelId` of an Invocation_Log_Record. Returns `ok`
+ * with the last path segment when `modelId` is an application inference profile ARN, and
+ * `malformed` for every other string.
  *
  * An application inference profile ARN is a string that, as a whole, has the form
  * `arn:{partition}:bedrock:{region}:{account}:application-inference-profile/{id}`, where:
@@ -39,7 +39,7 @@ const APPLICATION_INFERENCE_PROFILE_ARN = new RegExp(
  * - `id` is 1 to 64 letters, digits, periods, and hyphens: the API pattern of
  *   `inferenceProfileId` without `:`. The id therefore holds no `/`, `:`, or whitespace.
  *
- * The ids that Bedrock generated in the spike have 12 lowercase letters and digits (sanitized to
+ * The ids that Bedrock generated on dev have 12 lowercase letters and digits (sanitized to
  * `a1b2c3d4e5f6` in the fixtures). The id alphabet is the documented one rather than that observed
  * form, so that a change in generated ids within the documented pattern does not turn every
  * record into a `malformed` skip. An id that no registry row has resolves to `unknown-profile`
@@ -55,8 +55,8 @@ const APPLICATION_INFERENCE_PROFILE_ARN = new RegExp(
  * `AgentConfigStack` passes the `InferenceProfileId` attribute of each
  * `CfnApplicationInferenceProfile`, through `AgentPolicyModulator`, to the registry seed handler,
  * which writes it to the `PROFILE#{entityId}` rows that `getByProfileEntityId` queries. That
- * attribute is the last path segment of the profile ARN: the spike found the ARN suffix of the
- * dev profile equal to its registry `profileEntityId` and to the `ModelId` dimension value of its
+ * attribute is the last path segment of the profile ARN: on dev, the ARN suffix of the
+ * profile equals its registry `profileEntityId` and the `ModelId` dimension value of its
  * `AWS/Bedrock` metrics.
  *
  * Pure and total: returns a result for every string and does not throw. The pattern is anchored

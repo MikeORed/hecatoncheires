@@ -79,8 +79,8 @@ const arbInvalidShapeGrant: fc.Arbitrary<GrantRecord> = fc
     grantedBy,
   }));
 
-describe('Feature: phase-1-api-package-setup', () => {
-  describe('Property 6: Invalid grant rejection without ledger write', () => {
+describe('grantShape', () => {
+  describe('invalid grant rejection without ledger write', () => {
     it('for any GrantRecord failing validateGrant, use-case returns error and putGrantIfAbsent is never called', async () => {
       await fc.assert(
         fc.asyncProperty(arbInvalidShapeGrant, async (grant) => {
@@ -99,7 +99,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 's3-prefix-read',
         parameters: {}, // missing bucketArn and prefix
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
       await expect(grantShape(grant, 'test-role', deps)).rejects.toThrow(
@@ -115,7 +115,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
         expiresAt: '2026-07-19T12:00:00.000Z', // before grantedAt
       };
       const deps = createMockDeps();
@@ -124,7 +124,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     });
   });
 
-  describe('Property 7: Best-effort emission independence (grant-shape)', () => {
+  describe('best-effort emission independence (grant-shape)', () => {
     it('if emit throws, grant-shape use-case still completes successfully', async () => {
       const grant: GrantRecord = {
         grantId: '01912345-6789-7abc-8def-0123456789ab',
@@ -132,7 +132,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps({
         metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
@@ -143,9 +143,17 @@ describe('Feature: phase-1-api-package-setup', () => {
         },
       });
 
+      const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
       const result = await grantShape(grant, 'test-role', deps);
       expect(result).toEqual(grant);
       expect(deps.busEmitter.emit).toHaveBeenCalled();
+      expect(errorLog).toHaveBeenCalledWith('grant-granted-event-emit-failed', {
+        configName: 'test-agent',
+        grantId: grant.grantId,
+        error: 'Error: EventBridge failure',
+      });
+      errorLog.mockRestore();
     });
 
     it('if the GrantChanged event fails validation, grant-shape still completes', async () => {
@@ -156,7 +164,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -177,7 +185,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -195,7 +203,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -203,11 +211,11 @@ describe('Feature: phase-1-api-package-setup', () => {
 
       expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
       const [event, correlationId] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
-      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      // Literal strings, not the Source_Constants, so a changed constant fails here
       expect(event.source).toBe('hecatoncheires.api');
       expect(event.detailType).toBe('GrantChanged');
-      // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
-      // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
+      // The detail fields that existing consumers read, plus envelopeVersion, with their values.
+      // No correlationId is supplied, so the detail has none.
       const preMigrationFields = [
         'configName',
         'grantId',
@@ -226,13 +234,13 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         action: 'granted',
         timestamp: '2026-07-20T12:00:00.000Z',
-        actor: 'admin@company.com',
+        actor: 'admin@example.com',
       });
       expect(correlationId).toBeUndefined();
     });
   });
 
-  describe('Policy size limit (Requirement 2.7)', () => {
+  describe('Policy size limit', () => {
     it('throws PolicySizeExceededError and writes nothing when assembled policy exceeds 10,240 bytes', async () => {
       // Create a grant with long ARN values that, when accumulated, exceed 10KB
       const longArn = 'arn:aws:s3:::' + 'a'.repeat(200);
@@ -245,7 +253,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 's3-prefix-read',
         parameters: { bucketArn: longArn, prefix: longPrefix },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
 
       // Generate enough existing grants to push the assembled policy over 10,240 bytes
@@ -259,7 +267,7 @@ describe('Feature: phase-1-api-package-setup', () => {
           prefix: `prefix-${'y'.repeat(200)}-${i}/`,
         },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       }));
 
       const deps = createMockDeps({
@@ -293,7 +301,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -304,7 +312,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     });
   });
 
-  describe('Unknown shapeName abort (Requirement 2.9)', () => {
+  describe('Unknown shapeName abort', () => {
     it('aborts the operation when a grant in the ledger references an unknown shapeName during policy assembly', async () => {
       // The incoming grant is valid (core-invocation)
       const validGrant: GrantRecord = {
@@ -313,7 +321,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
 
       // An existing grant in the ledger has an unknown shapeName
@@ -323,7 +331,7 @@ describe('Feature: phase-1-api-package-setup', () => {
         shapeName: 'nonexistent-shape-xyz',
         parameters: {},
         grantedAt: '2026-07-19T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
 
       const deps = createMockDeps({
@@ -371,7 +379,7 @@ describe('Profile_Condition for a two-profile agent (grant-shape)', () => {
     shapeName: 'core-invocation',
     parameters: { inferenceProfileArn: PROFILE_A },
     grantedAt: '2026-07-20T12:00:00.000Z',
-    grantedBy: 'admin@company.com',
+    grantedBy: 'admin@example.com',
   };
 
   it('writes a policy whose Profile_Condition holds both profile ARNs', async () => {
@@ -399,7 +407,7 @@ describe('ActiveGrantCount state metric (grant-shape)', () => {
     shapeName: 'core-invocation',
     parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
     grantedAt: '2026-07-20T12:00:00.000Z',
-    grantedBy: 'admin@company.com',
+    grantedBy: 'admin@example.com',
   };
   const added: GrantRecord = {
     ...existing,
@@ -448,7 +456,7 @@ describe('Expiry and Tripped_Guard (grant-shape)', () => {
     shapeName: 'core-invocation',
     parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
     grantedAt: '2026-07-20T12:00:00.000Z',
-    grantedBy: 'admin@company.com',
+    grantedBy: 'admin@example.com',
   };
   const fresh: GrantRecord = { ...base, grantId: '01912345-6789-7abc-8def-0123456789ab' };
 

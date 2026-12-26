@@ -1,4 +1,3 @@
-// Feature: detection-and-speed, Property 4: The matcher equals the reference model
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import {
@@ -31,8 +30,7 @@ const arbNearMiss = (pattern: string): fc.Arbitrary<string> =>
     return pattern.slice(0, at) + ch + pattern.slice(at + 1);
   });
 
-describe('Property 4: The matcher equals the reference model', () => {
-  /** **Validates: Requirements 2.2, 2.3, 2.4** */
+describe('the matcher equals the reference model', () => {
   it('agrees with the reference on unrelated names', () => {
     fc.assert(
       fc.property(arbToolPattern, arbCatalogToolName, (pattern, name) => {
@@ -42,7 +40,6 @@ describe('Property 4: The matcher equals the reference model', () => {
     );
   });
 
-  /** **Validates: Requirements 2.2, 2.3, 2.4** */
   it('agrees with the reference on names derived from the pattern', () => {
     fc.assert(
       fc.property(
@@ -57,7 +54,6 @@ describe('Property 4: The matcher equals the reference model', () => {
     );
   });
 
-  /** **Validates: Requirements 2.2, 2.3, 2.4** */
   it('a pattern without `*` matches only an equal name, case sensitively', () => {
     fc.assert(
       fc.property(

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NamingGenerator } from './naming.js';
+import { NamingGenerator, isValidRuntimeName } from './naming.js';
 import { ValidationError } from '../errors/index.js';
 
 describe('NamingGenerator', () => {
@@ -14,6 +14,25 @@ describe('NamingGenerator', () => {
 
     it('creates instance with valid stage', () => {
       expect(() => new NamingGenerator('dev')).not.toThrow();
+    });
+  });
+
+  describe('roleName length limit', () => {
+    const naming = new NamingGenerator('dev');
+
+    it('returns a 64-character name unchanged', () => {
+      const configName = 'a'.repeat(41);
+      const name = naming.roleName(configName);
+      expect(name).toBe(`hecaton-dev-${configName}-agent-role`);
+      expect(name).toHaveLength(64);
+    });
+
+    it('throws a ValidationError naming the stage, config, length and limit at 65 characters', () => {
+      const configName = 'a'.repeat(42);
+      expect(() => naming.roleName(configName)).toThrow(ValidationError);
+      expect(() => naming.roleName(configName)).toThrow(
+        `Role name for stage "dev" and config "${configName}" is 65 characters; the IAM limit is 64`,
+      );
     });
   });
 
@@ -85,6 +104,26 @@ describe('NamingGenerator', () => {
       const name = naming.harnessName(configName);
       expect(name).toBe('hecaton_dev_sre_ops_harness');
       expect(name).toMatch(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/);
+    });
+
+    it('runtimeName produces an underscore-delimited name that passes the Runtime pattern', () => {
+      const name = naming.runtimeName(configName);
+      expect(name).toBe('hecaton_dev_sre_ops_runtime');
+      expect(isValidRuntimeName(name)).toBe(true);
+    });
+
+    it('isValidRuntimeName rejects hyphens, a leading digit and names over 48 characters', () => {
+      expect(isValidRuntimeName('hecaton-dev')).toBe(false);
+      expect(isValidRuntimeName('1abc')).toBe(false);
+      expect(isValidRuntimeName('a'.repeat(48))).toBe(true);
+      expect(isValidRuntimeName('a'.repeat(49))).toBe(false);
+      expect(isValidRuntimeName('')).toBe(false);
+    });
+
+    it('spendBudgetName and budgetTopicName produce correct patterns', () => {
+      expect(naming.spendBudgetName()).toBe('hecaton-dev-spend-budget');
+      expect(naming.budgetTopicName()).toBe('hecaton-dev-spend-budget-alerts');
+      expect(naming.lambdaName('budget-trip')).toBe('hecaton-dev-budget-trip');
     });
 
     it('stackName capitalizes first letter of stage', () => {

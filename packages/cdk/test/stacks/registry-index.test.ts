@@ -5,7 +5,7 @@ import { NamingGenerator, REGISTRY_INDEXES } from '@hecaton/core';
 import { SharedInfraStack } from '../../lib/stacks/shared-infra.stack.js';
 
 /**
- * Requirement 11.11: the Agent_Registry table defines every Registry_Index that the registry
+ * The Agent_Registry table defines every Registry_Index that the registry
  * adapter queries.
  *
  * `@hecaton/cdk` cannot import `@hecaton/api`, so this test cannot read the adapter. The link is

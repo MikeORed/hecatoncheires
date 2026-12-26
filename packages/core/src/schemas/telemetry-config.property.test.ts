@@ -4,10 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { arbInvalidTelemetryConfig, arbTelemetryConfig } from '../test-generators/index.js';
 import { parseTelemetryConfig } from './telemetry-config.schema.js';
 
-describe('Property 19: Telemetry config validation', () => {
-  /**
-   * **Validates: Requirements 30.5, 34.2, 34.3, 34.4**
-   */
+describe('telemetry config validation', () => {
   it('accepts every config built only from allowed parts', () => {
     fc.assert(
       fc.property(arbTelemetryConfig, (config) => {
@@ -18,9 +15,6 @@ describe('Property 19: Telemetry config validation', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 30.5, 34.2, 34.3, 34.4**
-   */
   it('rejects every invalid config with an issue path naming the offending entry', () => {
     fc.assert(
       fc.property(arbInvalidTelemetryConfig, ({ config, expectedPath }) => {

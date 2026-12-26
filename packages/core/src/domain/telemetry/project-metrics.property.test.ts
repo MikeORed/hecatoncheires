@@ -47,10 +47,9 @@ function withHoldingClauses(
 
 describe('projectMetrics properties', () => {
   /**
-   * Property 20: Projection emits exactly when enabled and the clause holds
-   * **Validates: Requirements 34.5, 34.10, 34.11, 19.9**
+   * Projection emits exactly when enabled and the clause holds
    */
-  it('Property 20: emits a datum exactly for enabled projections whose clause holds and source is non-null', () => {
+  it('emits a datum exactly for enabled projections whose clause holds and source is non-null', () => {
     fc.assert(
       fc.property(
         arbEnrichedInvocation,
@@ -79,7 +78,7 @@ describe('projectMetrics properties', () => {
     );
   });
 
-  it('Property 20: emits nothing when every projection is disabled', () => {
+  it('emits nothing when every projection is disabled', () => {
     fc.assert(
       fc.property(arbEnrichedInvocation, arbTelemetryConfig, (inv, cfg) => {
         const disabled: TelemetryConfig = {
@@ -94,7 +93,7 @@ describe('projectMetrics properties', () => {
     );
   });
 
-  it('Property 20: a null source gives no datum', () => {
+  it('a null source gives no datum', () => {
     fc.assert(
       fc.property(arbEnrichedInvocation, arbTelemetryConfig, (inv, cfg) => {
         const nullLatency: EnrichedInvocation = { ...inv, latencyMs: null };

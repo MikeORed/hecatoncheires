@@ -120,7 +120,7 @@ describe('AgentRegistryAdapter', () => {
     });
   });
 
-  // Requirement 11.10: the lookup reads the PROFILE#{entityId} rows and queries no index.
+  // The lookup reads the PROFILE#{entityId} rows and queries no index.
   describe('getByProfileArn', () => {
     it('sends the getByProfileEntityId commands for the entity ID in the ARN, with no index', async () => {
       mockClient.send
@@ -555,7 +555,7 @@ describe('AgentRegistryAdapter', () => {
     });
   });
 
-  // Requirement 11.11: the adapter queries only the Registry_Index names in @hecaton/core. The
+  // The adapter queries only the Registry_Index names in @hecaton/core. The
   // @hecaton/cdk test registry-index.test.ts asserts that the registry table defines each of them.
   describe('Registry_Index names', () => {
     it('sends only IndexName values from REGISTRY_INDEXES across every port method', async () => {

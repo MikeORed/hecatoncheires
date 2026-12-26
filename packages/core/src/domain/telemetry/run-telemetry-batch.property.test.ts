@@ -74,10 +74,7 @@ function run(items: readonly Item[]): BatchOutput {
   return runTelemetryBatch({ records: items.map(({ raw }) => ({ raw })) }, lookup, cfg, ctx, NOW);
 }
 
-describe('Property 15: Batch isolation', () => {
-  /**
-   * **Validates: Requirements 14.1, 14.2, 14.4, 14.5, 13.2, 13.7**
-   */
+describe('batch isolation', () => {
   it('equals the in-order concatenation of running each record alone', () => {
     fc.assert(
       fc.property(fc.array(arbItem, { maxLength: 8 }), (items) => {
@@ -92,9 +89,6 @@ describe('Property 15: Batch isolation', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 14.1, 14.2, 14.4, 14.5, 13.2, 13.7**
-   */
   it('removing bad records leaves the results for valid records unchanged', () => {
     fc.assert(
       fc.property(fc.array(arbItem, { maxLength: 8 }), (items) => {
@@ -108,9 +102,6 @@ describe('Property 15: Batch isolation', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 14.1, 14.2, 14.4, 14.5, 13.2, 13.7**
-   */
   it('reports every malformed and unknown-profile record with the matching reason', () => {
     fc.assert(
       fc.property(fc.array(arbItem, { maxLength: 8 }), (items) => {

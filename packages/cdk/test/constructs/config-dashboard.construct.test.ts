@@ -11,8 +11,6 @@ import {
 } from '@hecaton/core';
 import { ConfigDashboard } from '../../lib/constructs/config-dashboard.construct.js';
 
-// Validates: Requirements 1.3, 2.1-2.6, 4.1-4.6, 5.4
-
 const STAGE = 'test';
 const CONFIG = 'sre-ops';
 const naming = new NamingGenerator(STAGE);

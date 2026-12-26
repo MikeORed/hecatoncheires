@@ -4,11 +4,8 @@ import type { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-clo
 import { arbMetricDatum, METRIC_NAMESPACE, type MetricDatumInput } from '@hecaton/core';
 import { CloudWatchMetricEmitterAdapter } from './metric-emitter.adapter.js';
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 9: Request fidelity
+// Request fidelity
 describe('CloudWatchMetricEmitterAdapter request fidelity (property)', () => {
-  /**
-   * **Validates: Requirements 13.1, 13.8**
-   */
   it('uses METRIC_NAMESPACE and sets Timestamp if and only if the datum has one', async () => {
     const arbDatumWithOptionalTimestamp = fc.tuple(
       arbMetricDatum,

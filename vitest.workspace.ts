@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config';
  * - @hecaton/core (packages/core)
  * - @hecaton/api (packages/api)
  * - @hecaton/cdk (packages/cdk)
+ * - @hecaton/examples (packages/examples, the agent tests under agents/)
  * - @hecaton/web (packages/web, no config file of its own)
  *
  * Project entries do not inherit root `test` options, so the shared timeout is
@@ -48,6 +49,10 @@ export default defineConfig({
       {
         extends: './packages/cdk/vitest.config.ts',
         test: { ...cdkShared, name: 'cdk', root: './packages/cdk' },
+      },
+      {
+        extends: './packages/examples/vitest.config.ts',
+        test: { ...shared, name: 'examples', root: './packages/examples' },
       },
       {
         extends: './packages/web/vitest.config.ts',

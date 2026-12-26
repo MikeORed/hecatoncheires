@@ -6,7 +6,7 @@
  *  3. `/api/fleet` with no Authorization header gives 401 from the Rest_Api, not `index.html`.
  *  4. `/api/fleet` with a Machine_Client token gives 200 with a success Envelope.
  *  5. `/assets/does-not-exist.js` gives an error status, not `index.html`.
- *  6. `/` carries the security headers of Requirements 8.2 to 8.4.
+ *  6. `/` carries the security headers of the Web stack's response headers policy.
  *
  * Opt-in only (`HECATON_LIVE=1 HECATON_LIVE_WEB=1 pnpm test:live`). The Web stack is deployed only
  * with `HECATON_LIVE_WEB=1`, so the file is skipped without it. No model spend. Only paths and

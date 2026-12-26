@@ -17,8 +17,6 @@ const fileName = fc.oneof(
 const directories = fc.array(segment, { maxLength: 4 });
 
 describe('live-run-log rule', () => {
-  // Feature: phase-3-1-preflight-hardening, Property 1: The live-run-log rule matches by file name
-  /** **Validates: Requirements 1.1** */
   it('is reported iff the last path segment matches /^\\.live-run-.*\\.log$/', () => {
     fc.assert(
       fc.property(directories, fileName, (dirs, name) => {

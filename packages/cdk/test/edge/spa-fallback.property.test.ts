@@ -3,8 +3,7 @@ import { describe, it } from 'vitest';
 import { spaFallbackSource } from '../../lib/edge/edge-functions.js';
 import { runCloudFrontFunction } from '../support/cloudfront-function.js';
 
-// Feature: operator-ui-hosting, Property 1: The SPA fallback serves index.html exactly for extensionless paths
-// **Validates: Requirements 4.1, 4.2, 4.3**
+// The SPA fallback serves index.html exactly for extensionless paths
 
 const segment = fc.stringMatching(/^[A-Za-z0-9._~%-]{0,8}$/);
 const uriArb = fc
@@ -18,7 +17,7 @@ const queryArb = fc.dictionary(
   { maxKeys: 4 },
 );
 
-describe('Property 1: SPA fallback', () => {
+describe('SPA fallback', () => {
   it('serves index.html exactly when the last segment has no dot', () => {
     const source = spaFallbackSource();
     fc.assert(

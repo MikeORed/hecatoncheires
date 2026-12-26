@@ -4,8 +4,7 @@ import fc from 'fast-check';
 import { GrantShapeRequestSchema } from './grant-shape.request.js';
 import { RearmBreakerRequestSchema } from './rearm-breaker.request.js';
 
-// Feature: cognito-auth-migration, Property 5: Caller-supplied actor fields are rejected
-// **Validates: Requirements 6.5**
+// Caller-supplied actor fields are rejected
 
 const anyValue = fc.anything();
 
