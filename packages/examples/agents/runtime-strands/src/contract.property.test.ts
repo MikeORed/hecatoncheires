@@ -1,5 +1,3 @@
-// Feature: agentcore-runtime-keystone, Property 4: A bad contract names the variable and hides its value
-// **Validates: Requirements 6.4**
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -19,7 +17,7 @@ const breakers: ReadonlyArray<readonly [string, (secret: string) => Array<string
   ['AGENT_SYSTEM_PROMPT', () => [undefined, '']],
 ];
 
-describe('Property 4: a bad contract names the variable and hides its value', () => {
+describe('a bad contract names the variable and hides its value', () => {
   it('accepts the unbroken environment', () => {
     fc.assert(
       fc.property(contractArb, (contract) => {

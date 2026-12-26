@@ -1,12 +1,10 @@
-// Feature: agentcore-runtime-keystone, Property 6: Request parsing rejects bad bodies and unknown labels
-// **Validates: Requirements 6.9, 6.10**
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { contractArb } from './arbitraries.js';
 import { parseRequest } from './request.js';
 
-describe('Property 6: request parsing rejects bad bodies and unknown labels', () => {
+describe('request parsing rejects bad bodies and unknown labels', () => {
   it('rejects every arbitrary JSON value that is not a valid request, without throwing', () => {
     fc.assert(
       fc.property(

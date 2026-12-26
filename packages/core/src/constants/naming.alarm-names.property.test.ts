@@ -1,4 +1,3 @@
-// Feature: detection-and-speed, Property 15: Alarm names follow the pattern and cannot parse as composite names
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { NamingGenerator } from './naming.js';
@@ -14,10 +13,7 @@ const validStage = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/);
 /** Profile labels: lowercase segments, hyphens allowed inside. */
 const validLabel = fc.stringMatching(/^[a-z][a-z0-9-]{0,18}[a-z0-9]$/);
 
-describe('Property 15: Alarm names follow the pattern and cannot parse as composite names', () => {
-  /**
-   * **Validates: Requirements 11.8, 11.9**
-   */
+describe('alarm names follow the pattern and cannot parse as composite names', () => {
   it('speed and tool alarm names match their patterns, never parse as composite names, and never equal a per-profile alarm name', () => {
     fc.assert(
       fc.property(

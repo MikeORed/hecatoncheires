@@ -1,13 +1,3 @@
-// Feature: core-foundation, Property 10: Naming generator produces pattern-conforming resource names
-// Feature: core-foundation, Property 11: Naming generator rejects empty or whitespace-only stage
-// Feature: phase1-infra-completion, Property 1: NamingGenerator methods produce stage-embedded, pattern-conforming names
-// Feature: phase1-infra-completion, Property 2: NamingGenerator methods produce unique names across different methods
-// Feature: tag-consolidation, Property 1: Agent tag set content
-// Feature: tag-consolidation, Property 2: Shared tag set content and exclusions
-// Feature: tag-consolidation, Property 3: No phase key emitted
-// Feature: tag-consolidation, Property 4: Agent CFN round-trip
-// Feature: tag-consolidation, Property 5: Shared CFN round-trip
-
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { NamingGenerator } from './naming.js';
@@ -64,9 +54,7 @@ const validAgentType = fc.constantFrom<AgentType>(
 );
 
 describe('NamingGenerator property tests', () => {
-  // **Validates: Requirements 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.11, 7.12, 7.13, 7.14, 7.15**
-
-  describe('Property 10: Naming generator produces pattern-conforming resource names', () => {
+  describe('naming generator produces pattern-conforming resource names', () => {
     it('roleName matches hecaton-{stage}-{configName}-agent-role', () => {
       fc.assert(
         fc.property(stageAndRoleConfigName, ([stage, configName]) => {
@@ -210,7 +198,7 @@ describe('NamingGenerator property tests', () => {
     });
   });
 
-  describe('Property 11: Naming generator rejects empty or whitespace-only stage', () => {
+  describe('naming generator rejects empty or whitespace-only stage', () => {
     it('throws ValidationError for empty or whitespace-only stage', () => {
       fc.assert(
         fc.property(fc.constantFrom('', ' ', '\t', '\n', '   ', '\t\n'), (stage) => {
@@ -223,8 +211,6 @@ describe('NamingGenerator property tests', () => {
 });
 
 describe('NamingGenerator extension property tests', () => {
-  // **Validates: Requirements 7.1, 7.2, 7.3, 7.4, 7.5**
-
   /**
    * Generator for valid environment names (non-empty alphanumeric + dashes).
    */
@@ -232,7 +218,7 @@ describe('NamingGenerator extension property tests', () => {
     .stringMatching(/^[a-z][a-z0-9-]*[a-z0-9]$/)
     .filter((s) => s.length >= 2 && s.length <= 40);
 
-  describe('Property 1: NamingGenerator methods produce stage-embedded, pattern-conforming names', () => {
+  describe('NamingGenerator methods produce stage-embedded, pattern-conforming names', () => {
     it('appConfigApplicationName matches hecaton-{stage}-platform', () => {
       fc.assert(
         fc.property(validStage, (stage) => {
@@ -325,7 +311,7 @@ describe('NamingGenerator extension property tests', () => {
     });
   });
 
-  describe('Property 2: NamingGenerator methods produce unique names across different methods', () => {
+  describe('NamingGenerator methods produce unique names across different methods', () => {
     it('no two NamingGenerator methods produce the same output for identical inputs', () => {
       fc.assert(
         fc.property(stageAndRoleConfigName, ([stage, configName]) => {
@@ -391,9 +377,7 @@ describe('NamingGenerator extension property tests', () => {
 });
 
 describe('Magic String Cleanup Properties', () => {
-  // **Validates: Requirements 1.3**
-
-  describe('Property 1: Name methods embed projectPrefix', () => {
+  describe('name methods embed projectPrefix', () => {
     it('all resource name methods contain projectPrefix as substring', () => {
       fc.assert(
         fc.property(
@@ -459,11 +443,10 @@ describe('Magic String Cleanup Properties', () => {
   });
 });
 
-describe('Tag Consolidation Properties', () => {
+describe('tag set properties', () => {
   const projectFullName = 'hecatoncheires';
 
-  describe('Feature: tag-consolidation, Property 1: Agent tag set content', () => {
-    // **Validates: Requirements 1.1, 1.9, 6.4, 6.5**
+  describe('agent tag set content', () => {
     it('agentTags returns exactly the four agent keys with correct values', () => {
       fc.assert(
         fc.property(validStage, validConfigName, validAgentType, (stage, configName, agentType) => {
@@ -490,8 +473,7 @@ describe('Tag Consolidation Properties', () => {
     });
   });
 
-  describe('Feature: tag-consolidation, Property 2: Shared tag set content and exclusions', () => {
-    // **Validates: Requirements 1.2, 1.5, 6.1, 6.2, 6.4, 6.5**
+  describe('shared tag set content and exclusions', () => {
     it('sharedTags returns exactly managed and stage, never config or agent-type', () => {
       fc.assert(
         fc.property(validStage, (stage) => {
@@ -512,8 +494,7 @@ describe('Tag Consolidation Properties', () => {
     });
   });
 
-  describe('Feature: tag-consolidation, Property 3: No phase key emitted', () => {
-    // **Validates: Requirements 1.6**
+  describe('no phase key emitted', () => {
     it('no tag method emits a hecatoncheires:phase key', () => {
       fc.assert(
         fc.property(validStage, validConfigName, validAgentType, (stage, configName, agentType) => {
@@ -535,8 +516,7 @@ describe('Tag Consolidation Properties', () => {
     });
   });
 
-  describe('Feature: tag-consolidation, Property 4: Agent CFN round-trip', () => {
-    // **Validates: Requirements 1.3**
+  describe('agent CFN round-trip', () => {
     it('Object.fromEntries of agentTagsToCfn equals agentTags, with matching length', () => {
       fc.assert(
         fc.property(validStage, validConfigName, validAgentType, (stage, configName, agentType) => {
@@ -553,8 +533,7 @@ describe('Tag Consolidation Properties', () => {
     });
   });
 
-  describe('Feature: tag-consolidation, Property 5: Shared CFN round-trip', () => {
-    // **Validates: Requirements 1.4**
+  describe('shared CFN round-trip', () => {
     it('Object.fromEntries of sharedTagsToCfn equals sharedTags, with matching length', () => {
       fc.assert(
         fc.property(validStage, (stage) => {
@@ -572,10 +551,7 @@ describe('Tag Consolidation Properties', () => {
   });
 });
 
-describe('Multi-Profile Identity: Per-profile alarm naming', () => {
-  // Feature: multi-profile-identity
-  // **Validates: Requirements 5.5**
-
+describe('per-profile alarm names', () => {
   /**
    * Generator for valid model binding labels matching ^[a-z][a-z0-9-]*$, 1–30 chars.
    */
@@ -583,7 +559,7 @@ describe('Multi-Profile Identity: Per-profile alarm naming', () => {
     .stringMatching(/^[a-z][a-z0-9-]*$/)
     .filter((s) => s.length >= 1 && s.length <= 30);
 
-  describe('Property 5: Per-profile alarm naming follows pattern', () => {
+  describe('per-profile alarm naming follows pattern', () => {
     it('perProfileAlarmNames.token matches hecaton-{stage}-{configName}-{label}-token-alarm', () => {
       fc.assert(
         fc.property(validStage, validConfigName, validLabel, (stage, configName, label) => {
@@ -673,9 +649,8 @@ describe('Multi-Profile Identity: Per-profile alarm naming', () => {
   });
 });
 
-describe('Phase 3.1-0: boundary policy naming', () => {
-  // Feature: phase-3-1-preflight-hardening, Property 5: The boundary policy name has a fixed shape
-  // **Validates: Requirements 2.1**
+describe('boundary policy naming', () => {
+  // The boundary policy name has a fixed shape
   it('agentBoundaryPolicyName matches hecaton-{stage}-{configName}-agent-boundary', () => {
     fc.assert(
       fc.property(validStage, validConfigName, (stage, configName) => {
@@ -690,9 +665,8 @@ describe('Phase 3.1-0: boundary policy naming', () => {
   });
 });
 
-describe('Phase 3.1: config dashboard names', () => {
-  // Feature: per-config-dashboards, Property 1: Config dashboard names are well formed and distinct
-  // **Validates: Requirements 1.1, 1.5**
+describe('config dashboard names', () => {
+  // Config dashboard names are well formed and distinct
   const dashStage = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/);
 
   it('configDashboardName is well formed and distinct per config name', () => {
@@ -782,9 +756,8 @@ describe('role name guard', () => {
   });
 });
 
-describe('Cognito auth migration: auth names', () => {
-  // Feature: cognito-auth-migration, Property 1: Auth names are valid for every stage
-  // **Validates: Requirements 1.1, 1.4, 7.1**
+describe('auth names', () => {
+  // Auth names are valid for every stage
   const authStage = fc.stringMatching(/^[a-z][a-z0-9]{0,11}(-[a-z0-9]{1,8})?$/);
 
   it('domain prefix, pool name and secret name are valid', () => {

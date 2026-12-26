@@ -1,10 +1,10 @@
 import { URL } from 'node:url';
 
-/** CDK context key that holds the Subscriber_Config (Requirement 21.5). */
+/** CDK context key that holds the Subscriber_Config. */
 export const SUBSCRIBER_CONFIG_CONTEXT_KEY = 'notificationSubscribers';
 
 /**
- * Protocols a Subscriber_Config entry can name (Requirement 21.10). Slack and PagerDuty are
+ * Protocols a Subscriber_Config entry can name. Slack and PagerDuty are
  * reached through an `https` endpoint or an AWS Chatbot integration, which this config does not
  * cover.
  */

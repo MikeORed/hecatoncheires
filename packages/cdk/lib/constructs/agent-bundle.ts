@@ -14,7 +14,7 @@ export interface AgentBundleLocation {
 /**
  * Banner of the ESM bundle. The Strands dependency graph holds CommonJS packages that call
  * `require` (for example `cross-spawn` for `child_process`); a plain ESM bundle fails at load
- * with "Dynamic require ... is not supported" (Zip_Spike, task 1.2).
+ * with "Dynamic require ... is not supported" (found in the Zip_Spike).
  */
 export const AGENT_BUNDLE_BANNER =
   "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);";

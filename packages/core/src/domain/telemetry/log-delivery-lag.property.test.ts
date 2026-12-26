@@ -10,11 +10,9 @@ const msArb = fc.integer({ min: 0, max: 4_000_000_000_000 });
 const timesArb = fc.array(msArb, { maxLength: 30 });
 
 /**
- * Feature: detection-and-speed, Property 11: The lag value is the largest per-record lag, floored at 0
- *
- * **Validates: Requirements 9.1, 9.2, 9.6**
+ * The lag value is the largest per-record lag, floored at 0
  */
-describe('Property 11: log delivery lag is the largest per-record lag, floored at 0', () => {
+describe('log delivery lag is the largest per-record lag, floored at 0', () => {
   it('returns null for an empty list and otherwise max(0, handlerStart - occurredAt) maximised', () => {
     fc.assert(
       fc.property(msArb, timesArb, (start, times) => {

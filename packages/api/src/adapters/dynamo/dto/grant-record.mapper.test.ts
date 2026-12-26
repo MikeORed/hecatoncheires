@@ -85,8 +85,8 @@ describe('expiry-index attributes', () => {
   });
 });
 
-describe('Feature: phase-1-api-package-setup', () => {
-  describe('Property 1: Persistence mapper round-trip', () => {
+describe('grant record mapper properties', () => {
+  describe('persistence mapper round-trip', () => {
     it('for any valid GrantRecord, toPersistence then fromPersistence produces an equivalent object', () => {
       fc.assert(
         fc.property(arbGrantRecord, (grant) => {

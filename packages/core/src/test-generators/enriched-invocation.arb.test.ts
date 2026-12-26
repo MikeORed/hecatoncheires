@@ -38,7 +38,7 @@ describe('arbEnrichedInvocation', () => {
     }
   });
 
-  it('keeps the invariants of the design', () => {
+  it('keeps the record invariants', () => {
     for (const inv of samples) {
       expect(inv.invocationId).toBe(`bedrock:${inv.requestId}`);
       expect(inv.totalTokens).toBe(inv.inputTokens + inv.outputTokens);

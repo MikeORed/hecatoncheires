@@ -147,7 +147,7 @@ export class AgentCoreManagedStack extends AgentConfigStack {
     const naming = new NamingGenerator(stage);
     this.harnessName = naming.harnessName(configName);
 
-    // --- CfnHarness resource creation (task 1.2) ---
+    // --- CfnHarness resource creation ---
 
     // Build model configuration — use the governance-created inference profile ARN
     // (not the raw modelId from the seed) so the agent is forced through it.
@@ -243,7 +243,7 @@ export class AgentCoreManagedStack extends AgentConfigStack {
       exportName: `${id}-harnessArn`,
     });
 
-    // --- Signal channel integration (task 1.3) ---
+    // --- Signal channel integration ---
     if (props.signalChannel) {
       const busChannel = new AgentBusChannel(this, 'SignalChannel', {
         configName,

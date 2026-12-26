@@ -40,8 +40,7 @@ function createTemplate(overrides?: {
 }
 
 // ---------------------------------------------------------------------------
-// Task 9.2: AgentBusChannel construct assertion tests
-// Validates: Requirements 8.4, 8.5, 8.6
+// AgentBusChannel construct assertion tests
 // ---------------------------------------------------------------------------
 
 describe('AgentBusChannel construct', () => {

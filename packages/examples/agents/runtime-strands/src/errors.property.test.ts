@@ -1,5 +1,3 @@
-// Feature: agentcore-runtime-keystone, Property 7: Model errors map to a status without leaking the message
-// **Validates: Requirements 6.12, 6.13**
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -17,7 +15,7 @@ function named(name: string, message: string, cause?: unknown): Error {
   return err;
 }
 
-describe('Property 7: model errors map to a status without leaking the message', () => {
+describe('model errors map to a status without leaking the message', () => {
   it('maps wrapped and plain errors', () => {
     fc.assert(
       fc.property(

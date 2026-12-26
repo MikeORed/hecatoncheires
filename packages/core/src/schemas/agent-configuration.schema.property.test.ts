@@ -1,6 +1,3 @@
-// Feature: multi-profile-identity, Property 2: Duplicate labels are rejected
-// **Validates: Requirements 1.5**
-
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { AgentConfigurationSchema } from './agent-configuration.schema.js';
@@ -12,15 +9,11 @@ import {
 
 describe('AgentConfigurationSchema — Property Tests', () => {
   /**
-   * Property 2: Duplicate labels are rejected
-   *
    * For any modelBindings array containing two or more entries with the same
    * label value, the AgentConfigurationSchema SHALL reject the input with a
    * validation error referencing the duplicate label.
-   *
-   * **Validates: Requirements 1.5**
    */
-  describe('Property 2: Duplicate labels are rejected', () => {
+  describe('duplicate labels are rejected', () => {
     it('rejects any modelBindings array with two or more entries sharing the same label', () => {
       fc.assert(
         fc.property(

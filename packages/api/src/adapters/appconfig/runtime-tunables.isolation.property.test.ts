@@ -38,11 +38,8 @@ function makeClient(contentByProfile: Record<string, string>) {
 
 const arbDistinctNames = fc.tuple(arbConfigName, arbConfigName).filter(([a, b]) => a !== b);
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 5: Requests are targeted and state is isolated per config
+// Requests are targeted and state is isolated per config
 describe('AppConfigRuntimeTunablesAdapter targeting and isolation (property)', () => {
-  /**
-   * **Validates: Requirements 10.1, 10.7**
-   */
   it('targets each config by its own identifiers and keeps values separate', async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -83,9 +80,6 @@ describe('AppConfigRuntimeTunablesAdapter targeting and isolation (property)', (
     );
   });
 
-  /**
-   * **Validates: Requirements 10.1, 10.7**
-   */
   it('does not leak an error recorded for one config into another', async () => {
     await fc.assert(
       fc.asyncProperty(

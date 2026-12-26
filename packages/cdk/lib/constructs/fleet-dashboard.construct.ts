@@ -27,7 +27,7 @@ const PERIOD_SECONDS = 300;
 const PERIOD = cdk.Duration.seconds(PERIOD_SECONDS);
 
 /**
- * Fleet_Dashboard `hecaton-{stage}-fleet` (Requirement 18).
+ * Fleet_Dashboard `hecaton-{stage}-fleet`.
  *
  * Native Bedrock series are selected by `SEARCH`, so new agents appear without a deploy. Custom
  * series are restricted to the stage by the `Stage` dimension. The construct reads no agent stack

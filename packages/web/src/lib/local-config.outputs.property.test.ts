@@ -21,8 +21,7 @@ const arbExtras = fc.dictionary(
   fc.stringMatching(/^SECRET[A-Za-z0-9]{6,12}$/),
 );
 
-// Feature: operator-ui-local, Property 3: Local files carry only the listed outputs
-describe('Property 3: local files carry only the listed outputs', () => {
+describe('local files carry only the listed outputs', () => {
   it('never copies an extra key or value', () => {
     fc.assert(
       fc.property(arbOutputs, arbExtras, (outs, extras) => {

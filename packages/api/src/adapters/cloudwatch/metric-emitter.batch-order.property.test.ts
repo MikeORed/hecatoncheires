@@ -30,11 +30,8 @@ async function emitAndCollect(
   );
 }
 
-// Feature: toolchain-refresh-and-adapter-ports, Property 8: Batching preserves order and content
+// Batching preserves order and content
 describe('CloudWatchMetricEmitterAdapter batch order and content (property)', () => {
-  /**
-   * **Validates: Requirements 13.4, 13.5, 16.3**
-   */
   it('concatenating all requests in order equals the mapped input; empty list sends nothing', async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(arbMetricDatum, { maxLength: 50 }), async (data) => {
@@ -46,9 +43,6 @@ describe('CloudWatchMetricEmitterAdapter batch order and content (property)', ()
     );
   });
 
-  /**
-   * **Validates: Requirements 13.4, 16.3**
-   */
   it(
     'preserves order and content across multiple requests for lists over 1000',
     async () => {

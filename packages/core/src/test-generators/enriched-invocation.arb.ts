@@ -192,7 +192,7 @@ function arbToolUse(hasBody: boolean): fc.Arbitrary<ToolUseFields> {
  *   guardrail ID and the filter types, so the ID is null and the list is empty.
  * - Only `blocked` carries the `guardrail_intervened` stop reason.
  *
- * The design leaves other combinations open, so they are generated too: for example `blocked`
+ * The schema leaves other combinations open, so they are generated too: for example `blocked`
  * without a filter type (a block signalled by the stop reason alone), or a null guardrail ID with a
  * trace.
  */
@@ -223,11 +223,11 @@ function arbOutputBodyFields(outcome: GuardrailOutcome): fc.Arbitrary<OutputBody
 }
 
 /**
- * Arbitrary for a valid Enriched_Invocation v1 (Requirement 29.2), accepted by the strict
+ * Arbitrary for a valid Enriched_Invocation v1, accepted by the strict
  * `EnrichedInvocationSchemaV1`.
  *
- * - Keeps the invariants of the design: `invocationId` is `bedrock:{requestId}`, `totalTokens` is
- *   `inputTokens + outputTokens` (Requirement 29.9), `roleName` follows the agent role naming
+ * - Keeps the record invariants: `invocationId` is `bedrock:{requestId}`, `totalTokens` is
+ *   `inputTokens + outputTokens`, `roleName` follows the agent role naming
  *   pattern, and the output-body fields agree with the guardrail outcome (`arbOutputBodyFields`).
  * - Covers all five guardrail outcomes, null and non-null values of every nullable field,
  *   truncated and complete tool-name lists, and overflowed bodies.

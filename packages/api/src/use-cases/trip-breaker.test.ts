@@ -86,11 +86,11 @@ describe('trip-breaker use-case', () => {
 
       expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
       const [event, correlationId] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
-      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      // Literal strings, not the Source_Constants, so a changed constant fails here
       expect(event.source).toBe('hecatoncheires.api');
       expect(event.detailType).toBe('BreakerTripped');
-      // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
-      // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
+      // The detail fields that existing consumers read, plus envelopeVersion, with their values.
+      // No correlationId is supplied, so the detail has none.
       const preMigrationFields = ['configName', 'roleName', 'alarmName', 'reason', 'timestamp'];
       expect(Object.keys(event.detail).sort()).toEqual(
         [...preMigrationFields, 'envelopeVersion'].sort(),
@@ -107,7 +107,7 @@ describe('trip-breaker use-case', () => {
     });
 
     it('has no SNS dependency and completes with only the base ports', async () => {
-      // The Ops_Bus rule delivers the notification (Requirement 28.1, 28.2). The build
+      // The Ops_Bus rule delivers the notification. The build
       // type-checks this assertion.
       expectTypeOf<BreakerDependencies>().not.toHaveProperty('snsNotifier');
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -179,7 +179,7 @@ describe('trip-breaker use-case', () => {
         trippedAt: expect.any(String),
       });
       expect(deps.operatingPolicy.writePolicy).toHaveBeenCalledOnce();
-      // Requirement 28.3: no notification is sent for this trip, so the failure is logged.
+      // No notification is sent for this trip, so the failure is logged.
       expect(consoleError).toHaveBeenCalledOnce();
       expect(consoleError).toHaveBeenCalledWith('breaker-event-emit-failed', {
         configName: 'test-agent',

@@ -96,8 +96,7 @@ const offsetArb = fc.oneof(
   fc.integer({ min: 1000, max: 86_400_000 }),
 );
 
-describe('Property 9: re-arm restores the ledger state and is idempotent', () => {
-  /** **Validates: Requirements 6.2, 6.5, 6.6, 6.7** */
+describe('re-arm restores the ledger state and is idempotent', () => {
   it('writes policy then sets armed, reports previousState and per-row counts, and repeats identically', async () => {
     await fc.assert(
       fc.asyncProperty(

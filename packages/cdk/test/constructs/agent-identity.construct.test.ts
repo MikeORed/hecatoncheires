@@ -6,7 +6,6 @@ import type { AgentIdentityProps } from '../../lib/constructs/agent-identity.con
 
 // ---------------------------------------------------------------------------
 // AgentCoreMemory floor statements
-// Validates: pre-phase-3-cleanup Requirements 3.1, 3.2, 3.3, 3.4
 //
 // The managed harness calls bedrock-agentcore:DeleteEvent after a guardrail
 // block. Both Memory_Statements (permission boundary and base policy) must
@@ -223,7 +222,7 @@ describe('AgentIdentity permission boundary name', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Runtime_Floor, Guardrail_Condition and Trust_Conditions (agentcore-runtime-keystone 4.x, 5.x)
+// Runtime_Floor, Guardrail_Condition and Trust_Conditions
 // ---------------------------------------------------------------------------
 
 const ACCOUNT = '123456789012';

@@ -15,8 +15,6 @@ import { loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
 
 // ---------------------------------------------------------------------------
 // TelemetryPipeline construct assertion tests
-// Validates: Requirements 13.3, 13.4, 14.6, 14.7, 14.8, 14.9, 14.10, 15.5, 15.6, 15.7, 15.8,
-// 15.1, 15.2, 15.3, 15.4, 15.9, 16.3, 19.3, 19.4, 25.7, 25.8, 25.9, 31.5
 // ---------------------------------------------------------------------------
 
 const STAGE = 'test';
@@ -169,7 +167,7 @@ describe('TelemetryPipeline construct', () => {
     expect(fn.Properties.Environment.Variables).toHaveProperty(EnvVar.ARCHIVE_BUCKET_NAME);
   });
 
-  it('adds no store variables and no DynamoDB write when the table is absent (Requirement 8.4)', () => {
+  it('adds no store variables and no DynamoDB write when the table is absent', () => {
     const fn = Object.values(noArchive.findResources('AWS::Lambda::Function'))[0];
     expect(fn.Properties.Environment.Variables).not.toHaveProperty(
       EnvVar.INVOCATION_STORE_TABLE_NAME,
@@ -179,7 +177,7 @@ describe('TelemetryPipeline construct', () => {
     );
     expect(roleStatements(noArchive).flatMap(actionsOf)).not.toContain('dynamodb:BatchWriteItem');
   });
-  it('sets the store variables and one BatchWriteItem statement on the table ARN only (Requirements 8.4, 10.1, 10.4)', () => {
+  it('sets the store variables and one BatchWriteItem statement on the table ARN only', () => {
     const fn = Object.values(withStore.findResources('AWS::Lambda::Function'))[0];
     const vars = fn.Properties.Environment.Variables;
     expect(vars[EnvVar.INVOCATION_STORE_TABLE_NAME].Ref).toMatch(/^Store/);
@@ -242,7 +240,7 @@ describe('TelemetryPipeline Log_Tap (D103)', () => {
   });
 });
 
-describe('assertLambdaEnvironmentSize (Requirements 1.6, 12.6)', () => {
+describe('assertLambdaEnvironmentSize', () => {
   const limit = TELEMETRY_LIMITS.lambdaEnvironmentMaxBytes;
 
   it('counts the UTF-8 bytes of keys and values', () => {

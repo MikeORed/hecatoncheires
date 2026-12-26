@@ -83,11 +83,9 @@ const invalidLine: fc.Arbitrary<Generated> = fc.record({ junk: fc.string() }).ma
 
 describe('summarizeLines properties', () => {
   /**
-   * Feature: telemetry-store, Property 16: The sizing summary accounts for every line
-   *
-   * **Validates: Requirements 13.3, 13.5**
+   * The sizing summary accounts for every line
    */
-  it('Property 16: lines read = lines used + skipped by reason', () => {
+  it('lines read = lines used + skipped by reason', () => {
     fc.assert(
       fc.property(
         fc.array(fc.oneof(validLine, notJsonLine, unsupportedLine, invalidLine), { maxLength: 40 }),

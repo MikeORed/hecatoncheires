@@ -3,14 +3,11 @@ import fc from 'fast-check';
 
 import { SPEND_BUDGET_CONTEXT_KEY, resolveSpendBudget } from '../../lib/config/spend-budget.js';
 
-// Feature: agentcore-runtime-keystone, Property 10: The Spend_Budget_Key accepts exactly the allowed amounts
-// **Validates: Requirements 9.6**
-
 const allowed = fc.double({ min: 1e-6, max: 1000, noNaN: true });
 const tooBig = fc.double({ min: 1000.0001, max: 1e12, noNaN: true });
 const tooSmall = fc.double({ min: -1e12, max: 0, noNaN: true });
 
-describe('Property 10: The Spend_Budget_Key accepts exactly the allowed amounts', () => {
+describe('the Spend_Budget_Key accepts exactly the allowed amounts', () => {
   it('has the context key spendBudgetUsd', () => {
     expect(SPEND_BUDGET_CONTEXT_KEY).toBe('spendBudgetUsd');
   });

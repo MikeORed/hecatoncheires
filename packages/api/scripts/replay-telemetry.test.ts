@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
- * Replay_Runner test (Requirements 33.7, 33.8). Spawns the script, which imports the built
+ * Replay_Runner test. Spawns the script, which imports the built
  * `@hecaton/core`, so `pnpm build` must run first.
  */
 const SCRIPT = fileURLToPath(new URL('./replay-telemetry.mjs', import.meta.url));

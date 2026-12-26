@@ -4,9 +4,6 @@ import fc from 'fast-check';
 import { validateRuntimeConfig } from '../../lib/config/runtime-config.js';
 import type { RuntimeConfig } from '../../lib/config/runtime-config.js';
 
-// Feature: agentcore-runtime-keystone, Property 2: Runtime_Config validation reports the first invalid field
-// **Validates: Requirements 3.12**
-
 const FIELD_ORDER = [
   'entry',
   'systemPrompt',
@@ -47,7 +44,7 @@ const junk = fc.oneof(
   fc.constant({}),
 );
 
-describe('Property 2: Runtime_Config validation reports the first invalid field', () => {
+describe('Runtime_Config validation reports the first invalid field', () => {
   it('accepts every in-range configuration and returns it unchanged', () => {
     fc.assert(
       fc.property(validConfig, (config) => {

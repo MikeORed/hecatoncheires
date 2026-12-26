@@ -49,9 +49,8 @@ const dimsOf = (datum: MetricDatumInput): Record<string, string> => datum.dimens
 
 const keysOf = (datum: MetricDatumInput): string[] => Object.keys(dimsOf(datum)).sort();
 
-describe('Property 21: Pipeline metrics are once per batch with the batch maximum lag', () => {
+describe('pipeline metrics are once per batch with the batch maximum lag', () => {
   it('emits exactly one SubscriptionLagMs datum with the Stage dimension and the maximum lag for a non-empty batch, and none for an empty one', () => {
-    /** **Validates: Requirements 16.7, 19.1** */
     fc.assert(
       fc.property(inputs, ({ counts, stage, start, durationMs, timestamps }) => {
         const data = buildPipelineMetrics(counts, start, start + durationMs, timestamps, stage);
@@ -73,7 +72,6 @@ describe('Property 21: Pipeline metrics are once per batch with the batch maximu
   });
 
   it('maps each count to one datum per distinct Reason or Sink with exactly the declared dimension keys', () => {
-    /** **Validates: Requirements 16.7, 19.1** */
     fc.assert(
       fc.property(inputs, ({ counts, stage, start, durationMs, timestamps }) => {
         const data = buildPipelineMetrics(counts, start, start + durationMs, timestamps, stage);

@@ -8,10 +8,8 @@ function cfnOutputKey(id: string): string {
   return id.replace(/[^A-Za-z0-9]/g, '');
 }
 
-// Feature: phase-3-drift-and-closeout, Property 7
-// Property 7: The output key helper equals the key CDK writes.
-// **Validates: Requirements 8.1, 8.4**
-describe('Property 7: cfnOutputKey equals the key CDK writes', () => {
+// The output key helper equals the key CDK writes.
+describe('cfnOutputKey equals the key CDK writes', () => {
   // Labels like those used in construct ids: letters, digits and the separators seen in
   // real config labels. Each label must keep at least one alphanumeric character so the
   // logical ID is not empty, and ids must stay unique after stripping.

@@ -190,7 +190,7 @@ function invokeAllows(policy: IamPolicyDocument): IamStatement[] {
   );
 }
 
-describe('revokeShape with duplicate ledger rows (Requirement 3)', () => {
+describe('revokeShape with duplicate ledger rows', () => {
   it("deletes every row with the named row's Grant_Identity and keeps the other identities", async () => {
     const { ledger, writePolicy, revoke } = createHarness([
       ...REPORTS_READS,
@@ -290,7 +290,7 @@ describe('revokeShape with duplicate ledger rows (Requirement 3)', () => {
     });
   });
 
-  describe('legacy duplicate rows with random grant IDs (Requirements 2.11, 3.9)', () => {
+  describe('legacy duplicate rows with random grant IDs', () => {
     it.each([
       { position: 'earliest', index: 0 },
       { position: 'middle', index: 1 },

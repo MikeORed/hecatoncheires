@@ -293,7 +293,7 @@ export class SharedInfraStack extends cdk.Stack {
     );
 
     // IAM — EventBridge PutEvents. No sns:Publish: the notify-breaker rule delivers the
-    // BreakerTripped event to the Notification_Topic (Requirement 28.2).
+    // BreakerTripped event to the Notification_Topic.
     bus.grantPutEventsTo(breakerLambda);
 
     // IAM — PutRolePolicy scoped to agent role pattern
@@ -457,7 +457,7 @@ export class SharedInfraStack extends cdk.Stack {
     );
     bus.grantPutEventsTo(revokeLambda);
 
-    // Metric publication (Requirements 19.3, 19.4): PutMetricData only, restricted to the
+    // Metric publication: PutMetricData only, restricted to the
     // Hecatoncheires namespace. No other cloudwatch action is granted.
     for (const fn of [breakerLambda, grantLambda, revokeLambda]) {
       fn.addToRolePolicy(
@@ -725,7 +725,7 @@ export class SharedInfraStack extends cdk.Stack {
     });
 
     // IAM — EventBridge PutEvents on ops bus. No sns:Publish: the notify-drift rule delivers the
-    // drift.detected event to the Notification_Topic (Requirement 28.2).
+    // drift.detected event to the Notification_Topic.
     bus.grantPutEventsTo(driftLambda);
 
     // --- EventBridge rule on default bus for CloudTrail IAM mutations ---
@@ -789,7 +789,7 @@ export class SharedInfraStack extends cdk.Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
-      // Whole-bucket rule (no prefix filter) so future prefixes are covered (Requirement 20.3).
+      // Whole-bucket rule (no prefix filter) so future prefixes are covered.
       lifecycleRules: [
         {
           id: 'ExpireOverflowObjects',

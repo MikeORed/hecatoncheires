@@ -7,7 +7,6 @@ import { RoleDriftRule } from '../../lib/constructs/role-drift-rule.construct.js
 
 // ---------------------------------------------------------------------------
 // RoleDriftRule construct assertion tests
-// Validates: Requirements 2.1, 2.2, 3.3, 5.1, 5.2, 5.3
 // ---------------------------------------------------------------------------
 
 const STAGE = 'test';

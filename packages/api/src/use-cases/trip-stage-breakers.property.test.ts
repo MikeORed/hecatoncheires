@@ -49,7 +49,7 @@ function makeDeps(rows: Row[]) {
   return { deps, writePolicy, bus: deps.busEmitter.emit as ReturnType<typeof vi.fn> };
 }
 
-describe('Property 11: A budget trip reaches every armed agent and reports every failure', () => {
+describe('A budget trip reaches every armed agent and reports every failure', () => {
   it('tries exactly the armed agents, with the budget name, and reports each failure', async () => {
     await fc.assert(
       fc.asyncProperty(

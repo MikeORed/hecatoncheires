@@ -18,7 +18,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /**
  * Fails synthesis when the Lambda environment exceeds the service limit. The size is the sum of
- * the UTF-8 bytes of every key and value (Requirements 1.6, 12.6).
+ * the UTF-8 bytes of every key and value.
  *
  * @throws Error naming the total, the limit and the largest variable.
  */

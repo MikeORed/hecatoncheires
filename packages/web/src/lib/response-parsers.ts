@@ -54,7 +54,7 @@ export const RevokeResultSchema = z.object({
 });
 export type RevokeResult = z.infer<typeof RevokeResultSchema>;
 
-/** Only the fields the Invocation_View reads (Requirement 10.2) are required. */
+/** Only the fields the Invocation_View reads are required. */
 export const InvocationSchema = z.object({
   invocationId: z.string(),
   requestId: z.string(),

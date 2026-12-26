@@ -24,11 +24,10 @@ const windowArb = fc
 const iso = (offset: number): string => new Date(BASE_MS + offset).toISOString();
 
 /**
- * Property 7: a window read equals the reference model.
- * Validates: Requirements 5.1, 5.2, 6.1, 6.2, 6.8
+ * a window read equals the reference model.
  */
 export function runProperty7(name: string, factory: InvocationRepositoryFactory): void {
-  describe(`Property 7 (window read equals reference model): ${name}`, () => {
+  describe(`window read equals reference model: ${name}`, () => {
     it('matches filter by config and [from, to), sorted by compareInvocations', async () => {
       await fc.assert(
         fc.asyncProperty(

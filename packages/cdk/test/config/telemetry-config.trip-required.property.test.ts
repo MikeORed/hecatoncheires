@@ -4,10 +4,8 @@ import type { TelemetryConfig } from '@hecaton/core';
 import { assertDetectionConfig, loadTelemetryConfig } from '../../lib/config/telemetry-config.js';
 
 /**
- * Property 16 (cdk part): assertDetectionConfig rejects a trip entry when the metrics sink is
+ * assertDetectionConfig rejects a trip entry when the metrics sink is
  * disabled, the TripToolUseCount projection is disabled, or metrics.required is false.
- *
- * **Validates: Requirements 4.7, 16.6**
  */
 const base = loadTelemetryConfig(undefined).value;
 
@@ -53,7 +51,7 @@ function make(
   };
 }
 
-describe('Property 16: A trip entry makes the metrics sink required (cdk)', () => {
+describe('A trip entry makes the metrics sink required (cdk)', () => {
   it('rejects a trip entry with the sink disabled, the projection disabled or required false', () => {
     fc.assert(
       fc.property(

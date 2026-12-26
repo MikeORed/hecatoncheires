@@ -95,13 +95,13 @@ function Write-Done  ($m) { Write-Host "    done: $m" -ForegroundColor Green }
 # reported so a missing resource never aborts the run.
 #
 # stderr is redirected to stdout at the process level (not via PowerShell's
-# 2>&1 merge) so that CLI diagnostics — e.g. an expected ResourceNotFoundException
-# from describe-table — do not trip $ErrorActionPreference = 'Stop'.
+# 2>&1 merge) so that CLI diagnostics, such as an expected ResourceNotFoundException
+# from describe-table, do not trip $ErrorActionPreference = 'Stop'.
 function Invoke-Aws {
   # NOTE: the parameter is CliArgs, not Args. `$Args` is an automatic variable
-  # in PowerShell and cannot be used as a bound parameter name — it silently
-  # binds to zero elements, which made every call run a bare `aws` and report
-  # failure. See the ACTIVE-resources-reported-missing bug.
+  # in PowerShell and cannot be used as a bound parameter name: it silently
+  # binds to zero elements, so every call would run a bare `aws` and report
+  # failure.
   param([string[]]$CliArgs, [switch]$Quiet)
   $prev = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
@@ -306,7 +306,8 @@ if (-not $roleList.Ok) {
 # presence means the delete failed (AppConfig deletion protection) or was skipped. Environments and
 # configuration profiles go first, with the deletion protection check bypassed.
 # The block runs only when the SharedInfra stack is absent or DELETE_FAILED
-# (Requirement 5.4); any other status, or an unknown one, deletes nothing.
+# (a live stack still owns the application); any other status, or an unknown
+# one, deletes nothing.
 Write-Step "AppConfig application: $appConfigApp"
 $appConfigAllowed = ($sharedInfraStatus -eq 'absent') -or ($sharedInfraStatus -eq 'DELETE_FAILED')
 $apps = $null

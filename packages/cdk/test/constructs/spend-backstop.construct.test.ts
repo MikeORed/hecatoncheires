@@ -18,7 +18,7 @@ function synth(spendBudgetUsd?: number): Template {
 const withBudget = synth(3);
 const withoutBudget = synth();
 
-describe('SpendBackstop construct (Requirements 9.1 to 9.4)', () => {
+describe('SpendBackstop construct', () => {
   it('creates a DAILY COST budget with the amount and PublicOnDemandCost', () => {
     withBudget.hasResourceProperties('AWS::Budgets::Budget', {
       Budget: {
@@ -105,7 +105,7 @@ describe('SpendBackstop construct (Requirements 9.1 to 9.4)', () => {
   });
 });
 
-describe('SharedInfraStack without the spendBudgetUsd key (Requirements 9.5, 9.14)', () => {
+describe('SharedInfraStack without the spendBudgetUsd key', () => {
   it('has no budget, no budget topic, no budget-trip Lambda and no output', () => {
     withoutBudget.resourceCountIs('AWS::Budgets::Budget', 0);
     withoutBudget.resourceCountIs('AWS::SNS::Topic', 1);

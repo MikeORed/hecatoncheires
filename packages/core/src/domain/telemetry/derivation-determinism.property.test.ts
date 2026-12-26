@@ -27,10 +27,7 @@ const otherResolution: ProfileResolution = {
   profile: { profileEntityId: 'ffffffffffff', label: 'secondary', modelId: 'other-model' },
 };
 
-describe('Property 9: Derivation is deterministic and the event ID depends only on the request ID', () => {
-  /**
-   * **Validates: Requirements 9.8, 12.3, 29.6**
-   */
+describe('derivation is deterministic and the event ID depends only on the request ID', () => {
   it('derives equal output from the same input twice', () => {
     fc.assert(
       fc.property(arbRawInvocationRecord, ({ record }) => {
@@ -43,9 +40,6 @@ describe('Property 9: Derivation is deterministic and the event ID depends only 
     );
   });
 
-  /**
-   * **Validates: Requirements 9.8, 12.3, 29.6**
-   */
   it('sets invocationId to deriveInvocationId(requestId) regardless of other fields', () => {
     fc.assert(
       fc.property(

@@ -68,7 +68,7 @@ const SNS_PROTOCOL: Record<SubscriberProtocol, sns.SubscriptionProtocol> = {
 
 /**
  * NotificationRouting construct: the single notification path from the Ops_Bus to the
- * Notification_Topic (Requirements 21 and 28).
+ * Notification_Topic.
  *
  * Creates:
  * 1. The Routing_DLQ, an SQS queue with SQS-managed encryption, TLS-only access, and 14-day
@@ -209,9 +209,8 @@ export class NotificationRouting extends Construct {
       }),
     );
 
-    // Subscriber_Config: one subscription per entry, none for an empty list (Requirements 21.4,
-    // 21.8). Parsed here as well as in composeStage, so an invalid entry fails synthesis whoever
-    // constructs the stack (Requirement 21.7).
+    // Subscriber_Config: one subscription per entry, none for an empty list. Parsed here as well
+    // as in composeStage, so an invalid entry fails synthesis whoever constructs the stack.
     for (const entry of parseSubscriberConfig(props.subscribers ?? [])) {
       new sns.Subscription(this, subscriptionId(entry), {
         topic: props.notificationTopic,

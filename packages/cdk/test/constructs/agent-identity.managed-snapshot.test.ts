@@ -4,8 +4,8 @@ import { Template } from 'aws-cdk-lib/assertions';
 
 import { AgentIdentity } from '../../lib/constructs/agent-identity.construct.js';
 
-// Requirement 4.6: the managed boundary and Base_Policy statements do not change.
-// The snapshot file was taken from the code before the Runtime_Floor work (task 4.1).
+// The managed boundary and Base_Policy statements match a stored snapshot, so a change made
+// for another agent type cannot alter the managed statements unnoticed.
 
 function managedStatements(): { boundary: unknown; base: unknown } {
   const app = new cdk.App();

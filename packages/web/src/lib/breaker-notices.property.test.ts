@@ -10,8 +10,8 @@ const arbRow = fc.record({
   rearmable: fc.boolean(),
 });
 
-// Feature: operator-ui-local, Property 7: Breaker notices follow the row
-describe('Property 7: breaker notices', () => {
+// Breaker notices follow the row
+describe('breaker notices', () => {
   it('shows each notice exactly under its condition', () => {
     fc.assert(
       fc.property(arbRow, (row) => {

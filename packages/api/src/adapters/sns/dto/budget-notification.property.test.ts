@@ -7,7 +7,7 @@ const NAME = 'hecaton-itest-spend-budget';
 const nameChar = fc.constantFrom(...'abcxyz019_-'.split(''));
 const wrapped = (message: string) => ({ Records: [{ Sns: { Message: message, Subject: 's' } }] });
 
-describe('Property 12: Foreign notifications trip nothing', () => {
+describe('foreign notifications trip nothing', () => {
   it('ignores generated SNS events that do not contain the name', () => {
     fc.assert(
       fc.property(

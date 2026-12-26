@@ -10,15 +10,11 @@ const arbConfigName = fc
   .filter((s) => s.length >= 2 && s.length <= 40);
 
 /**
- * Property 2: Trust policy correctness per agent type
- *
  * For any valid agentType, the IAM role trust policy SHALL trust exactly the correct
  * service principal (`bedrock-agentcore.amazonaws.com` for managed/runtime, provided ARN
  * for openclaw) and no other principals.
- *
- * **Validates: Requirements 3.4.1, 3.4.2, 3.4.3**
  */
-describe('Property 2: Trust policy correctness per agent type', () => {
+describe('trust policy correctness per agent type', () => {
   const agentTypeArb = fc.constantFrom(
     'agentcore-managed' as const,
     'openclaw' as const,
@@ -67,28 +63,28 @@ describe('Property 2: Trust policy correctness per agent type', () => {
             Action: string | string[];
           }>;
 
-          // Requirement 3.4.3: exactly one statement in the trust policy
+          // Exactly one statement in the trust policy
           expect(statements.length).toBe(1);
 
           const statement = statements[0];
           expect(statement.Effect).toBe('Allow');
 
           if (agentType === 'agentcore-managed' || agentType === 'agentcore-runtime') {
-            // Requirement 3.4.1: trust bedrock-agentcore.amazonaws.com
+            // Trust bedrock-agentcore.amazonaws.com
             expect(statement.Principal).toHaveProperty('Service');
             expect(statement.Principal.Service).toBe('bedrock-agentcore.amazonaws.com');
             // No AWS principal should be present
             expect(statement.Principal).not.toHaveProperty('AWS');
           } else {
             // agentType === 'openclaw'
-            // Requirement 3.4.2: trust the provided externalPrincipalArn
+            // Trust the provided externalPrincipalArn
             expect(statement.Principal).toHaveProperty('AWS');
             expect(statement.Principal.AWS).toBe(externalPrincipalArn);
             // No Service principal should be present
             expect(statement.Principal).not.toHaveProperty('Service');
           }
 
-          // Requirement 3.4.3: no additional principals beyond the one expected
+          // No additional principals beyond the one expected
           const principalKeys = Object.keys(statement.Principal);
           expect(principalKeys.length).toBe(1);
         }
@@ -99,15 +95,11 @@ describe('Property 2: Trust policy correctness per agent type', () => {
 });
 
 /**
- * Property 6: Condition key enforcement on Bedrock actions
- *
  * For any AgentIdentity instance, verify the permission boundary includes condition keys
  * for `bedrock:InferenceProfileArn` and `bedrock:GuardrailIdentifier` on Bedrock inference
  * statements, and that the condition values match the profileArn and guardrailId passed as props.
- *
- * **Validates: Requirements 3.3.2, 3.3.9**
  */
-describe('Property 6: Condition key enforcement on Bedrock actions', () => {
+describe('condition key enforcement on Bedrock actions', () => {
   const agentTypeArb = fc.constantFrom(
     'agentcore-managed' as const,
     'openclaw' as const,
@@ -188,7 +180,7 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
             }>;
 
             // Find statements containing Bedrock inference actions. Invoking
-            // through an inference profile is now split into two boundary
+            // through an inference profile is split into two boundary
             // statements: one scoped to the profile resource(s), one scoped to
             // the backing foundation models and gated by aws:InferenceProfileArn.
             const inferenceStatements = statements.filter((stmt) => {
@@ -260,15 +252,11 @@ describe('Property 6: Condition key enforcement on Bedrock actions', () => {
 });
 
 /**
- * Property 5: Deny-by-default operating policy
- *
  * For any newly created AgentIdentity, verify the operating policy contains exactly one
  * statement: Effect Deny, Action *, Resource *. This ensures the agent is in a deny-all
  * resting state until the platform explicitly modulates its permissions.
- *
- * **Validates: Requirements 3.6.1**
  */
-describe('Property 5: Deny-by-default operating policy', () => {
+describe('deny-by-default operating policy', () => {
   const agentTypeArb = fc.constantFrom(
     'agentcore-managed' as const,
     'openclaw' as const,
@@ -344,13 +332,9 @@ describe('Property 5: Deny-by-default operating policy', () => {
 });
 
 /**
- * Property 8: S3 resource scoping
- *
  * For any permission boundary, verify S3 actions are scoped to `hecaton-*` resources only.
- *
- * **Validates: Requirements 3.3.7, 3.3.8**
  */
-describe('Property 8: S3 resource scoping', () => {
+describe('S3 resource scoping', () => {
   const agentTypeArb = fc.constantFrom(
     'agentcore-managed' as const,
     'openclaw' as const,
@@ -407,7 +391,7 @@ describe('Property 8: S3 resource scoping', () => {
             const hasS3Action = actions.some((action) => s3Actions.includes(action));
 
             if (hasS3Action) {
-              // Requirement 3.3.8: Resource must NOT be '*'
+              // Resource must NOT be '*'
               expect(statement.Resource).not.toBe('*');
 
               // Resource must be an array (not a wildcard string)
@@ -415,7 +399,7 @@ describe('Property 8: S3 resource scoping', () => {
 
               const resources = statement.Resource as string[];
 
-              // Requirement 3.3.7: Every S3 resource must start with 'arn:aws:s3:::hecaton-'
+              // Every S3 resource must start with 'arn:aws:s3:::hecaton-'
               for (const resource of resources) {
                 expect(resource).toMatch(/^arn:aws:s3:::hecaton-/);
               }

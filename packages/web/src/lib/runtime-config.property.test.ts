@@ -29,8 +29,8 @@ const arbConfig = fc
   }));
 const FIELDS = ['stage', 'region', 'userPoolId', 'clientId', 'authDomainUrl', 'apiBasePath'];
 
-// Feature: operator-ui-local, Property 1: parsing accepts exactly the valid configs and names the bad field
-describe('Property 1: runtime config parsing', () => {
+// Parsing accepts exactly the valid configs and names the bad field
+describe('runtime config parsing', () => {
   it('returns a valid config unchanged', () => {
     fc.assert(
       fc.property(arbConfig, (c) => {

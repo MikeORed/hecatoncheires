@@ -8,7 +8,6 @@ import {
 
 // ---------------------------------------------------------------------------
 // Subscriber_Config parser unit tests
-// Validates: Requirements 21.4, 21.5, 21.6, 21.7, 21.8, 21.10
 // ---------------------------------------------------------------------------
 
 const EMAIL = { protocol: 'email', endpoint: 'ops@example.com' } as const;
@@ -29,7 +28,7 @@ function errorOf(raw: unknown): string {
 
 describe('parseSubscriberConfig', () => {
   describe('accepted values', () => {
-    it('returns no entries when the context key is absent (Requirement 21.8)', () => {
+    it('returns no entries when the context key is absent', () => {
       expect(parseSubscriberConfig(undefined)).toEqual([]);
     });
 
@@ -63,7 +62,7 @@ describe('parseSubscriberConfig', () => {
     });
   });
 
-  describe('rejected values (Requirement 21.7)', () => {
+  describe('rejected values', () => {
     it('rejects a string that is not valid JSON', () => {
       const message = errorOf('[{"protocol":"email"');
       expect(message).toContain('Invalid Subscriber_Config (context key notificationSubscribers)');
@@ -211,7 +210,7 @@ describe('parseSubscriberConfig', () => {
     });
   });
 
-  describe('error messages never repeat an endpoint (Requirement 21.6)', () => {
+  describe('error messages never repeat an endpoint', () => {
     const URL_WITH_CREDENTIALS =
       `http://operator:${SENTINEL}@hooks.example.com:8443/notify/${SENTINEL}` +
       `?key=${SENTINEL}#${SENTINEL}`;

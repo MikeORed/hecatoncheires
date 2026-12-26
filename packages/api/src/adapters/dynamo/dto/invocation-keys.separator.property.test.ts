@@ -16,11 +16,8 @@ function attempt(input: { configName: string; requestId: string; occurredAt: str
   }
 }
 
-// Feature: telemetry-store, Property 3: A component with the separator is rejected and names only its field
+// A component with the separator is rejected and names only its field
 describe('buildInvocationKeys separator handling (property)', () => {
-  /**
-   * **Validates: Requirements 2.8**
-   */
   it('rejects a separator in configName or requestId, naming only the field', () => {
     fc.assert(
       fc.property(fc.constantFrom(...fields), withSeparator, clean, (field, bad, good) => {
@@ -41,9 +38,6 @@ describe('buildInvocationKeys separator handling (property)', () => {
     );
   });
 
-  /**
-   * **Validates: Requirements 2.8**
-   */
   it('does not throw when neither component contains the separator', () => {
     fc.assert(
       fc.property(clean, clean, (configName, requestId) => {

@@ -1,7 +1,4 @@
-// Feature: core-foundation, Property 7: Shape resolution rejects unknown shape names
-// Feature: core-foundation, Property 8: Policy assembly preserves every resolved statement once (updated by phase-2-telemetry-pipeline Requirement 2.4)
-// Feature: core-foundation, Property 9: Policy assembly always produces a valid IAM policy structure
-// Feature: multi-profile-identity, Property 4: Policy assembly resolves core-invocation from profile context
+// Policy assembly preserves every resolved statement once
 
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
@@ -40,7 +37,7 @@ const arbPrefix = fc
 
 /**
  * Generates a valid GrantRecord referencing a shape from SHAPE_CATALOG with proper parameters.
- * Note: core-invocation no longer needs parameters — profile ARNs come from context.
+ * Note: core-invocation takes no parameters; profile ARNs come from context.
  */
 const arbValidGrant: fc.Arbitrary<GrantRecord> = fc
   .oneof(
@@ -140,9 +137,7 @@ function withoutLaterDuplicates(statements: IamStatement[]): IamStatement[] {
 }
 
 describe('assemblePolicy property tests', () => {
-  // **Validates: Requirements 5.2, 5.3, 5.4, 3.7**
-
-  describe('Property 7: Shape resolution rejects unknown shape names', () => {
+  describe('shape resolution rejects unknown shape names', () => {
     it('throws ShapeNotFoundError for any unknown shape name', () => {
       fc.assert(
         fc.property(arbUnknownShapeName, (unknownShape) => {
@@ -169,9 +164,8 @@ describe('assemblePolicy property tests', () => {
     });
   });
 
-  // phase-2-telemetry-pipeline Requirement 2.4 replaces the "without deduplication" rule of
-  // core-foundation Requirement 5.4: equal statements now appear once, at their first position.
-  describe('Property 8: Policy assembly preserves every resolved statement once', () => {
+  // Equal statements appear once, at their first position.
+  describe('policy assembly preserves every resolved statement once', () => {
     it('assembled policy equals the individually resolved statements with later duplicates removed', () => {
       fc.assert(
         fc.property(fc.array(arbValidGrant, { minLength: 1, maxLength: 5 }), (grants) => {
@@ -194,7 +188,7 @@ describe('assemblePolicy property tests', () => {
     });
   });
 
-  describe('Property 9: Policy assembly always produces a valid IAM policy structure', () => {
+  describe('policy assembly always produces a valid IAM policy structure', () => {
     it('empty grants produce a valid policy document', () => {
       const policy = assemblePolicy([], SHAPE_CATALOG, defaultContext);
       const result = IamPolicyDocumentSchema.safeParse(policy);
@@ -214,17 +208,13 @@ describe('assemblePolicy property tests', () => {
   });
 
   /**
-   * **Validates: Requirements 6.2, 6.3, 6.4**
-   *
-   * Property 4: Policy assembly resolves core-invocation from profile context
-   *
    * For any non-empty profileArns array in the PolicyAssemblyContext and any core-invocation
    * grant record, assemblePolicy SHALL produce IAM statements whose Resource field contains
    * exactly the profile ARNs from the context. The resulting Resource SHALL be a string when
    * one profile ARN is provided and an array when multiple are provided. For any empty
    * profileArns array, assemblePolicy SHALL produce a deny-all statement.
    */
-  describe('Property 4: Policy assembly resolves core-invocation from profile context', () => {
+  describe('policy assembly resolves core-invocation from profile context', () => {
     /**
      * Generates a valid Bedrock inference profile ARN.
      */
@@ -256,7 +246,7 @@ describe('assemblePolicy property tests', () => {
         grantedBy: partial.grantedBy,
       }));
 
-    // Each core-invocation template statement now expands into two Allow
+    // Each core-invocation template statement expands into two Allow
     // statements: one scoped to the profile ARN(s), and one scoped to the
     // backing foundation models (arn:aws:bedrock:*::foundation-model/*) gated
     // by aws:InferenceProfileArn. These helpers pick out each kind.

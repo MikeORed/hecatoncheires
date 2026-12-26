@@ -115,9 +115,7 @@ const devTemplate = devStacks.template;
 const naming = new NamingGenerator('test');
 
 // ---------------------------------------------------------------------------
-// Task 7.2: AgentConfigStack assertion tests
-// Validates: Requirements 2.1.1, 2.1.2, 2.2.1, 2.2.2, 2.2.3, 2.2.4, 2.3.1,
-//            2.3.3, 2.4.2, 2.5.1, 6.1.1
+// AgentConfigStack assertion tests
 // ---------------------------------------------------------------------------
 
 describe('AgentConfigStack (via TestAgentConfigStack)', () => {
@@ -309,8 +307,7 @@ describe('AgentConfigStack (via TestAgentConfigStack)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 12.3: AgentPolicyModulator integration tests (via TestAgentConfigStack)
-// Validates: Requirements 14.1, 14.2, 14.3
+// AgentPolicyModulator integration tests (via TestAgentConfigStack)
 // ---------------------------------------------------------------------------
 
 describe('AgentPolicyModulator integration (via TestAgentConfigStack)', () => {
@@ -411,10 +408,7 @@ describe('AgentPolicyModulator integration (via TestAgentConfigStack)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 7.3: AgentIdentity assertion tests (via TestAgentConfigStack)
-// Validates: Requirements 3.3.1, 3.3.2, 3.3.3, 3.3.4, 3.3.5, 3.3.6, 3.3.7,
-//            3.3.8, 3.3.9, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.5.1, 3.5.2,
-//            3.5.3, 3.6.1, 3.6.2, 3.7.1, 3.7.2, 6.1.2
+// AgentIdentity assertion tests (via TestAgentConfigStack)
 // ---------------------------------------------------------------------------
 
 describe('AgentIdentity (via TestAgentConfigStack)', () => {
@@ -731,8 +725,7 @@ describe('AgentIdentity (via TestAgentConfigStack)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 9.3: AppConfig Runtime Tunables assertion tests
-// Validates: Requirements 8.1 (AppConfig profile, hosted version, deployment strategy)
+// AppConfig Runtime Tunables assertion tests
 // ---------------------------------------------------------------------------
 
 describe('AppConfig Runtime Tunables (via TestAgentConfigStack)', () => {

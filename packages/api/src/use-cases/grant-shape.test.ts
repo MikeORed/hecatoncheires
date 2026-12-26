@@ -79,8 +79,8 @@ const arbInvalidShapeGrant: fc.Arbitrary<GrantRecord> = fc
     grantedBy,
   }));
 
-describe('Feature: phase-1-api-package-setup', () => {
-  describe('Property 6: Invalid grant rejection without ledger write', () => {
+describe('grantShape', () => {
+  describe('invalid grant rejection without ledger write', () => {
     it('for any GrantRecord failing validateGrant, use-case returns error and putGrantIfAbsent is never called', async () => {
       await fc.assert(
         fc.asyncProperty(arbInvalidShapeGrant, async (grant) => {
@@ -124,7 +124,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     });
   });
 
-  describe('Property 7: Best-effort emission independence (grant-shape)', () => {
+  describe('best-effort emission independence (grant-shape)', () => {
     it('if emit throws, grant-shape use-case still completes successfully', async () => {
       const grant: GrantRecord = {
         grantId: '01912345-6789-7abc-8def-0123456789ab',
@@ -211,11 +211,11 @@ describe('Feature: phase-1-api-package-setup', () => {
 
       expect(deps.busEmitter.emit).toHaveBeenCalledOnce();
       const [event, correlationId] = vi.mocked(deps.busEmitter.emit).mock.calls[0];
-      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      // Literal strings, not the Source_Constants, so a changed constant fails here
       expect(event.source).toBe('hecatoncheires.api');
       expect(event.detailType).toBe('GrantChanged');
-      // The fields of the builder that the core factory replaced, plus envelopeVersion, with their
-      // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
+      // The detail fields that existing consumers read, plus envelopeVersion, with their values.
+      // No correlationId is supplied, so the detail has none.
       const preMigrationFields = [
         'configName',
         'grantId',
@@ -240,7 +240,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     });
   });
 
-  describe('Policy size limit (Requirement 2.7)', () => {
+  describe('Policy size limit', () => {
     it('throws PolicySizeExceededError and writes nothing when assembled policy exceeds 10,240 bytes', async () => {
       // Create a grant with long ARN values that, when accumulated, exceed 10KB
       const longArn = 'arn:aws:s3:::' + 'a'.repeat(200);
@@ -312,7 +312,7 @@ describe('Feature: phase-1-api-package-setup', () => {
     });
   });
 
-  describe('Unknown shapeName abort (Requirement 2.9)', () => {
+  describe('Unknown shapeName abort', () => {
     it('aborts the operation when a grant in the ledger references an unknown shapeName during policy assembly', async () => {
       // The incoming grant is valid (core-invocation)
       const validGrant: GrantRecord = {

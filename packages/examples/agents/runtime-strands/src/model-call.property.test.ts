@@ -1,5 +1,3 @@
-// Feature: agentcore-runtime-keystone, Property 5: Every model call carries the guardrail, the right model and a capped token count
-// **Validates: Requirements 6.6, 6.7, 6.8, 6.11**
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -7,7 +5,7 @@ import { contractArb } from './arbitraries.js';
 import { buildModelCall } from './model-call.js';
 import { parseRequest } from './request.js';
 
-describe('Property 5: every model call carries the guardrail, the right model and a capped token count', () => {
+describe('every model call carries the guardrail, the right model and a capped token count', () => {
   it('holds for every contract and every accepted request', () => {
     fc.assert(
       fc.property(

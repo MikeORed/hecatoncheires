@@ -124,11 +124,11 @@ describe('drift-detect.event handler', () => {
 
       expect(mockDeps.busEmitter.emit).toHaveBeenCalledOnce();
       const [emitted, correlationId] = mockDeps.busEmitter.emit.mock.calls[0];
-      // Literal strings, not the Source_Constants, so a changed constant fails here (Requirement 6.5)
+      // Literal strings, not the Source_Constants, so a changed constant fails here
       expect(emitted.source).toBe('hecatoncheires.drift');
       expect(emitted.detailType).toBe('drift.detected');
-      // The fields of the inline detail before the migration, plus envelopeVersion, with their
-      // values. No correlationId is supplied, so the detail has none (Requirement 6.7).
+      // The detail fields that existing consumers read, plus envelopeVersion, with their values.
+      // No correlationId is supplied, so the detail has none.
       const preMigrationFields = [
         'roleName',
         'modifyingPrincipalArn',
@@ -313,7 +313,7 @@ describe('drift-detect.event handler', () => {
     });
   });
 
-  describe('notification path (Requirement 28)', () => {
+  describe('notification path', () => {
     it('has no SNS dependency: emits drift.detected with only the bus emitter', async () => {
       // The Ops_Bus rule delivers the notification. The build type-checks this assertion.
       expectTypeOf<DriftDependencies>().not.toHaveProperty('snsNotifier');

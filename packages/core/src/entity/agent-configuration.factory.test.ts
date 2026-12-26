@@ -23,13 +23,10 @@ const validInputArb = fc.record({
 
 describe('AgentConfiguration Factory - Property Tests', () => {
   /**
-   * Property 1: Factory produces frozen, equivalent output for valid input
-   * **Validates: Requirements 1.7, 1.8**
-   *
    * For any valid input, the factory returns a frozen object whose fields
    * match the input values (with defaults applied where appropriate).
    */
-  it('Property 1: factory produces frozen, equivalent output for valid input', () => {
+  it('factory produces frozen, equivalent output for valid input', () => {
     fc.assert(
       fc.property(validInputArb, (input) => {
         const result = createAgentConfiguration(input);
@@ -51,13 +48,10 @@ describe('AgentConfiguration Factory - Property Tests', () => {
   });
 
   /**
-   * Property 2: Factory rejects all invalid input with ValidationError
-   * **Validates: Requirements 1.7, 1.8**
-   *
    * For any invalid input (wrong types, missing fields, pattern violations),
    * the factory throws a ValidationError with a non-empty details record.
    */
-  it('Property 2: factory rejects all invalid input with ValidationError', () => {
+  it('factory rejects all invalid input with ValidationError', () => {
     const invalidInputArb = fc.oneof(
       // Empty object
       fc.constant({}),
@@ -130,13 +124,10 @@ describe('AgentConfiguration Factory - Property Tests', () => {
   });
 
   /**
-   * Property 3: GuardrailVersion defaults to DRAFT when omitted
-   * **Validates: Requirements 1.5**
-   *
    * For any valid AgentConfiguration input WITHOUT guardrailVersion,
    * the output has guardrailVersion === 'DRAFT'.
    */
-  it('Property 3: guardrailVersion defaults to DRAFT when omitted', () => {
+  it('guardrailVersion defaults to DRAFT when omitted', () => {
     const inputWithoutGuardrailVersionArb = fc.record({
       configName: arbConfigName,
       agentType: agentTypeArb,

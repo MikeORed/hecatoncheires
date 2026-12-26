@@ -38,8 +38,7 @@ const arbOp: fc.Arbitrary<Op> = fc.oneof(
 
 describe('CachingAgentRegistry properties', () => {
   /**
-   * Property 17: Profile cache behavior
-   * **Validates: Requirements 11.3, 11.4, 11.6, 11.8**
+   * Profile cache behavior
    */
   it('matches a model of TTL caching that never stores null or errors', async () => {
     await fc.assert(

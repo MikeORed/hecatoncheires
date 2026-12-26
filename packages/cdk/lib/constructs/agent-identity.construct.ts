@@ -178,8 +178,8 @@ export class AgentIdentity extends Construct {
         //      `aws:InferenceProfileArn` condition key so the model can only be
         //      reached through the assigned profile.
         // A single wildcard-resource statement with `bedrock:InferenceProfileArn`
-        // does NOT work — that was the cause of "no permissions boundary allows
-        // InvokeModelWithResponseStream" on harness invokes.
+        // does NOT work: with it, harness invokes fail with "no permissions boundary
+        // allows InvokeModelWithResponseStream".
         // See: https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-prereq.html
 
         // 1. Invoke on the assigned inference profile resource(s).

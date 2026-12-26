@@ -4,8 +4,7 @@ import { formatActor } from '@hecaton/core';
 
 import { actorFromClaims } from './actor-from-claims.js';
 
-// Feature: cognito-auth-migration, Property 4: The actor mapper classifies every claim set
-// **Validates: Requirements 6.1, 6.2, 6.3, 6.4**
+// The actor mapper classifies every claim set
 
 const nonEmpty = fc.string({ minLength: 1 });
 const notObject = fc.oneof(

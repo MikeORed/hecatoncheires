@@ -9,7 +9,7 @@ const ENTRY_TOO_LARGE = 'EntryTooLarge';
 
 /**
  * Publishes each Enriched_Invocation to the Ops_Bus as an `InvocationEnriched` event.
- * Idempotent: the same invocations give identical entries (Requirement 30.3). An entry that is too
+ * Idempotent: the same invocations give identical entries. An entry that is too
  * large is reported as `partial` with reason `entry-too-large`, which the use-case does not retry.
  */
 export class OpsEventSinkAdapter implements TelemetrySinkPort {

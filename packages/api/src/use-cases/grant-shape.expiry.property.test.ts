@@ -88,10 +88,9 @@ function createHarness(rows: GrantRecord[]) {
   return { ledger, deps, writePolicy };
 }
 
-describe('grantShape expiry (Property 3)', () => {
+describe('grantShape expiry', () => {
   /**
-   * **Property 3: A grant after expiry takes effect, and a grant over an active row does not**
-   * **Validates: Requirements 2.1, 2.2**
+   * A grant after expiry takes effect, and a grant over an active row does not.
    */
   it('writes a new row and a policy with the capability when every row of the identity is expired', async () => {
     await fc.assert(

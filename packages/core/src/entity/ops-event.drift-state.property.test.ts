@@ -26,9 +26,8 @@ const arbInput: fc.Arbitrary<DriftStateDetectedInput> = fc.record({
 });
 
 describe('createDriftStateDetectedEvent (property)', () => {
-  // Feature: phase-3-drift-and-closeout, Property 6: The drift state event is valid and survives a JSON round trip
-  it('Feature: phase-3-drift-and-closeout, Property 6: the event is valid and equals its JSON round trip', () => {
-    // **Validates: Requirements 3.6**
+  // The drift state event is valid and survives a JSON round trip
+  it('the event is valid and equals its JSON round trip', () => {
     fc.assert(
       fc.property(arbInput, fc.option(fc.string(), { nil: undefined }), (input, correlationId) => {
         const event = createDriftStateDetectedEvent(input, correlationId);
