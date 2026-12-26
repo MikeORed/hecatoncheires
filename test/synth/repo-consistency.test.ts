@@ -90,11 +90,10 @@ describe('Node version agreement', () => {
 });
 
 describe('no remnants of the deprecated runtime', () => {
-  it('no tracked file outside the historical specs references Node 20 runtime names', () => {
+  it('no tracked file references Node 20 runtime names', () => {
     const files = execFileSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf-8' })
       .split('\0')
       .filter((f) => f.length > 0)
-      .filter((f) => !f.startsWith('.kiro/specs/'))
       .filter((f) => !f.startsWith('local/'))
       .filter((f) => f !== 'pnpm-lock.yaml')
       .filter((f) => !f.endsWith('repo-consistency.test.ts'))
@@ -123,8 +122,8 @@ describe('dependency alignment', () => {
     // Direct declarations in api and cdk are exact pins to that same release.
     // Exception: @aws-sdk/util-dynamodb publishes on its own version line, and the client's
     // version does not exist for it. It is pinned exactly to its latest release (3.996.11),
-    // approved by the user (see .kiro/specs/telemetry-store/notes.md, K8). Revisit when it
-    // publishes a version matching the client.
+    // approved by the Owner and tracked as GAP-P3-14. Revisit when it publishes a version
+    // matching the client.
     const OWN_VERSION_LINE: Record<string, string> = { '@aws-sdk/util-dynamodb': '3.996.11' };
     const [only] = [...versions];
     for (const pkg of ['api', 'cdk']) {

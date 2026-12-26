@@ -20,8 +20,8 @@
   Earlier stamp: f7120de8d7919ab3da8cd4c43a5fc8cd0fa4d684 plus the
   cognito-auth-migration working tree (user pool and machine client secret steps).
   Earlier stamp: 4b915781edb0b785575de39f89ec2228e2d53233
-  (short: 4b91578 — "docs(.initial-planning): refactor phase sequencing and
-  keystone validation strategy")
+  (short: 4b91578, the docs commit that refactored the phase sequencing and the
+  keystone validation strategy).
 
   As the retained-resource set changes over time, extend the
   $RetainedResources / cleanup steps below and bump the commit stamp.

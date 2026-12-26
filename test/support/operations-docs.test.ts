@@ -12,6 +12,7 @@ import {
   countResources,
   extractDefinedTerms,
   findIdReferences,
+  findPlanningPaths,
   formatFailures,
   githubSlug,
   headingSlugs,
@@ -430,5 +431,49 @@ describe('checkSecrets key patterns', () => {
       'AKIAABCDEFGHIJKLMNOP\nASIAABCDEFGHIJKLMNOP\neyJhbGciOiJIUzI1NiIsInR5cCI6\nAWS_SECRET_ACCESS_KEY';
     expect(checkSecrets('f.md', text).map((f) => f.line)).toEqual([1, 2, 3, 4]);
     expect(checkSecrets('f.md', 'AKIA is a prefix')).toEqual([]);
+  });
+});
+
+describe('findPlanningPaths', () => {
+  // Built at runtime, so the repository's own planning path check does not see them.
+  const initial = ['.initial', 'planning'].join('-');
+  const phase3 = ['.phase3', 'planning'].join('-');
+  const specs = ['.kiro', 'specs'].join('/');
+  const specsBackslash = ['.kiro', 'specs'].join('\\');
+  const specsJson = ['.kiro', 'specs'].join('\\\\');
+
+  it('reports each planning and spec path with its line and the text found', () => {
+    const text = [
+      'no path here',
+      `see ${initial}/architecture.md and ${phase3}/plan.md`,
+      `fixtures in ${specs}/x/fixtures`,
+      `a Windows path ${specsBackslash}\\x`,
+      `"prompt": "look in ${specsJson}\\\\x"`,
+    ].join('\r\n');
+    expect(
+      findPlanningPaths('.kiro/hooks/h.json', text).map((f) => `${f.line}:${f.reference}`),
+    ).toEqual([
+      `2:${initial}`,
+      `2:${phase3}`,
+      `3:${specs}`,
+      `4:${specsBackslash}`,
+      `5:${specsJson}`,
+    ]);
+    expect(findPlanningPaths('f.md', `${specs}/`)[0]).toEqual({
+      file: 'f.md',
+      line: 1,
+      kind: 'planning-path',
+      reference: specs,
+    });
+  });
+
+  it('ignores the names without the planning or spec folder form', () => {
+    const text = [
+      'docs/product/architecture.md',
+      'initial planning and the phase3 plan',
+      '.kiro/steering/tech.md',
+      'specs/ and kiro/specs without the dot',
+    ].join('\n');
+    expect(findPlanningPaths('f.md', text)).toEqual([]);
   });
 });

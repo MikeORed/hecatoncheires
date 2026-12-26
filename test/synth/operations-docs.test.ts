@@ -22,6 +22,7 @@ import {
   countResources,
   extractDefinedTerms,
   findIdReferences,
+  findPlanningPaths,
   formatFailures,
   headingSlugs,
   headroomCells,
@@ -100,6 +101,25 @@ function termCheckFiles(paths: readonly string[]): string[] {
       !p.startsWith(SPEC_DIR) &&
       (/^(?:packages|test|scripts)\/.*\.(?:ts|tsx|mjs|js|ps1)$/.test(p) ||
         /^docs\/(?:operations|product)\/.*\.md$/.test(p)),
+  );
+}
+
+/**
+ * Files that must name no planning or spec path: the Code_Tree, every file under `test/` and
+ * `scripts/`, the workflow and hook files, the README, the docs and the steering files.
+ */
+function planningPathFiles(paths: readonly string[]): string[] {
+  return paths.filter(
+    (p) =>
+      !p.startsWith(SPEC_DIR) &&
+      (/^packages\/.*\.(?:ts|tsx|mjs|js|ps1)$/.test(p) ||
+        p.startsWith('test/') ||
+        p.startsWith('scripts/') ||
+        p.startsWith('.github/') ||
+        p.startsWith('.kiro/hooks/') ||
+        p === 'README.md' ||
+        /^docs\/.*\.md$/.test(p) ||
+        /^\.kiro\/steering\/[^/]+\.md$/.test(p)),
   );
 }
 
@@ -520,6 +540,18 @@ describe('Doc_Reference_Check (operations documents)', () => {
     expect(files).toContain(LIMITS);
     const uses = files.flatMap((file) => extractDefinedTerms(file, read(file)));
     expect(formatFailures(checkDefinedTerms(uses, defined))).toBe('');
+  });
+
+  it('names no planning or spec path in the code, tests, scripts, CI, hooks, docs or steering', () => {
+    const files = planningPathFiles(paths);
+    expect(files).toContain('README.md');
+    expect(files).toContain('.kiro/hooks/generate-pr-description.json');
+    expect(files).toContain('scripts/cleanup-retained-resources.ps1');
+    expect(files).toContain('test/synth/repo-consistency.test.ts');
+    expect(files).toContain('.kiro/steering/structure.md');
+    expect(files.some((f) => f.startsWith('.github/workflows/'))).toBe(true);
+    const failures = files.flatMap((file) => findPlanningPaths(file, read(file)));
+    expect(formatFailures(failures)).toBe('');
   });
 
   it('holds exactly the five product documents in docs/product', () => {

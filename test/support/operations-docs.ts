@@ -16,7 +16,8 @@ export type ReferenceKind =
   | 'code-constant'
   | 'headroom'
   | 'coverage'
-  | 'defined-term';
+  | 'defined-term'
+  | 'planning-path';
 
 export interface DocFailure {
   /** Repo-relative path with forward slashes. */
@@ -380,6 +381,32 @@ export function checkDefinedTerms(
       reference: use.term,
     });
   }
+  return failures;
+}
+
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The planning folders and the spec folder, with `/` or `\` (also JSON-escaped) as the spec
+ * folder separator. Built from segments so this source names none of them.
+ */
+const PLANNING_PATH = new RegExp(
+  [
+    escapeRegExp(['.initial', 'planning'].join('-')),
+    escapeRegExp(['.phase3', 'planning'].join('-')),
+    `${escapeRegExp('.kiro')}[\\\\/]+specs`,
+  ].join('|'),
+  'g',
+);
+
+/** One failure per path under the Planning_Docs or the spec folder, on its line. */
+export function findPlanningPaths(file: string, text: string): DocFailure[] {
+  const failures: DocFailure[] = [];
+  text.split(/\r?\n/).forEach((lineText, index) => {
+    for (const m of lineText.matchAll(PLANNING_PATH)) {
+      failures.push({ file, line: index + 1, kind: 'planning-path', reference: m[0] });
+    }
+  });
   return failures;
 }
 

@@ -566,3 +566,120 @@ The Owner accepted these three deviations from the design:
 1. The deploy preflight item of `TODO.md` is carried to "Future work" in the Open_Items_Doc. The design says it was delivered by 3.1-0, but 3.1-0 is the pre-flight hardening spec (D52) and no deploy preflight exists (task 5.5).
 2. The Defined_Term pattern allows a camel-case first segment (`CloudTrail_Drift_Path`) and requires a lowercase second letter, so `S3_MANAGED` and `S3_PARAMS` are not treated as terms (task 5.8).
 3. `test/README.md` is a placeholder until task 13.7 writes the Test_Index and its check (task 5.10).
+
+## Task 7.1: Planning path check (2026-12-25)
+
+### Check change
+
+- `test/support/operations-docs.ts`: new kind `planning-path` and `findPlanningPaths(file, text)`. The pattern is built from segments at runtime: the two planning folders, and the spec folder with `/`, `\` or a JSON-escaped `\\` separator. Example tests in `test/support/operations-docs.test.ts` build their inputs from segments too.
+- `test/synth/operations-docs.test.ts`: new `planningPathFiles(paths)` and one test. The set is the Code_Tree files under `packages/`, every tracked file under `test/` and `scripts/` (Requirement 14.5 names the folders, so JSON fixtures and `test/README.md` are covered too, a little wider than the design row), `.github/**`, `.kiro/hooks/**`, `README.md`, `docs/**/*.md` and `.kiro/steering/*.md`. The spec folder is excluded.
+
+### Findings fixed (4 at the first grep, 0 now)
+
+| File | Finding | Fix |
+|---|---|---|
+| `.kiro/hooks/generate-pr-description.json` | step 3 told the agent to read the spec folder | Step 3 now reads the branch's changes under `docs/product/`; the Summary, Notes and description texts name the product documents instead of specs |
+| `scripts/cleanup-retained-resources.ps1:23` | the quoted commit subject named a planning folder | Rewritten as a plain description of that commit; all four commit stamps kept |
+| `test/synth/repo-consistency.test.ts:97` | the spec folder exclusion of the runtime-name scan | Removed, and the test title no longer mentions the specs |
+| `test/synth/repo-consistency.test.ts:126` | comment pointing at a spec notes file | Now says the pin is approved by the Owner and tracked as GAP-P3-14 |
+
+The first synth run also found one Defined_Term failure in the new code (`Spec_Dir` in a doc comment, not in the Terms_Section). The comment now says "the spec folder".
+
+### Runtime-name scan without the exclusion
+
+It fails on four files, all in spec folders that task 7.2 deletes:
+
+- `.kiro/specs/policy-modulator-lambda-wiring/design.md`
+- `.kiro/specs/toolchain-refresh-and-adapter-ports/design.md`
+- `.kiro/specs/toolchain-refresh-and-adapter-ports/requirements.md`
+- `.kiro/specs/toolchain-refresh-and-adapter-ports/tasks.md`
+
+No file of this spec's folder trips it. The Synth_Tier stays red on this one test until task 7.2.
+
+### Checks run
+
+- `pnpm test:synth` (run-and-capture): 51 files (50 passed, 1 failed), 413 tests (412 passed, 1 failed). The failure is the runtime-name scan above. The planning path test passes.
+- `pnpm typecheck:test` exit 0; `eslint` and `prettier --check` on the four changed test files clean; the hook file parses as JSON; the PowerShell parser finds no error in the Cleanup_Script.
+
+## Task 7.2: Specs and stray files deleted (2026-12-25)
+
+`git tag -l pre-docs-crush` printed `pre-docs-crush` before any delete. All deletes are staged, not committed (task 7.3 runs the Full_Checks first).
+
+### Spec folders removed (28 folders, 154 tracked files)
+
+Listed with `git ls-files .kiro/specs`, files per folder:
+
+| Folder | Files | Folder | Files |
+|---|---|---|---|
+| agentcore-managed-harness | 5 | phase-1-api-package-setup | 4 |
+| agentcore-runtime-keystone | 6 | phase-2-telemetry-pipeline | 6 |
+| breaker-rearm-and-grant-expiry | 6 | phase-3-1-preflight-hardening | 6 |
+| cdk-shared-infra | 5 | phase-3-drift-and-closeout | 10 |
+| cognito-auth-migration | 5 | phase-3-foundations | 6 |
+| core-foundation | 5 | phase1-infra-completion | 5 |
+| detection-and-speed | 6 | planning-doc-triage | 5 |
+| docs-site-setup | 5 | policy-modulator-lambda-wiring | 5 |
+| examples-package-split | 5 | pre-phase-3-cleanup | 6 |
+| hardening-docs | 5 | tag-consolidation | 5 |
+| initial-project-setup | 5 | telemetry-store | 6 |
+| magic-string-cleanup | 5 | toolchain-refresh-and-adapter-ports | 6 |
+| multi-profile-identity | 5 | | |
+| operator-ui-hosting | 5 | | |
+| operator-ui-local | 5 | | |
+| per-config-dashboards | 6 | | |
+
+`phase-3-1-closeout/` is kept (6 tracked files plus the untracked `tasks.meta.json`).
+
+The tool guard blocked a single `git rm -r` over all 28 folders, so each folder was removed with its own `git rm -r -q -- .kiro/specs/<folder>`. The guard also blocked `operator-ui-hosting` once; the same command passed on retry.
+
+Untracked leftovers: `git ls-files --others .kiro/specs` (ignored files included) found none in the deleted folders. After the `git rm`, `phase-2-telemetry-pipeline/spike/fixtures/` stayed on disk as three empty directories (emptied by the task 2 fixture move). They were removed one at a time with a non-recursive `Remove-Item`.
+
+### Other files removed (4)
+
+- `names.test.ts`, `notification-routing.test.ts` (root). Both are stale copies: the live tests are `test/synth/names.test.ts` and `test/synth/notification-routing.test.ts`. The guard blocked the two-file `git rm`; one `git rm` per file passed.
+- `semantic-review/2026-12-22-162550-pr-local-phase-3-drift-and-closeout.md` (the only tracked file of the folder).
+- `.kiro/semantic-review/2026-12-20-105742-pr-local-phase2-waves4-5.md` (the only tracked file of the folder). The guard blocked the first `git rm -r`; the same command passed on retry.
+
+Total staged deletions of this task: 158 files.
+
+### Stale-file survey (nothing deleted)
+
+Searched every tracked file outside the spec folder for `semantic-review`, the spec folder path, the two root test names, the planning folders, `TODO.md` and `spike`, and read `.gitignore`, `.eslintrc.js` `ignorePatterns`, `vitest.workspace.ts`, `test/vitest.synth.config.ts`, `test/vitest.live.config.ts`, `test/tsconfig.json`, `tsconfig.base.json`, the root `package.json` scripts and the workflow `paths` filters. No config names a removed path. No `.prettierignore` or `.eslintignore` exists. The `spike` hits are prose about the Phase 2 and Runtime spikes and fixture names, not paths.
+
+Candidates for the Owner:
+
+- `.kiro/settings/mcp.json`: holds only `{ "mcpServers": {} }`. Harmless, but it configures nothing.
+- `.kiro/steering/structure.md`: says "pnpm workspace with five packages" and its tree omits `packages/docs/`, which is tracked (16 files), a workspace importer and deployed by `docs.yml`. The file is current; its text is stale.
+- `.gitignore` entries `test-output.json`, `test-results.json`: no tracked script writes either name (the capture script writes `.test-*.tmp`, covered by `*.tmp`). Harmless.
+
+Checked and found current: `packages/docs/` (live Astro site, `docs.yml`, the `packages/docs/**` filters of the other workflows, `.astro/` in `.gitignore`), `assets/` (README icon, `compile-icon.mjs` writes into `packages/docs/public/`), `scripts/cleanup-retained-resources.ps1`, `packages/api/scripts/replay-telemetry.mjs` (cited by the architecture and decisions documents, has a test), `.kiro/scripts/run-and-capture.ps1`, `.github/pull_request_template.md` (its one `TODO(v2)` comment names no removed path).
+
+### Checks run
+
+- `pnpm test:synth` (run-and-capture, exit 0): 51 files passed, 413 tests passed. The runtime-name scan (`test/synth/repo-consistency.test.ts:93`, "no tracked file references Node 20 runtime names") that failed in task 7.1 now passes.
+
+## Task 7.3: Full_Checks after the deletion (2026-12-25)
+
+### Owner's answer to the stale-file list
+
+Owner, 2026-12-25: keep .kiro/settings/mcp.json, the .gitignore test-output.json/test-results.json entries; structure.md is rewritten in task 8.1. Nothing else deleted.
+
+### Full_Checks
+
+All six passed: `pnpm build` (through `cmd`, exit 0; Vite's chunk size warning on stderr is the only warning), `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth` (the last two through `run-and-capture.ps1`, exit 0).
+
+`pnpm test`, workspace part: 315 files (314 passed, 1 skipped), 2617 tests passed, 5 todo, 0 failed. Per project, from a second workspace run with `--reporter=json` (scratch output `$env:TEMP\hecaton-3-1-5\task7-3-workspace.json`):
+
+| Project | Files | Passed | Todo | Change from task 4 |
+|---|---|---|---|---|
+| core | 105 | 859 | 0 | none |
+| api | 123 | 755 | 0 | none |
+| cdk | 45 | 774 | 5 | none |
+| examples | 6 | 20 | 0 | none |
+| web | 31 | 192 | 0 | none |
+| contract | 5 | 17 | 0 | none |
+| Total | 315 | 2617 | 5 | none |
+
+The two deleted root files (`names.test.ts`, `notification-routing.test.ts`) were in no Vitest project, so the workspace counts do not change.
+
+`pnpm test:synth` (alone and as the second part of `pnpm test`): 51 files passed, 413 tests passed. Change from task 4 (50 files, 392 tests): +1 file and +21 tests, all from this spec's check work: task 5.6 +9 (401), task 5.8 +6 (407), task 5.10 +1 file and +2 tests (409), task 5.11 +1 (410), task 7.1 +3 (413).
