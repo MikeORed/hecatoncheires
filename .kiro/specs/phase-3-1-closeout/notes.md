@@ -1157,3 +1157,34 @@ Git does not store renames; it infers them from similarity. A pure-rename commit
 
 - `pnpm typecheck:test`, `pnpm lint`, `pnpm format:check`: exit 0.
 - `pnpm test:synth` (run-and-capture, exit 0): 54 files, 454 passed (448 + 5 examples + 1 wiring test).
+
+## Task 14: Full_Checks before the live run (2026-12-25)
+
+### Working tree and Rollback_Tag
+
+- HEAD: `2f16a9aa8c2ee994f67f439283f594debd58f803` ("Add permanent spec reference check (D118)").
+- `git status --short` before the checks: only `.kiro/specs/phase-3-1-closeout/tasks.md` (modified) and `tasks.meta.json` (untracked). The same after the checks.
+- `git ls-remote --tags origin pre-docs-crush` (read only, exit 0): printed nothing. `git ls-remote --tags origin` lists no tag at all. The Rollback_Tag is not on origin yet. The local tag `pre-docs-crush` still points at `dbea2f9fb01b4987dfb5088fcc173e1d6fd726fb`. The Owner's `git push origin pre-docs-crush` is still to be run.
+
+### Full_Checks
+
+All six passed on `2f16a9a`:
+
+- `pnpm build` (through `cmd`, `$LASTEXITCODE` 0). Vite's chunk size warning is the only warning.
+- `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`: exit 0.
+- `pnpm test` (run-and-capture, exit 0). Workspace part: 315 files (314 passed, 1 skipped), 2617 passed, 5 todo, 0 failed. Synth part: 54 files, 454 passed.
+- `pnpm test:synth` (run-and-capture, exit 0): 54 files, 454 passed.
+
+Per project, from a second workspace run with `--reporter=json` (`$env:TEMP\hecaton-3-1-5\task14-workspace.json`, exit 0):
+
+| Project | Files | Passed | Todo | Change from task 13.6 |
+|---|---|---|---|---|
+| core | 105 | 859 | 0 | none |
+| api | 123 | 755 | 0 | none |
+| cdk | 45 | 774 | 5 | none |
+| examples | 6 | 20 | 0 | none |
+| web | 31 | 192 | 0 | none |
+| contract | 5 | 17 | 0 | none |
+| Total | 315 | 2617 | 5 | none |
+
+Synth_Tier: 54 files, 454 passed, equal to task 13.8 (448 at task 13.6 plus the 6 Checks of task 13.8). Every count equals the expected values.
