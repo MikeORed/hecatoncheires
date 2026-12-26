@@ -900,3 +900,29 @@ Commands of design section 10 (the workspace file is the right config for the co
 | `pnpm exec vitest run --config vitest.workspace.ts --project contract` | `$env:TEMP\hecaton-3-1-5\contract-before.json` | 5 | 17 | 0 | 0 |
 
 Synth 445 equals task 12. The 51 synth files are the 14 under `test/synth/` and the 37 Support_Tests. Contract 17 against 14 inventory rows: the `it.each` in `api-rewrite.contract.test.ts` expands.
+
+## Task 13.2: Check_Map verifier (2026-12-25)
+
+### Tool
+
+`tools/check-map-verify.mjs <check-map.md> <checks-before.jsonl> <checks-after.jsonl>` (Node ESM, no dependency). A Check's identity is `file > path... > title`, and a row's identity is its file cell joined to its path-and-title cell with ` > `, so a title that contains ` > ` still matches. Rows come from every table in `check-map.md` with the seven-column header. A cell may be one code span, and `\|` is a literal pipe.
+
+Failures (exit 1), the five of design section 10:
+
+1. An old Check absent from the table, or named by more rows than the old inventory holds it. An identity that the inventory holds n times (two `it` calls with the same title) takes n rows.
+2. A new Check named in the table that is not in the new inventory.
+3. A `no-successor` row with an empty Reason, or no `yes` (word match, any case) in Approved.
+4. A `merged` new Check named by fewer than two distinct old Checks.
+5. A row with an old or new file under `test/live/` whose guard sets differ. `guards` from the inventory already holds the enclosing `describe` guards. Each guard is whitespace-collapsed, with spaces next to brackets and trailing commas before a closing bracket dropped, so a Prettier reflow compares equal. The sets are compared sorted.
+
+Deviation: the verifier also fails on rows it cannot judge. These are an unknown Kind, an old Check not in the old inventory, a successor row with an empty New cell, a `no-successor` row with a New cell, a new Check named by both `merged` and other rows, and a new Check that several old Checks name without Kind `merged` (an unflagged merge would make the 17.6 count wrong).
+
+Warnings (no failure): new Checks that no row names, and identities held more than once in an inventory. Exit 2 is a usage, read or parse error. The summary prints the row count per Kind, each merged group with its old Checks and the duplicates it removes, and each `no-successor` row with its reason and approval.
+
+### Self-test
+
+Scratch script `$env:TEMP\hecaton-3-1-5\check-map-selftest\selftest.mjs` writes a seven-Check old inventory, a six-Check new inventory and a map per case. Each fail case must report its own condition as the only problem. 11 of 11 cases gave the expected exit code and message.
+
+- Pass (exit 0). Same, renamed, moved, a two-row merge and an approved `no-successor` row, with backtick cells, an escaped `\|` in a title, a live guard reflowed over three lines, and a live Check with two guards in the other order. The extra new Check is printed as a warning.
+- Fail (exit 1), one case each. An old Check absent, an old Check named twice, a misspelled new file, a `no-successor` row with no reason, a `no-successor` row with `pending` in Approved, a merged new Check with one old Check, and a live Check that gained `!isLiveWebEnabled(process.env)`. Also an unknown Kind and two `moved` rows pointing at one new Check.
+- Usage error (exit 2): one argument.
