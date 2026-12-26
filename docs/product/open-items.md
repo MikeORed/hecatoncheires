@@ -102,6 +102,20 @@ When an item closes, delete its row and the references to its ID, and record the
 | GAP-P3-79 | A live teardown leaves the log groups of the CDK custom-resource Lambdas (`/aws/lambda/Hecaton-Itest-SharedInfra-AWS...` and `/aws/lambda/Hecaton-Itest-Web-Custom...`, 13 after one load run). The cleanup report of the live global teardown lists only the platform Lambda log groups | CDK custom-resource providers create Lambdas whose log groups are created on first run and are not CloudFormation resources. | The live teardown deletes `/aws/lambda/Hecaton-{Stage}-*` log groups too, or the stage sets a log retention. | Open. They are deleted by hand; [live-tier-run.md](../operations/runbooks/live-tier-run.md) names them in its Recover section. | - |
 | GAP-P3-80 | `cdk synth` run by the live global setup can fail with `EPERM` when it renames an asset folder in `packages/examples/cdk.out`, while the IDE keeps `cdk lsp` processes on that folder | Seen once, on a load run attempt with no deploy and no cost; the retry passed. The cause is not proven. | The next `EPERM` in `cdk.out`, or a CI run that fails the same way. | Open. | - |
 | GAP-P3-81 | `aws service-quotas list-aws-default-service-quotas` ended the agent shell session twice, so the Default column of the quota inventory was not read from the account. Defaults come from the service pages | The cause was not found. The applied list worked. | A second read of the default list, from a shell where it works. | Open. | - |
+| GAP-P3-82 | `zod` 3.25.76: high advisory GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized constrained collections) | `zod` is a direct runtime dependency of `@hecaton/core`, `@hecaton/api` and `@hecaton/web`, and the API handlers validate request bodies with it. The audit path is `packages/api > zod`. The patch (`>=4.6.6`) is outside the 3.x major, and core, api and web stay on zod 3 (D117). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-83 | `brace-expansion` 1.1.16 and 2.1.2: high advisories GHSA-6j4f-fj2g-mc7p, GHSA-mh99-v99m-4gvg, GHSA-qhr7-859c-m2p7 and GHSA-rgw5-rvv9-x895 (denial of service on crafted brace patterns) | Transitive through `minimatch` under the root `eslint` and `@typescript-eslint/eslint-plugin`, which run at lint time only. Both installed majors have a patch (`>=1.1.20` and `>=2.1.6` cover all four). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-84 | `cross-spawn` 7.0.6: critical advisory GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files) and high advisories GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f | Transitive through the root `eslint`, which runs at lint time only. The advisories concern Windows, the development platform. The installed major has a patch (`>=7.1.1` covers all three). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-85 | `js-yaml` 4.3.0: high advisories GHSA-2883-xcg3-v3hh and GHSA-5p4m-2wfm-xmqj (CPU exhaustion on crafted YAML) | Transitive through the root `eslint`, which runs at lint time only. The installed major has a patch (`>=4.3.2`). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-86 | `astro` 5.18.2: critical advisory GHSA-26w7-cxv4-gfx2 (remote code execution through AVIF image optimization) and high advisories GHSA-2pvr-wf23-7pc7 and GHSA-8hv8-536x-4wqp | A direct dependency of `packages/docs`, the static public site. It runs at site build and in the Astro dev server, and no platform stack deploys it. The patches (`>=7.2.8` covers all three) are outside the 5.x major. The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-87 | `devalue` 5.9.1: high advisories GHSA-j22f-vq7h-c4qm, GHSA-mcm9-63f2-9j32, GHSA-r9w8-h9r3-54w4 and GHSA-x5rw-q4pp-hg5g | Transitive through `astro` in `packages/docs`, which runs at site build and in the dev server only. The installed major has a patch (`>=5.9.3`). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-88 | `domutils` 3.2.2: high advisories GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr | Transitive through `astro > svgo > css-select` in `packages/docs`, which runs at site build and in the dev server only. The patch (`>=4.1.0`) is outside the 3.x major. The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-89 | `http-cache-semantics` 4.2.0: high advisory GHSA-f27v-pv5m-c5g6 | Transitive through `astro` in `packages/docs`, which runs at site build and in the dev server only. The installed major has a patch (`>=4.3.0`). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-90 | `nanoid` 3.3.16: high advisory GHSA-2v37-7h3g-55p8 | Transitive through `astro > vite > postcss` in `packages/docs`, which runs at site build and in the dev server only. The installed major has a patch (`>=3.3.18`). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-91 | `parse5` 7.3.0: high advisory GHSA-wp8c-jm64-5g84 | Transitive through `@astrojs/mdx` in `packages/docs`, which runs at site build and in the dev server only. The patch (`>=8.1.1`) is outside the 7.x major. The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-92 | `sharp` 0.34.5: high advisories GHSA-f88m-g3jw-g9cj, GHSA-rgj7-g3m4-5g8c and GHSA-wq5f-xc86-pv6w (vulnerable bundled image libraries) | Transitive through `astro` in `packages/docs`, which optimizes the site's images at build. The patches (`>=0.35.5` covers all three) are outside the 0.34 range. The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-93 | `source-map-js` 1.2.1: high advisory GHSA-68fv-2mgg-jv7q | Transitive through `astro > magicast` in `packages/docs`, which runs at site build and in the dev server only. The installed major has a patch (`>=1.2.2`). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-94 | `undici` 8.10.0: high advisories GHSA-2m5v-pch6-74hx, GHSA-4w7w-5xrc-9h26, GHSA-qrxm-fqhp-jwvm, GHSA-rfgv-xxqx-mfg5, GHSA-vp8m-p9jh-q5pm, GHSA-w293-vg96-wgc3 and GHSA-xjj6-f33q-929c | Transitive through `astro > unifont` in `packages/docs`, which runs at site build and in the dev server only. The installed major has a patch (`>=8.12.2` covers all seven). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
+| GAP-P3-95 | `vite` 6.4.3 (the copy under `astro`): critical advisory GHSA-p4f5-76q4-ffq7 (remote code execution through a network-exposed dev server) and high advisory GHSA-587h-7wmj-h5pm | Transitive through `astro` in `packages/docs`. The critical advisory needs the Astro dev server exposed on the network. The `vite` 8.4.5 of `packages/web` is not affected. The installed major has a patch (`>=6.4.6` covers both). The closeout changes no version. | A patched version within the current major, or the next dependency update. | Open. Found by the 2026-12-25 [dependency audit](#dependency-audit). | - |
 
 ## Groups
 
@@ -132,8 +146,200 @@ These items have no row above because they are larger than a deferral or have no
 
 ## Dependency audit
 
-This section is filled in by the dependency audit of the closeout.
+Run on 2026-12-25 at the repository root with pnpm audit --json and pnpm outdated -r --format json. The closeout changes no dependency version and no lockfile.
+
+### Advisories
+
+The audit reports 78 advisories: 3 critical, 32 high, 34 moderate and 9 low. pnpm lists 84 entries, because six advisories match two installed versions (`brace-expansion` 1.x and 2.x, `semver` 6.x and 7.x); the table lists each advisory once. Every advisory except the `zod` one is transitive, through `astro` and `@astrojs/mdx` in `packages/docs` or through the root ESLint toolchain (`eslint`, `@typescript-eslint/eslint-plugin`, `eslint-plugin-import`). Each high or critical advisory has a row in [Open deferrals and gaps](#open-deferrals-and-gaps), one row per package: GAP-P3-82 to GAP-P3-95.
+
+| Package | Severity | Advisory ID | Installed | Patched | Path |
+| --- | --- | --- | --- | --- | --- |
+| `astro` | critical | GHSA-26w7-cxv4-gfx2 | 5.18.2 | `>=7.2.8` | packages/docs > astro |
+| `cross-spawn` | critical | GHSA-ghv9-86vm-4v8m | 7.0.6 | `>=7.1.0` | (root) > eslint > cross-spawn |
+| `vite` | critical | GHSA-p4f5-76q4-ffq7 | 6.4.3 | `>=6.4.6` | packages/docs > astro > vite |
+| `astro` | high | GHSA-2pvr-wf23-7pc7 | 5.18.2 | `>=6.4.6` | packages/docs > astro |
+| `astro` | high | GHSA-8hv8-536x-4wqp | 5.18.2 | `>=6.3.3` | packages/docs > astro |
+| `brace-expansion` | high | GHSA-6j4f-fj2g-mc7p | 1.1.16, 2.1.2 | `>=1.1.19, >=2.1.5` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > minimatch > brace-expansion; (root) > eslint > minimatch > brace-expansion |
+| `brace-expansion` | high | GHSA-mh99-v99m-4gvg | 1.1.16, 2.1.2 | `>=1.1.17, >=2.1.3` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > minimatch > brace-expansion; (root) > eslint > minimatch > brace-expansion |
+| `brace-expansion` | high | GHSA-qhr7-859c-m2p7 | 1.1.16, 2.1.2 | `>=1.1.20, >=2.1.6` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > minimatch > brace-expansion; (root) > eslint > minimatch > brace-expansion |
+| `brace-expansion` | high | GHSA-rgw5-rvv9-x895 | 1.1.16, 2.1.2 | `>=1.1.18, >=2.1.4` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > minimatch > brace-expansion; (root) > eslint > minimatch > brace-expansion |
+| `cross-spawn` | high | GHSA-m6qr-m48x-3xhh | 7.0.6 | `>=7.1.0` | (root) > eslint > cross-spawn |
+| `cross-spawn` | high | GHSA-w3gc-668g-rf8f | 7.0.6 | `>=7.1.1` | (root) > eslint > cross-spawn |
+| `devalue` | high | GHSA-j22f-vq7h-c4qm | 5.9.1 | `>=5.9.3` | packages/docs > astro > devalue |
+| `devalue` | high | GHSA-mcm9-63f2-9j32 | 5.9.1 | `>=5.9.3` | packages/docs > astro > devalue |
+| `devalue` | high | GHSA-r9w8-h9r3-54w4 | 5.9.1 | `>=5.9.3` | packages/docs > astro > devalue |
+| `devalue` | high | GHSA-x5rw-q4pp-hg5g | 5.9.1 | `>=5.9.3` | packages/docs > astro > devalue |
+| `domutils` | high | GHSA-42h4-gpjh-8xhf | 3.2.2 | `>=4.1.0` | packages/docs > astro > svgo > css-select > domutils |
+| `domutils` | high | GHSA-67qx-9g9r-35qr | 3.2.2 | `>=4.1.0` | packages/docs > astro > svgo > css-select > domutils |
+| `http-cache-semantics` | high | GHSA-f27v-pv5m-c5g6 | 4.2.0 | `>=4.3.0` | packages/docs > astro > http-cache-semantics |
+| `js-yaml` | high | GHSA-2883-xcg3-v3hh | 4.3.0 | `>=4.3.2` | (root) > eslint > js-yaml |
+| `js-yaml` | high | GHSA-5p4m-2wfm-xmqj | 4.3.0 | `>=4.3.1` | (root) > eslint > js-yaml |
+| `nanoid` | high | GHSA-2v37-7h3g-55p8 | 3.3.16 | `>=3.3.18` | packages/docs > astro > vite > postcss > nanoid |
+| `parse5` | high | GHSA-wp8c-jm64-5g84 | 7.3.0 | `>=8.1.1` | packages/docs > @astrojs/mdx > @astrojs/markdown-remark > hast-util-from-html > parse5 |
+| `sharp` | high | GHSA-f88m-g3jw-g9cj | 0.34.5 | `>=0.35.0` | packages/docs > astro > sharp |
+| `sharp` | high | GHSA-rgj7-g3m4-5g8c | 0.34.5 | `>=0.35.4` | packages/docs > astro > sharp |
+| `sharp` | high | GHSA-wq5f-xc86-pv6w | 0.34.5 | `>=0.35.5` | packages/docs > astro > sharp |
+| `source-map-js` | high | GHSA-68fv-2mgg-jv7q | 1.2.1 | `>=1.2.2` | packages/docs > astro > magicast > source-map-js |
+| `undici` | high | GHSA-2m5v-pch6-74hx | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `undici` | high | GHSA-4w7w-5xrc-9h26 | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `undici` | high | GHSA-qrxm-fqhp-jwvm | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `undici` | high | GHSA-rfgv-xxqx-mfg5 | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | high | GHSA-vp8m-p9jh-q5pm | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | high | GHSA-w293-vg96-wgc3 | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | high | GHSA-xjj6-f33q-929c | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `vite` | high | GHSA-587h-7wmj-h5pm | 6.4.3 | `>=6.4.4` | packages/docs > astro > vite |
+| `zod` | high | GHSA-mrhx-c7xc-m3w5 | 3.25.76 | `>=4.6.6` | packages/api > zod |
+| `astro` | moderate | GHSA-376h-93r7-7g6f | 5.18.2 | `>=7.2.4` | packages/docs > astro |
+| `astro` | moderate | GHSA-4g3v-8h47-v7g6 | 5.18.2 | `>=7.1.0` | packages/docs > astro |
+| `astro` | moderate | GHSA-98hj-9722-w3j8 | 5.18.2 | `>=7.3.2` | packages/docs > astro |
+| `astro` | moderate | GHSA-f48w-9m4c-m7f5 | 5.18.2 | `>=7.0.6` | packages/docs > astro |
+| `astro` | moderate | GHSA-j687-52p2-xcff | 5.18.2 | `>=6.1.6` | packages/docs > astro |
+| `astro` | moderate | GHSA-jrpj-wcv7-9fh9 | 5.18.2 | `>=6.4.6` | packages/docs > astro |
+| `astro` | moderate | GHSA-r3h5-4585-7x3w | 5.18.2 | `>=7.4.7` | packages/docs > astro |
+| `brace-expansion` | moderate | GHSA-q2hr-2g5m-vwhr | 1.1.16, 2.1.2 | `>=1.1.21, >=2.1.7` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > minimatch > brace-expansion; (root) > eslint > minimatch > brace-expansion |
+| `css-what` | moderate | GHSA-2xp8-p559-r942 | 7.0.0 | `>=8.1.0` | packages/docs > astro > svgo > css-what |
+| `css-what` | moderate | GHSA-4x64-245j-54h4 | 7.0.0 | `>=8.1.0` | packages/docs > astro > svgo > css-what |
+| `css-what` | moderate | GHSA-9j36-46c5-8qff | 7.0.0 | `>=8.1.0` | packages/docs > astro > svgo > css-what |
+| `devalue` | moderate | GHSA-4q55-j62x-fr9h | 5.9.1 | `>=5.9.3` | packages/docs > astro > devalue |
+| `devalue` | moderate | GHSA-hx4r-w6wj-j8fg | 5.9.1 | `>=5.9.3` | packages/docs > astro > devalue |
+| `domutils` | moderate | GHSA-5pwf-qwq7-cwxj | 3.2.2 | `>=4.1.0` | packages/docs > astro > svgo > css-select > domutils |
+| `domutils` | moderate | GHSA-f3vc-4w2g-4762 | 3.2.2 | `>=4.1.0` | packages/docs > astro > svgo > css-select > domutils |
+| `domutils` | moderate | GHSA-pvqx-4ghw-x6gp | 3.2.2 | `>=4.1.0` | packages/docs > astro > svgo > css-select > domutils |
+| `domutils` | moderate | GHSA-qx47-vpjg-465w | 3.2.2 | `>=4.1.0` | packages/docs > astro > svgo > css-select > domutils |
+| `minimatch` | moderate | GHSA-c859-jr93-m5j4 | 9.0.9 | `>=11.0.8` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > minimatch |
+| `minimatch` | moderate | GHSA-g3hv-75wg-m249 | 9.0.9 | `>=11.0.1` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > minimatch |
+| `postcss` | moderate | GHSA-fxqj-rqcc-2cmp | 8.5.20 | `>=8.5.23` | packages/docs > astro > vite > postcss |
+| `semver` | moderate | GHSA-rfgr-cjwv-66j6 | 6.3.1, 7.8.5 | `>=6.3.2, >=7.8.6` | (root) > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils > @typescript-eslint/typescript-estree > semver; (root) > eslint-plugin-import > semver |
+| `smol-toml` | moderate | GHSA-r4xh-jqrq-34v2 | 1.8.0 | `>=1.9.0` | packages/docs > @astrojs/mdx > @astrojs/markdown-remark > smol-toml |
+| `undici` | moderate | GHSA-2jfj-6hjv-fm6j | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-3wwx-pv8p-q78v | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-3xpg-4rpp-hhhm | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-4qv8-2p9j-2685 | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-55wc-3pg8-jfw6 | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-9fm3-97px-rjf6 | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-f72v-6w45-q472 | 8.10.0 | `>=8.12.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-pmjh-fq2x-6v4x | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | moderate | GHSA-rx4f-c7p8-82vq | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `vite` | moderate | GHSA-698v-4r3x-3vcv | 6.4.3 | `>=6.4.4` | packages/docs > astro > vite |
+| `vite` | moderate | GHSA-r825-w8mm-5pxw | 6.4.3 | `>=6.4.4` | packages/docs > astro > vite |
+| `vite` | moderate | GHSA-rq7h-c2jc-7f22 | 6.4.3 | `>=6.4.4` | packages/docs > astro > vite |
+| `astro` | low | GHSA-7pw4-f3q4-r2p2 | 5.18.2 | `>=7.0.4` | packages/docs > astro |
+| `astro` | low | GHSA-mh32-jxcr-mh9f | 5.18.2 | `>=7.4.5` | packages/docs > astro |
+| `astro` | low | GHSA-xr5h-phrj-8vxv | 5.18.2 | `>=6.1.10` | packages/docs > astro |
+| `devalue` | low | GHSA-wf3x-273g-mvxv | 5.9.1 | `>=5.9.3` | packages/docs > astro > devalue |
+| `esbuild` | low | GHSA-g7r4-m6w7-qqqr | 0.27.7 | `>=0.28.1` | packages/docs > astro > esbuild |
+| `undici` | low | GHSA-2gqq-gqf2-x968 | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | low | GHSA-8436-99hf-9mmv | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `undici` | low | GHSA-r53p-7pc4-xj5r | 8.10.0 | `>=8.10.2` | packages/docs > astro > unifont > undici |
+| `vite` | low | GHSA-9jrq-w75r-8gcw | 6.4.3 | `>=6.4.4` | packages/docs > astro > vite |
+
+### Outdated direct dependencies
+
+pnpm reports 12 direct dependencies with a newer release. Current and Wanted are as pnpm reports them; Latest is the newest published version. Field is the `package.json` field, and root is the root `package.json`.
+
+| Package | Current | Wanted | Latest | Field | Workspace packages |
+| --- | --- | --- | --- | --- | --- |
+| `@astrojs/mdx` | 4.3.14 | 4.3.14 | 8.2.1 | `dependencies` | `@hecaton/docs` |
+| `@types/aws-lambda` | 8.10.165 | 8.10.165 | 8.10.166 | `devDependencies` | `@hecaton/api` |
+| `@typescript-eslint/eslint-plugin` | 7.18.0 | 7.18.0 | 8.77.0 | `devDependencies` | root |
+| `@typescript-eslint/parser` | 7.18.0 | 7.18.0 | 8.77.0 | `devDependencies` | root |
+| `astro` | 5.18.2 | 5.18.2 | 7.5.3 | `dependencies` | `@hecaton/docs` |
+| `aws-cdk` | 2.1151.0 | 2.1151.0 | 2.1152.0 | `devDependencies` | `@hecaton/examples` |
+| `eslint` | 8.57.1 | 8.57.1 | 10.17.0 | `devDependencies` | root |
+| `fast-check` | 3.23.2 | 3.23.2 | 5.0.1 | `devDependencies` | root, `@hecaton/api`, `@hecaton/cdk`, `@hecaton/core`, `@hecaton/examples` |
+| `typescript` | 5.9.3 | 5.9.3 | 7.1.2 | `devDependencies` | root |
+| `vite` | 8.4.5 | 8.4.5 | 8.4.6 | `devDependencies` | `@hecaton/web` |
+| `vitest` | 4.1.12 | 4.1.12 | 5.1.2 | `devDependencies` | root, `@hecaton/examples` |
+| `zod` | 3.25.76 | 3.25.76 | 4.6.7 | `dependencies` | `@hecaton/api`, `@hecaton/core`, `@hecaton/web` |
 
 ## Unused code
 
-This section is filled in by the unused code review of the closeout.
+A throwaway closeout script, kept in Git history, ran the TypeScript language service's `findReferences` on every exported declaration in `packages/core/src`, `packages/api/src`, `packages/cdk/lib`, `packages/web/src` and the `packages/examples` code, and listed each export with no reference outside its own file, the tests of its own package and re-exports. It also counted as uses the imports through the `@hecaton/*` barrels from other packages and `test/`, relative imports by the operator scripts, the Lambda entry files that `packages/cdk/lib` names by path, and the code constants that a document names for the Doc_Reference_Check.
+
+Exports of test support modules (fakes, arbitraries, in-memory adapters and shared contract tests) that tests import are not listed. "(tests only)" marks an export that only the tests of its own package import. The list holds 126 Unused_Exports: 11 in core, 53 in api, 32 in cdk, 22 in web and 8 in examples. None was deleted.
+
+| Module | Unused_Exports |
+|---|---|
+| `packages/core/src/constants/naming.ts` | `AgentTagOptions`, `RUNTIME_NAME_PATTERN` (tests only) |
+| `packages/core/src/schemas/iam-policy.schema.ts` | `IamConditionValueSchema` |
+| `packages/core/src/test-generators/raw-invocation-record.arb.ts` | `SentinelFactory` |
+| `packages/core/src/types/index.ts` | `CapabilityChangedDetail`, `GrantChangedDetail`, `InvocationEnrichedDetail`, `MetricDatum`, `ModelBinding`, `ModelBindingThresholds` |
+| `packages/core/src/validators/policy-size.validator.ts` | `ValidationResult` |
+| `packages/api/src/adapters/cloudwatch-logs/dto/subscription-payload.dto.ts` | `SubscriptionLogEventSchema` |
+| `packages/api/src/adapters/cloudwatch-logs/dto/subscription-payload.mapper.ts` | `DecodeResult` |
+| `packages/api/src/adapters/dynamo/dto/invocation-item.mapper.ts` | `FromItemResult` |
+| `packages/api/src/adapters/dynamo/dto/invocation-keys.ts` | `InvocationKeys` |
+| `packages/api/src/adapters/dynamo/dto/store-envelope.ts` | `EnvelopeInput` |
+| `packages/api/src/adapters/dynamo/invocation-store.sink.ts` | `SINK_REASON_UNPROCESSED` |
+| `packages/api/src/adapters/dynamo/testing/fake-dynamo.ts` | `FailNextOptions`, `FakeDynamoError`, `FakeDynamoOperation`, `FakeDynamoOptions`, `RecordedCall` |
+| `packages/api/src/adapters/http/auth/actor-from-claims.ts` | `ActorResult` |
+| `packages/api/src/adapters/http/dto/mappers/onboard-agent.mapper.ts` | `OnboardAgentResponse` |
+| `packages/api/src/adapters/http/dto/requests/get-invocation.request.ts` | `GetInvocationRequest` |
+| `packages/api/src/adapters/http/dto/requests/onboard-agent.request.ts` | `OnboardAgentRequest` |
+| `packages/api/src/adapters/http/dto/requests/revoke-shape.request.ts` | `RevokeShapeRequest` |
+| `packages/api/src/adapters/http/dto/responses/breaker-state.response.ts` | `BreakerStateAlarmResponse` |
+| `packages/api/src/adapters/memory/in-memory-invocation-repository.ts` | `InMemoryInvocationRepositoryHooks` |
+| `packages/api/src/adapters/s3/canonical-archive-sink.adapter.ts` | `buildArchiveKey` (tests only), `computeBatchKey` (tests only) |
+| `packages/api/src/adapters/sns/dto/budget-notification.dto.ts` | `BudgetNotificationResult` |
+| `packages/api/src/handlers/breaker-trip.alarm.ts` | `CloudWatchAlarmActionEvent` (tests only), `CloudWatchAlarmEvent` |
+| `packages/api/src/handlers/budget-trip.event.ts` | `BudgetTripIncomplete` (tests only) |
+| `packages/api/src/handlers/drift-detect.event.ts` | `DriftDetectEvent` (tests only), `isKnownPrincipal` (tests only) |
+| `packages/api/src/handlers/enrich-invocation-log.logs.ts` | `SubscriptionLogsEvent` |
+| `packages/api/src/handlers/onboard-agent.http.ts` | `handler` (tests only): no stack deploys this handler |
+| `packages/api/src/ports/invocation-repository.contract.ts` | `InvocationRepositoryHarness` |
+| `packages/api/src/shared/dependencies.ts` | `DriftDependencies` (tests only), `getMetricEmitter` (tests only), `getRuntimeTunablesReader` (tests only), `RoleDriftDependencies` |
+| `packages/api/src/shared/logger.ts` | `formatLogLine` (tests only) |
+| `packages/api/src/shared/summarize-invocation-lines.ts` | `SummarizeOptions` |
+| `packages/api/src/use-cases/enrich-invocation-batch.ts` | `EnrichmentOutcome` |
+| `packages/api/src/use-cases/evaluate-role-drift.ts` | `EvaluateRoleDriftDependencies` |
+| `packages/api/src/use-cases/expire-grants.ts` | `ExpireGrantsResult` |
+| `packages/api/src/use-cases/get-invocation.ts` | `GetInvocationDependencies` |
+| `packages/api/src/use-cases/onboard-agent.ts` | `OnboardAgentInput`, `OnboardAgentResult` |
+| `packages/api/src/use-cases/query-breaker-state.ts` | `AlarmLookup`, `BreakerStateRow`, `QueryBreakerStateInput` |
+| `packages/api/src/use-cases/query-invocations.ts` | `QueryInvocationsDependencies` |
+| `packages/api/src/use-cases/revoke-shape.ts` | `RevokeShapeInput`, `RevokeShapeResult` |
+| `packages/api/src/use-cases/test-support/in-memory-grant-ledger.ts` | `GrantLedgerCall`, `LegacyDuplicateFixture` |
+| `packages/api/src/use-cases/trip-breaker.ts` | `TripBreakerInput`, `TripBreakerResult` |
+| `packages/api/src/use-cases/trip-stage-breakers.ts` | `TripStageBreakersInput`, `TripStageBreakersResult` |
+| `packages/cdk/lib/config/detection-thresholds.ts` | `AlarmThreshold`, `DETECTION_CONTEXT_KEYS`, `DetectionContextValues` (tests only) |
+| `packages/cdk/lib/config/runtime-config.ts` | `RuntimeConfigResult` |
+| `packages/cdk/lib/config/subscriber-config.ts` | `SUBSCRIBER_PROTOCOLS` (tests only) |
+| `packages/cdk/lib/constructs/agent-bundle.ts` | `AgentBundleLocation` |
+| `packages/cdk/lib/constructs/agent-bus-channel.construct.ts` | `AgentBusChannelProps` |
+| `packages/cdk/lib/constructs/agent-identity.construct.ts` | `AgentIdentityProps` (tests only) |
+| `packages/cdk/lib/constructs/agent-policy-modulator.construct.ts` | `AgentPolicyModulatorProps`, `assertCompositeWithinLimits` (tests only), `ProfileBinding` (tests only) |
+| `packages/cdk/lib/constructs/config-dashboard.construct.ts` | `ConfigDashboardProps` |
+| `packages/cdk/lib/constructs/config-recorder.construct.ts` | `ConfigRecorderProps` |
+| `packages/cdk/lib/constructs/fleet-dashboard.construct.ts` | `FleetDashboardProps` |
+| `packages/cdk/lib/constructs/hosted-client.construct.ts` | `HostedClientProps` |
+| `packages/cdk/lib/constructs/hosted-site.construct.ts` | `HostedSiteProps`, `RuntimeConfigValues`, `SiteDeploymentProps` |
+| `packages/cdk/lib/constructs/notification-routing.construct.ts` | `NotificationRoutingOutputs`, `NotificationRoutingProps` |
+| `packages/cdk/lib/constructs/operator-auth.construct.ts` | `OperatorAuthProps` |
+| `packages/cdk/lib/constructs/role-drift-rule.construct.ts` | `RoleDriftRuleProps` |
+| `packages/cdk/lib/constructs/spend-backstop.construct.ts` | `SpendBackstopProps` |
+| `packages/cdk/lib/constructs/telemetry-pipeline.construct.ts` | `assertLambdaEnvironmentSize` (tests only), `TelemetryPipelineProps` |
+| `packages/cdk/lib/edge/edge-functions.ts` | `STAGE_BASE_PLACEHOLDER` (tests only) |
+| `packages/cdk/lib/stacks/agent-config.stack.ts` | `ModelBindingProp` |
+| `packages/cdk/lib/stacks/agentcore-managed.stack.ts` | `HarnessConfig` (tests only), `HarnessSkillConfig`, `HarnessToolConfig`, `SignalChannelConfig` |
+| `packages/cdk/lib/stacks/shared-infra.stack.ts` | `DEFAULT_GUARDRAIL_CONFIG` (tests only) |
+| `packages/web/src/bootstrap.tsx` | `BootstrapOptions` |
+| `packages/web/src/lib/api-paths.cases.ts` | `ApiPathCase` |
+| `packages/web/src/lib/grant-groups.ts` | `RevokeImpact`, `shapeAllowsModelInvocation` (tests only) |
+| `packages/web/src/lib/local-config.ts` | `LocalFiles` |
+| `packages/web/src/lib/oidc-settings.ts` | `UI_SCOPES` |
+| `packages/web/src/lib/request-builders.ts` | `WINDOW_NOT_ORDERED`, `WINDOW_TOO_LONG` |
+| `packages/web/src/lib/response-parsers.ts` | `GrantResultSchema`, `InvocationPageSchema`, `InvocationSchema`, `RevokeResultSchema` |
+| `packages/web/src/state/api-client.ts` | `API_OPERATIONS` (tests only), `ApiSession` |
+| `packages/web/src/state/auth.tsx` | `SessionStatus` |
+| `packages/web/src/state/use-api-query.ts` | `ApiQueryState` |
+| `packages/web/src/test-support/helpers.tsx` | `FakeUserManager` |
+| `packages/web/src/ui/app.tsx` | `activeNavHref` (tests only) |
+| `packages/web/src/ui/grant-form.tsx` | `ALREADY_GRANTED` (tests only), `TRIPPED_REASON` (tests only) |
+| `packages/web/src/ui/invocation-view.tsx` | `rangeToWindow` (tests only), `validateRange` (tests only) |
+| `packages/examples/agents/runtime-strands/src/contract.ts` | `ContractEnv`, `ContractResult` |
+| `packages/examples/agents/runtime-strands/src/errors.ts` | `ErrorResponse` |
+| `packages/examples/agents/runtime-strands/src/request.ts` | `RequestResult` |
+| `packages/examples/agents/runtime-strands/src/server.ts` | `ServerDeps` |
+| `packages/examples/agents/runtime-strands/src/turn.ts` | `fromMaxTokensError` (tests only), `TurnResult`, `TurnUsage` |
+
+Unused_Seeds: none. `packages/examples/bin/app.ts` loads every file in `packages/examples/seeds/` through `loadSeeds`, so every synth and deploy reads both seeds, and the Synth_Tier and the Live_Tier also name each seed file.

@@ -689,6 +689,8 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Trip_Use_Case**: `tripBreaker` in `packages/api/src/use-cases/trip-breaker.ts`, which writes the deny-all Operating_Policy, sets `breakerState=tripped` and emits `BreakerTripped`.
 - **Tripped_Guard**: the check that stops a grant, a revoke or the expiry sweep from replacing the deny-all policy of an agent whose `breakerState` is `tripped`.
 - **Trust_Conditions**: the conditions on an AgentCore role's trust policy: `aws:SourceAccount` equal to the stack's account, and `aws:SourceArn` like `arn:aws:bedrock-agentcore:{region}:{account}:*`.
+- **Unused_Export**: a name exported from a package barrel or module that no tracked file outside its own module and its tests imports. Listed in the "Unused code" section of the Open_Items_Doc.
+- **Unused_Seed**: a seed file under `packages/examples/seeds/` that no synth scenario, live file or deploy command loads.
 - **User_Pool**: the Cognito user pool `hecaton-{stage}-operators` of one stage.
 - **Web_App**: the operator SPA in `packages/web`.
 - **Web_Flag**: the CDK context value `deployWeb`. Only the string or boolean `true` turns it on.
