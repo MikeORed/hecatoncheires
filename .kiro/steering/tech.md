@@ -27,7 +27,7 @@
 | vite ^8.4, @vitejs/plugin-react ^6.4 | web | Dev server and static build |
 | jsdom ^31, @testing-library/react ^16 | web | Component tests |
 | @strands-agents/sdk 1.30.0, zod ^4.5 | examples | The Runtime_Agent (`agents/runtime-strands`). The SDK needs zod 4 as a peer and pins `@aws-sdk/client-bedrock-runtime` 3.1197.0, so every `@aws-sdk/client-*` pin is 3.1197.0; core, api and cdk stay on zod 3 (D117) |
-| tsx ^4.23 | web, examples | Runs `scripts/write-local-config.ts` (web) and the CDK app entry (examples) |
+| tsx ^4.23 | web, examples | Runs `packages/web/scripts/write-local-config.ts` (web) and the CDK app entry (examples) |
 | eslint-plugin-react-hooks ^7.1 | root | Hooks rules for `packages/web/**/*.tsx` |
 
 ## Dev Dependencies (root)

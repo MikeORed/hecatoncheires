@@ -1,6 +1,6 @@
 # Onboard an agent and reconcile grants
 
-Last verified: 2026-12-25, `.kiro/specs/agentcore-runtime-keystone/notes.md` (task 11)
+Last verified: 2026-12-25, dev onboarding after the agent stack rebuild; the run record is kept at the Rollback_Tag `pre-docs-crush`
 
 ## Purpose
 

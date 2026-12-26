@@ -8,7 +8,9 @@ import {
   checkRunbookShape,
   checkSecrets,
   checkIdReferences,
+  checkDefinedTerms,
   countResources,
+  extractDefinedTerms,
   findIdReferences,
   formatFailures,
   githubSlug,
@@ -18,6 +20,7 @@ import {
   parseDecisionIds,
   parseMarkdownTable,
   parseRegisterIds,
+  parseTermsSection,
   renderMarkdownTable,
   RUNBOOK_SECTIONS,
   type RepoFacts,
@@ -159,6 +162,64 @@ describe('parseRegisterIds and parseDecisionIds', () => {
   it('reads Dnn headings only', () => {
     const md = '### D1: a\n### D104: b\n### O4: c\n## D5: d\n```md\n### D9: e\n```\nD7';
     expect([...parseDecisionIds(md)]).toEqual(['D1', 'D104']);
+  });
+});
+
+describe('extractDefinedTerms, parseTermsSection and checkDefinedTerms', () => {
+  /** Terms that are not in the Terms_Section, joined at runtime so the repository scan skips them. */
+  const POLICY = ['Spend', 'Policy'].join('_');
+  const GONE = ['Gone', 'Term'].join('_');
+  const terms = (text: string): string[] => extractDefinedTerms('f.ts', text).map((u) => u.term);
+
+  it('matches terms, camel-cased first segments included, and skips constants', () => {
+    expect(terms('The Log_Tap and the Enrichment_Lambda reach the Ops_Bus.')).toEqual([
+      'Log_Tap',
+      'Enrichment_Lambda',
+      'Ops_Bus',
+    ]);
+    expect(terms('CloudTrail_Drift_Path')).toEqual(['CloudTrail_Drift_Path']);
+    expect(terms('AWS_IAM_ROLE_NAME_MAX_LENGTH, S3_MANAGED, S3_PARAMS, my_Log_Tap')).toEqual([]);
+    expect(extractDefinedTerms('f.ts', 'a\nb Log_Tap')).toEqual([
+      { term: 'Log_Tap', file: 'f.ts', line: 2 },
+    ]);
+  });
+
+  it('reads the Terms section only', () => {
+    const md = [
+      '## Other',
+      `- **${GONE}**: elsewhere.`,
+      '## Terms',
+      '',
+      '- **Log_Tap**: a second subscription filter.',
+      `- **${POLICY}**: a policy.`,
+      '### Sub',
+      '- **Ops_Bus**: the bus.',
+      '```md',
+      `- **${GONE}1**: in a fence.`,
+      '```',
+      '## After',
+      `- **${GONE}2**: after the section.`,
+    ].join('\n');
+    expect([...parseTermsSection(md)]).toEqual(['Log_Tap', POLICY, 'Ops_Bus']);
+  });
+
+  it('accepts a plural and an ies plural of a defined term', () => {
+    const defined = new Set(['Log_Tap', POLICY]);
+    const uses = extractDefinedTerms('f.ts', `Log_Taps and ${POLICY.slice(0, -1)}ies`);
+    expect(uses.map((u) => u.term)).toEqual(['Log_Taps', `${POLICY.slice(0, -1)}ies`]);
+    expect(checkDefinedTerms(uses, defined)).toEqual([]);
+  });
+
+  it('reports each undefined term once, at its first use in (file, line) order', () => {
+    const uses = [
+      ...extractDefinedTerms('b.md', `x\n${GONE}`),
+      ...extractDefinedTerms('a.ts', `Log_Tap\n\n${GONE} and ${GONE}s`),
+      ...extractDefinedTerms('a.ts', `${GONE}`),
+    ];
+    expect(checkDefinedTerms(uses, new Set(['Log_Tap']))).toEqual([
+      { file: 'a.ts', line: 1, kind: 'defined-term', reference: GONE },
+      { file: 'a.ts', line: 3, kind: 'defined-term', reference: `${GONE}s` },
+    ]);
   });
 });
 

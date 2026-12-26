@@ -1,6 +1,6 @@
 # Service limits
 
-This document holds every AWS limit the platform depends on, how much of each the platform uses, and which limit binds first as the fleet grows. It replaces the "Verified limits" table that used to sit in `.initial-planning/architecture.md`.
+This document holds every AWS limit the platform depends on, how much of each the platform uses, and which limit binds first as the fleet grows. The [architecture document](../product/architecture.md) holds no limits table and links here.
 
 How to read it:
 

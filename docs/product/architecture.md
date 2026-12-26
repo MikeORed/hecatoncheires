@@ -638,6 +638,7 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Profile_Cache**: the in-memory cache of Agent_Registry lookups that the Enrichment_Lambda keeps for the life of an execution environment.
 - **Profile_Condition**: the `bedrock:InferenceProfileArn` condition on the foundation model statement, which lists every inference profile of the config.
 - **Profile_Entity_Id**: the last path segment of an application inference profile ARN. It is the registry `profileEntityId`, the end of a raw record's `modelId`, and the `ModelId` dimension of the native Bedrock metrics.
+- **PutEvents_Limit**: the largest `PutEvents` entry the Bus_Emitter sends, 256 KiB (`TELEMETRY_LIMITS.putEventsMaxEntryBytes` in core). The Bus_Emitter reports a larger entry as `EntryTooLarge` and does not send it.
 - **Quota_Inventory**: the table in the Limits_Doc with one row per AWS quota or limit the platform depends on.
 - **Raw_Record_Reader**: the tolerant reader in core that validates only the fields the pipeline needs from a raw record and ignores the rest.
 - **Re_Arm**: `POST /breakers/rearm` with the body `{ agentId, reason }`, run by the `rearm-breaker` use-case.

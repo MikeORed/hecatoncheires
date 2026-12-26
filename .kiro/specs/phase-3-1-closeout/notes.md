@@ -457,3 +457,90 @@ No Decision_ID finding outside the fixtures: nothing outside `.kiro/specs/` cite
 - `pnpm typecheck:test` exit 0; `eslint` and `prettier --write` on the four check files clean.
 - `pnpm test:synth` (run-and-capture): 50 files, 401 tests passed (392 before; +6 example tests in `operations-docs.test.ts`, +3 synth tests).
 - Core was not rebuilt: this task changed no core source.
+
+## Task 5.8: Defined_Term check (2026-12-25)
+
+### Final pattern
+
+`\b[A-Z][a-z][a-z0-9]*(?:[A-Z][a-z0-9]+)*(?:_[A-Z][A-Za-z0-9]*)+\b`
+
+- The first segment must start with a capital followed by a lowercase letter, so `S3_MANAGED` and `S3_PARAMS` no longer match (the design's `[A-Z][a-z0-9]+` matched them). All-caps constants still do not match.
+- The first segment may be camel-cased (`CloudTrail`), so `CloudTrail_Drift_Path` is checked. With the design's pattern it matched nothing: `\b` has no boundary at the `T`.
+- `Log_Tap`, `Enrichment_Lambda`, `Ops_Bus` and the other terms still match. `my_Log_Tap` does not match (no word boundary after `_`).
+
+Coverage over 704 files (Code_Tree, `docs/operations/**/*.md`, `docs/product/**/*.md`, `.kiro/specs/**` excluded), Terms_Section read from `docs/product/architecture.md`:
+
+| Pattern | Distinct uses | Undefined |
+|---|---|---|
+| Design (`[A-Z][a-z0-9]+` first segment) | 187 | 2: `S3_MANAGED`, `S3_PARAMS` (not terms) |
+| Lowercase second letter, no camel case | 185 | 0 |
+| Final (camel case allowed) | 187 | 1: `PutEvents_Limit` |
+
+After adding `PutEvents_Limit`: 189 distinct uses (plurals counted separately; the new unit tests add `Log_Taps`), 169 defined terms, 0 undefined.
+
+### Check changes
+
+- `test/support/operations-docs.ts`: `'defined-term'` in `ReferenceKind`; `TermUse`, `extractDefinedTerms(file, text)`, `parseTermsSection(markdown)` (items `- **Term**:` under `## Terms`, up to the next level-1 or level-2 heading, fences skipped), `checkDefinedTerms(uses, defined)`. A term is defined when it, the term with a trailing `s` removed, or the term with `ies` replaced by `y` is in the set. One failure per distinct undefined term, at its first use in (file, line) order; the reference is the term, the failure's file is the file of that use.
+- `test/support/operations-docs.test.ts`: 4 example tests (matching and non-matching, the section parser, `Log_Taps` and an `ies` plural, first-use order). Fixture terms that are not defined are built at runtime, so the repository scan does not see them.
+- `test/synth/operations-docs.test.ts`: `termCheckFiles` and one test over the file set above.
+
+### Definitions added
+
+- `PutEvents_Limit` (used in `packages/core/src/constants/telemetry.ts` and `bus-emitter.adapter.test.ts`).
+
+### Checks run
+
+- `pnpm typecheck:test` exit 0; `eslint` and `prettier --write` on the three check files clean.
+- `pnpm test:synth` (run-and-capture): 50 files, 407 tests passed.
+
+## Task 5.10: Link_Check widened (2026-12-25)
+
+### Check change
+
+`test/synth/operations-docs.test.ts`: new `linkCheckFiles(paths)` (`README.md`, every `docs/**/*.md`, `.kiro/steering/*.md`; `.kiro/specs/**` excluded) and one test that runs `checkReferences` over it (25 files). The test asserts that the set holds `README.md`, the Operations_Index, the Architecture_Doc, `test-execution.md` and `terminal-capture-forensics.md`. The `checkReferences` call moved out of the `docs/operations/` loop, so an operations document is not reported twice; that loop keeps `checkSecrets`, the runbook shape and the Related checks.
+
+### Findings fixed (8 at the first run, 0 now)
+
+| File | Finding | Fix |
+|---|---|---|
+| `README.md:13` | link `./.initial-planning/Hecatoncheires.md` | Sentence now links `./docs/product/README.md` (the milestone table no longer exists) |
+| `README.md:27`, `:39` | fragment `architecture.md#detection-limitations` | `#7-detection-signals-and-their-limits` |
+| `README.md:235` | link `TODO.md` | `./docs/product/open-items.md` |
+| `docs/product/architecture.md:482` | link `../../test/README.md` | Placeholder `test/README.md` created (below) |
+| `.kiro/steering/tech.md:30` | script `scripts/write-local-config.ts` | `packages/web/scripts/write-local-config.ts` |
+| `docs/product/decisions.md:714` | script `scripts/write-local-config.ts` | `packages/web/scripts/write-local-config.ts` |
+| `docs/product/open-items.md:130` | pnpm-script `pnpm preflight` (future item, no such script) | "a root `preflight` package script or similar" |
+
+`test/README.md` is a placeholder: one paragraph naming the five root test folders and one line saying the per-file list is not written yet. Task 13.7 replaces it with the Test_Index and adds its check.
+
+### Planning and spec paths removed (plain text, no Link_Check finding)
+
+- `README.md:27`: the `.phase3-planning/phase3-plan.md` section 2 pointer dropped from the sweep sentence.
+- `docs/operations/README.md:3`: the `.initial-planning/` and `.phase3-planning/` sentence now points at `../product/README.md`.
+- `docs/operations/service-limits.md:3`: the "used to sit in `.initial-planning/architecture.md`" sentence now says the architecture document holds no limits table and links here.
+- `.kiro/steering/product.md:29`: the `.phase3-planning/` pointer dropped.
+- `.kiro/steering/structure.md:18`: the `.initial-planning/` tree row replaced by `docs/product/`.
+- `.kiro/steering/definition-of-done.md` items 3 and 5: `.initial-planning/` and the Planning_Docs replaced by `docs/product/` and `docs/product/open-items.md` (task 8.2 rewrites the file).
+
+`git grep` for `initial-planning`, `phase3-planning`, `phase3-plan`, `kiro/specs`, `specs/`, `TODO.md` and `notes.md` over these files now finds nothing. `Hecatoncheires.md` is named once, as a file name in the Planning_Docs term of the Terms_Section.
+
+### Last_Verified_Lines
+
+| Runbook | Before | After |
+|---|---|---|
+| `deploy-a-stage.md` | `` `.kiro/specs/agentcore-runtime-keystone/notes.md` (task 11) `` | `2026-12-25, dev diff, deploy and smoke run; the run record is kept at the Rollback_Tag `pre-docs-crush`` |
+| `model-change.md` | same | `2026-12-25, dev model change and agent stack rebuild; ...` |
+| `onboard-and-reconcile-grants.md` | same | `2026-12-25, dev onboarding after the agent stack rebuild; ...` |
+| `live-tier-run.md` | `` `.kiro/specs/hardening-docs/notes.md` (task 11) `` | `2026-12-25, itest Load_Test run; ...` |
+
+All four still match the runbook shape pattern (`Last verified: YYYY-MM-DD, ...`). The seven level-2 sections are unchanged.
+
+### Checks run
+
+- `pnpm typecheck:test` exit 0; `eslint` and `prettier --check` on the synth test clean.
+- `pnpm test:synth` (run-and-capture): 51 files, 409 tests passed.
+## Task 5.11: Link_Check property (2026-12-25)
+
+- `test/support/operations-docs.references.property.test.ts`: new describe `The link check reports exactly the dead links across a set of documents` (200 runs). Generated sets of up to six tracked Markdown files drawn from 15 candidate paths in five directories, each with a subset of five headings (anchors written by hand from the GitHub rule) and blocks of live links, links in a `text` fence, an external link and filler. Links point at the file itself (`#slug` or its own name), at tracked or untracked candidates through a computed relative path (sometimes with `./`), with no fragment, a heading anchor or a missing anchor; line endings `\n` or `\r\n`. The test asserts the concatenated `checkReferences` failures equal the expected `link` and `fragment` failures with file, line and target as written.
+- The older property is kept, because it is the only one covering the `script` and `pnpm-script` kinds inside and outside fences. Its title is now `The reference check reports exactly the unresolved references, on their lines`.
+- Checks: the file (3 tests), `pnpm test:synth` 51 files and 410 tests passed, `pnpm typecheck:test`, `pnpm lint` and `pnpm format:check` clean.

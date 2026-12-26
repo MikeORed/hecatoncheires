@@ -1,6 +1,6 @@
 # Operations
 
-This folder holds the current procedures and limits for running Hecatoncheires. The planning documents under `.initial-planning/` and `.phase3-planning/` hold the history and the decisions: why something was built, what was deferred, what was found along the way. This folder holds what to do now.
+This folder holds the current procedures and limits for running Hecatoncheires. The product documents in [docs/product](../product/README.md) hold the architecture, the decisions and the open items: why something was built and what is still deferred. This folder holds what to do now.
 
 Every runbook has the same layout: Purpose, When to use, Prerequisites, Steps, Verify, Recover and Related. The line under each title says when the procedure last ran end to end on AWS, or that it has not. Commands assume the default AWS profile and `us-east-1`. Account IDs, addresses and secrets appear as placeholders in angle brackets.
 

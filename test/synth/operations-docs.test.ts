@@ -12,6 +12,7 @@ import {
 import {
   checkBindsAt,
   checkCodeConstants,
+  checkDefinedTerms,
   checkGuards,
   checkIdReferences,
   checkReferences,
@@ -19,6 +20,7 @@ import {
   checkRunbookShape,
   checkSecrets,
   countResources,
+  extractDefinedTerms,
   findIdReferences,
   formatFailures,
   headingSlugs,
@@ -28,6 +30,7 @@ import {
   parseMarkdownTable,
   parseMarkdownTableWithLines,
   parseRegisterIds,
+  parseTermsSection,
   type DocFailure,
   type QuotaRow,
   type RepoFacts,
@@ -78,6 +81,25 @@ function idCheckFiles(paths: readonly string[]): string[] {
         /^\.kiro\/steering\/[^/]+\.md$/.test(p) ||
         p.startsWith('.github/') ||
         p.startsWith('.kiro/hooks/')),
+  );
+}
+
+/** Markdown files whose relative links and heading fragments must resolve (the Link_Check). */
+function linkCheckFiles(paths: readonly string[]): string[] {
+  return paths.filter(
+    (p) =>
+      !p.startsWith(SPEC_DIR) &&
+      (p === 'README.md' || /^docs\/.*\.md$/.test(p) || /^\.kiro\/steering\/[^/]+\.md$/.test(p)),
+  );
+}
+
+/** Code_Tree files and the operations and product documents whose Defined_Terms must be defined. */
+function termCheckFiles(paths: readonly string[]): string[] {
+  return paths.filter(
+    (p) =>
+      !p.startsWith(SPEC_DIR) &&
+      (/^(?:packages|test|scripts)\/.*\.(?:ts|tsx|mjs|js|ps1)$/.test(p) ||
+        /^docs\/(?:operations|product)\/.*\.md$/.test(p)),
   );
 }
 
@@ -384,7 +406,7 @@ describe('Doc_Reference_Check (operations documents)', () => {
         continue;
       }
       const markdown = read(doc);
-      failures.push(...checkReferences(doc, markdown, facts), ...checkSecrets(doc, markdown));
+      failures.push(...checkSecrets(doc, markdown));
       if (doc.startsWith(RUNBOOK_DIR)) {
         failures.push(...checkRunbookShape(doc, markdown), ...checkRelated(doc, markdown));
       }
@@ -468,6 +490,17 @@ describe('Doc_Reference_Check (operations documents)', () => {
     expect(formatFailures(failures)).toBe('');
   });
 
+  it('resolves every relative link and heading fragment in the README, docs and steering files', () => {
+    const files = linkCheckFiles(paths);
+    expect(files).toContain('README.md');
+    expect(files).toContain(INDEX);
+    expect(files).toContain(ARCHITECTURE);
+    expect(files).toContain('.kiro/steering/test-execution.md');
+    expect(files).toContain('.kiro/steering/terminal-capture-forensics.md');
+    const failures = files.flatMap((file) => checkReferences(file, read(file), facts));
+    expect(formatFailures(failures)).toBe('');
+  });
+
   it('resolves every Register_ID in the Open_Items_Doc and every Decision_ID in the Decisions_Doc', () => {
     const failures: DocFailure[] = [...parseRegisterIds(OPEN_ITEMS, read(OPEN_ITEMS)).failures];
     const files = idCheckFiles(paths);
@@ -477,6 +510,16 @@ describe('Doc_Reference_Check (operations documents)', () => {
       failures.push(...checkIdReferences(file, findIdReferences(read(file)), facts));
     }
     expect(formatFailures(failures)).toBe('');
+  });
+
+  it('defines every Defined_Term of the Code_Tree and the documents in the Terms_Section', () => {
+    const defined = parseTermsSection(read(ARCHITECTURE));
+    expect(defined.size).toBeGreaterThan(100);
+    const files = termCheckFiles(paths);
+    expect(files).toContain(ARCHITECTURE);
+    expect(files).toContain(LIMITS);
+    const uses = files.flatMap((file) => extractDefinedTerms(file, read(file)));
+    expect(formatFailures(checkDefinedTerms(uses, defined))).toBe('');
   });
 
   it('holds exactly the five product documents in docs/product', () => {

@@ -14,8 +14,8 @@ hecatoncheires/
 │   └── web/           Operator SPA (Layer 4; hosted by the opt-in Web stack, D85)
 ├── test/              Cross-package integration tests
 ├── .github/workflows/ CI per package (core, api, cdk, examples, web)
-└── docs/operations/    Operator documents: index, limits, runbooks, load results (D119)
-└── .initial-planning/ Architecture docs and project planning
+├── docs/operations/    Operator documents: index, limits, runbooks, load results (D119)
+└── docs/product/      Architecture, decisions, open items and diagrams
 ```
 
 ## Dependency Rules (enforced via ESLint)

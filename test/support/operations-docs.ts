@@ -15,7 +15,8 @@ export type ReferenceKind =
   | 'secret'
   | 'code-constant'
   | 'headroom'
-  | 'coverage';
+  | 'coverage'
+  | 'defined-term';
 
 export interface DocFailure {
   /** Repo-relative path with forward slashes. */
@@ -305,6 +306,81 @@ export function parseDecisionIds(markdown: string): Set<string> {
     if (m) ids.add(m[1] as string);
   }
   return ids;
+}
+
+/** One use of a Defined_Term, with its 1-based line. */
+export interface TermUse {
+  readonly term: string;
+  readonly file: string;
+  readonly line: number;
+}
+
+/**
+ * A Defined_Term: a first segment of a capital and a lowercase letter, optionally camel-cased
+ * (`CloudTrail`), then one or more `_`-joined segments that start with a capital. All-caps
+ * constants (`AWS_IAM_ROLE_NAME_MAX_LENGTH`) and `S3_MANAGED` do not match.
+ */
+const DEFINED_TERM = /\b[A-Z][a-z][a-z0-9]*(?:[A-Z][a-z0-9]+)*(?:_[A-Z][A-Za-z0-9]*)+\b/g;
+
+/** Every Defined_Term in one file's text, in order, with its line. */
+export function extractDefinedTerms(file: string, text: string): TermUse[] {
+  const uses: TermUse[] = [];
+  text.split(/\r?\n/).forEach((lineText, index) => {
+    for (const m of lineText.matchAll(DEFINED_TERM)) {
+      uses.push({ term: m[0], file, line: index + 1 });
+    }
+  });
+  return uses;
+}
+
+const TERM_ITEM = /^- \*\*([^*]+)\*\*:/;
+
+/** The terms of the `## Terms` section: one `- **Term**: definition.` item each. */
+export function parseTermsSection(markdown: string): Set<string> {
+  const terms = new Set<string>();
+  let inTerms = false;
+  for (const info of scanLines(markdown)) {
+    if (info.inFence) continue;
+    const heading = /^ {0,3}(#{1,6})\s+(.*?)\s*$/.exec(info.text);
+    if (heading) {
+      if ((heading[1] as string).length <= 2) inTerms = heading[2] === 'Terms';
+      continue;
+    }
+    if (!inTerms) continue;
+    const item = TERM_ITEM.exec(info.text);
+    if (item) terms.add((item[1] as string).trim());
+  }
+  return terms;
+}
+
+/** True when the term, or its singular (trailing `s` removed, or `ies` to `y`), is defined. */
+function isDefined(term: string, defined: ReadonlySet<string>): boolean {
+  if (defined.has(term)) return true;
+  if (term.endsWith('ies') && defined.has(`${term.slice(0, -3)}y`)) return true;
+  return term.endsWith('s') && defined.has(term.slice(0, -1));
+}
+
+/** One failure per undefined term, at its first use in (file, line) order. */
+export function checkDefinedTerms(
+  uses: readonly TermUse[],
+  defined: ReadonlySet<string>,
+): DocFailure[] {
+  const ordered = [...uses].sort((a, b) =>
+    a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1,
+  );
+  const reported = new Set<string>();
+  const failures: DocFailure[] = [];
+  for (const use of ordered) {
+    if (reported.has(use.term) || isDefined(use.term, defined)) continue;
+    reported.add(use.term);
+    failures.push({
+      file: use.file,
+      line: use.line,
+      kind: 'defined-term',
+      reference: use.term,
+    });
+  }
+  return failures;
 }
 
 const LAST_VERIFIED = /^Last verified: (?:\d{4}-\d{2}-\d{2}, \S.*|Not yet run end to end\.)$/;

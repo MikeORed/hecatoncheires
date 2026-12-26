@@ -1,6 +1,6 @@
 # Run the live tier
 
-Last verified: 2026-12-25, `.kiro/specs/hardening-docs/notes.md` (task 11)
+Last verified: 2026-12-25, itest Load_Test run; the run record is kept at the Rollback_Tag `pre-docs-crush`
 
 ## Purpose
 
