@@ -1,29 +1,42 @@
-# Hecatoncheires — Product Summary
+# Hecatoncheires: product summary
 
-Hecatoncheires is a CDK-deployed AWS governance and observability platform for autonomous AI agent fleets. It enforces identity, cost, and capability boundaries on agents that use Amazon Bedrock, ensuring they cannot operate outside their granted permissions.
+Hecatoncheires is a CDK-deployed AWS governance and observability platform for fleets of autonomous AI agents that call Amazon Bedrock. It enforces identity, cost and capability boundaries through IAM, so an agent cannot act outside what it has been granted. The agent needs no platform code: observation is passive and enforcement is an IAM policy change.
 
-## Core Problem
+## Core problem
 
-Autonomous agents need a governance plane that matches their execution speed. Without it, they become unaccountable cost and security liabilities.
+Autonomous agents act at machine speed. Without a governance plane that keeps up with them, they become unaccountable cost and security liabilities.
 
-## What It Does
+## Capabilities
 
-- **Identity & boundaries**: IAM role model (permission boundary → base config → operating policy) ensures agents must use assigned inference profiles and guardrails.
-- **Capability control**: A modulated IAM operating policy grants and revokes capability shapes on agent roles. Deny-by-default resting state; the circuit breaker is the coarsest revocation (writes a deny-all operating policy to the agent role).
-- **Telemetry & observability**: Enrichment pipeline processes Bedrock invocation logs, emits structured events to an ops EventBridge bus, and powers a fleet-level CloudWatch dashboard.
-- **Cost circuit breakers**: Alarm-based breakers halt runaway agents within minutes of threshold breach.
-- **Event augmentation** (parallel workstream): Agents participate as signal processors on a shared EventBridge fabric via per-agent SQS FIFO queues. The `AgentBusChannel` construct exists and `agentcore-managed.stack.ts` instantiates it, but no signals bus is deployed and the per-agent queues are not built yet.
+- **Identity and boundaries.** Every agent role has three layers: a permission boundary (the ceiling), a Base_Policy (the floor) and the Operating_Policy that the platform rewrites. The boundary allows model invocation only through the agent's assigned inference profiles, and through its guardrail where the harness supports an IAM guardrail condition.
+- **Capability control.** Capability shapes are granted and revoked on the Operating_Policy through the operator API, with optional expiry swept once a minute. The resting state is deny-by-default. The Grant_Ledger is the source of truth for what a config may do.
+- **Circuit breakers.** Token, guardrail, speed and sensitive-tool alarms feed one Composite_Alarm per config. A trip writes a deny-all Operating_Policy and marks the agent tripped. Re-arm is manual and refuses while the alarm is still in `ALARM`.
+- **Telemetry.** The Enrichment_Lambda turns Bedrock invocation logs into metadata-only events on the Ops_Bus, items in the Invocation_Store, custom metrics and an optional archive. No prompt, completion or tool input text reaches any sink.
+- **Drift detection.** A CloudTrail path flags role-policy changes by unknown principals within seconds. A Config_Rule flags a missing or wrong Required_Tag_Set or boundary in about 1.5 minutes. Both emit Ops_Bus events and notifications.
+- **Spend controls.** The token alarm caps each agent per hour. An opt-in Spend_Budget (`-c spendBudgetUsd`) trips every armed agent of the stage when the daily AI cost budget is reached. The Live_Tier caps each run with the Spend_Ledger.
+- **Operator access.** A REST API with Cognito scopes (`hecaton/read`, `hecaton/grant`, `hecaton/rearm`) serves fleet, breaker, invocation and grant operations. An operator SPA (fleet, config and invocation screens) runs locally or from the opt-in Web stack behind CloudFront.
+- **Dashboards.** One fleet dashboard per stage and one dashboard per agent config.
 
-## Agent Harness Types
+## Agent harness types
 
-| Harness           | Description                                             | Keystone for                         |
-| ----------------- | ------------------------------------------------------- | ------------------------------------ |
-| AgentCore Managed | Config-driven, AWS-hosted agent loop (primary test rig) | Phase 1, delivered                   |
-| OpenClaw          | External agent assumes a governed role                  | Phase 2, deferred, no phase assigned |
-| AgentCore Runtime | Custom agent code, deployed as a zip                    | Phase 3.1 (3.1-3b), delivered        |
+| Harness           | What runs the agent                                    | State                                                |
+| ----------------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| AgentCore Managed | Config-driven, AWS-hosted agent loop                   | Deployed and live-verified                           |
+| AgentCore Runtime | Custom agent code deployed as a zip (the Runtime_Agent) | Deployed and live-verified                           |
+| OpenClaw          | An external agent that assumes the governed role        | Role code only. No stack, no live agent              |
 
-## Current Status
+Every harness type gets the same boundary, alarms and breaker. They differ in role trust, guardrail binding and the resource that runs the agent.
 
-Phase 1 (Identity + Boundaries + Basic Safety) is delivered and verified on dev. Its drift tag check moved to Phase 3 (P3-8) and is delivered. Phase 2 (Telemetry Pipeline) is delivered and verified on dev except its keystone, a live OpenClaw agent under governance, which is still deferred with no phase assigned.
+## Limits to keep in mind
 
-Phase 3 core is delivered and live-verified on itest. Its Definition-of-done sweep passed on 2026-12-22. Breaker re-arm, time-boxed grants, the queryable record store (the DynamoDB invocation store, P3-7), sensitive-tool detection (P3-4), the pipeline-speed breaker (P3-5) and the Config Rule drift supplement (P3-8) are delivered items, live-verified on itest. Both detection paths are detective and have a detection floor of about 110 s. The Config Rule path found a tag change in 82 s and 92 s and does not evaluate inline policies, which only the CloudTrail path sees. Phase 3.1 is in progress and lands before Phase 4. Delivered: preflight (3.1-0), per-config dashboards (3.1-1), Cognito auth (3.1-2a), the local operator UI (3.1-2b-1) and its hosting (3.1-2b-2, verified on dev and itest on 2026-12-24). Also delivered: 3.1-3a (seeds and the CDK app entry moved to a new `@hecaton/examples` package, templates unchanged). Its dev diff and itest run ran on 2026-12-24 and found two problems the move did not cause. The dev agent stack lacked its dashboard (closed by a dev deploy). The account Bedrock logging configuration pointed at a deleted itest role. It is restored to dev. Itest stages may not own it, and they read real records through a Log_Tap on the dev log group (D103). Also delivered: 3.1-3b, the Runtime harness (D104 to D117, verified on dev and itest on 2026-12-25). A Strands TypeScript agent runs on AgentCore Runtime from a zip under the same boundary, guardrail condition, alarms and breaker as the managed harness. Both AgentCore role types trust the service only with `aws:SourceAccount` and `aws:SourceArn` conditions. S18 is closed: the live tier caps each run with the Spend_Ledger and the Spend_Bound, and the opt-in Spend_Budget (`-c spendBudgetUsd`) trips every armed breaker of the stage. The budget is account-wide (GAP-P3-66). A model change on a binding cannot be deployed in place (GAP-P3-69), and the seeds stay on Claude Sonnet 4.6 and Haiku 4.5 until the account can invoke the 5.x models (DEF-P3-46). Also delivered: 3.1-4, the hardening documents (D119 to D130, `docs/operations/`: an index, the limits document, ten runbooks and the load results document; a Synth_Tier check keeps them true; the load test `test/live/pipeline-load.live.test.ts` ran on itest on 2026-12-25 and reached no limit up to 100 records per second). The read-only quota read and the live load run ran on 2026-12-25. Metric and composite alarm counts stay unverified (GAP-P3-24). Remaining: the closeout (3.1-5, D118), which has no spec yet. Single-account deployment for now; multi-account is a future enhancement.
+- The breakers are detective. The fastest signals (speed and sensitive tool) have a Detection_Floor of about 110 s, so a burst shorter than that ends before the trip.
+- The Config_Rule does not see inline policy changes. Only the CloudTrail path does.
+- The Spend_Budget is account-wide: spend from other workloads in the account counts toward it.
+- A model change on an existing binding cannot be deployed in place.
+- The platform runs in one AWS account and Region. Multi-account deployment, the event augmentation signals bus, onboarding through the API and a live OpenClaw agent are not built.
+
+## Where to read more
+
+- [Architecture](../../docs/product/architecture.md): how the system works, with the Terms section that defines every Defined_Term.
+- [Decisions](../../docs/product/decisions.md) and [open items](../../docs/product/open-items.md).
+- [Operations](../../docs/operations/README.md): runbooks and the service limits.

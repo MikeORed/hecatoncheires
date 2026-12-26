@@ -79,7 +79,7 @@ pnpm workspace, ESM only, TypeScript strict. Six packages:
 
 | Package             | Layer  | Role                                                                                                  |
 | ------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
-| `packages/core`     | 0 to 2 | Pure domain logic: schemas, entities, errors, constants, policy assembly, telemetry derivation. zod is its only dependency |
+| `packages/core`     | 0 to 2 | Pure domain logic: schemas, entities, errors, constants, policy assembly, telemetry derivation. Its only dependencies are zod and uuid |
 | `packages/api`      | 3      | Use-cases, ports and adapters. The Lambda handlers and the operator scripts                           |
 | `packages/cdk`      | 3      | Constructs, stacks, `composeStage` and `loadSeeds`. The infrastructure adapter                         |
 | `packages/examples` | n/a    | The reference deployment: CDK app entry, `cdk.json`, seeds and the Runtime_Agent                      |

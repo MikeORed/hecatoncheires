@@ -571,6 +571,13 @@ describe('Doc_Reference_Check (operations documents)', () => {
     }
   });
 
+  it('keeps README.md to at most 150 lines', () => {
+    const lines = read('README.md')
+      .replace(/\r?\n$/, '')
+      .split(/\r?\n/);
+    expect(lines.length).toBeLessThanOrEqual(150);
+  });
+
   it('keeps every Applied cell and Default cell non-empty in the Quota_Inventory', () => {
     const rows = parseMarkdownTable(read(LIMITS), 'Quota inventory');
     for (const cells of rows) {
