@@ -21,7 +21,7 @@ import type { LoadStep } from './pipeline-load.js';
 import { EXAMPLES_PACKAGE_DIR } from './synth.js';
 
 describe('live budget constants', () => {
-  it('keeps the close-out invocation count per live file small and fixed', () => {
+  it('keeps the harness invocation count per live file small and fixed', () => {
     expect(MAX_HARNESS_INVOCATIONS).toBe(6);
   });
 

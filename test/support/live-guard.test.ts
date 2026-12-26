@@ -81,10 +81,7 @@ describe('isLiveWebEnabled examples', () => {
   });
 });
 
-describe('Property 14: The live stage guard accepts only isolated stages', () => {
-  /**
-   * **Validates: Requirements 18.2, 18.3, 18.4**
-   */
+describe('The live stage guard accepts only isolated stages', () => {
   it('resolveLiveStage returns the stage iff it matches the itest pattern', () => {
     const stageArb = fc.oneof(
       fc.string(),

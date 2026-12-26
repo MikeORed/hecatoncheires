@@ -10,7 +10,7 @@ import {
   type InvocationKind,
 } from './spend-ledger.js';
 
-describe('Property 8: The Spend_Ledger never grants more than the cap', () => {
+describe('The Spend_Ledger never grants more than the cap', () => {
   it('grants the n-th reservation if and only if n is at most the cap', async () => {
     await fc.assert(
       fc.asyncProperty(

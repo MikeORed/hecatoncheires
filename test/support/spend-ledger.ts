@@ -13,7 +13,7 @@ import { dirname } from 'node:path';
 export type InvocationKind = 'harness' | 'unassigned-profile' | 'runtime';
 
 export interface InvocationReservation {
-  /** The live file that makes the invocation, for example `governed-fleet`. */
+  /** The live file that makes the invocation, for example `identity.governed-fleet`. */
   readonly file: string;
   readonly kind: InvocationKind;
 }

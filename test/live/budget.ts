@@ -8,18 +8,18 @@ import type { LoadStep } from '../support/pipeline-load.js';
  * call) and waits for CloudWatch alarms to change state.
  *
  * The 3 US dollars per day figure (Live_Budget_Ceiling) is an upper bound this design stays
- * under. It is still not an enforced limit. The speed breaker now exists: it trips on a high
+ * under. It is not an enforced limit. The speed breaker trips on a high
  * invocation rate, but it has a Detection_Floor (the log delivery delay, the alarm period and
  * the alarm evaluation time), so a burst shorter than the floor is not caught. It is a
  * detective control and does not cap spend. These constants are what bound a live run.
  *
- * Close-out cap: up to 6 harness invocations per live file (not a global counter), 1
+ * Run cap: up to 6 harness invocations per live file (not a global counter), 1
  * unassigned-profile attempt, plus the synthetic-record and alarm-wait caps below.
  */
 
 /**
- * Close-out run cap: governed harness invocations per live file, raised from 2 to 6. This is a
- * per-file limit, not a global counter across files. The run notes record the totals used.
+ * Run cap: governed harness invocations per live file. This is a per-file limit, not a global
+ * counter across files.
  */
 export const MAX_HARNESS_INVOCATIONS = 6;
 
@@ -216,11 +216,11 @@ export const MAX_SYNTHETIC_RECORDS = 60;
 export const MAX_ALARM_WAITS = 4;
 
 // ---------------------------------------------------------------------------------------------
-// Load_Test (hardening-docs, P3-11). The Load_Test sends no model call; its cost is Lambda,
+// Load_Test. The Load_Test sends no model call; its cost is Lambda,
 // DynamoDB, EventBridge, CloudWatch metrics and log ingestion at synthetic-record volume.
 // ---------------------------------------------------------------------------------------------
 
-/** Load_Profile (K6): four steps of 60 s at 5, 15, 40 and 100 records per second, 9,600 in total. */
+/** Load_Profile: four steps of 60 s at 5, 15, 40 and 100 records per second, 9,600 in total. */
 export const LOAD_PROFILE: readonly LoadStep[] = [
   { ratePerSecond: 5, durationSeconds: 60 },
   { ratePerSecond: 15, durationSeconds: 60 },

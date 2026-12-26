@@ -1,6 +1,7 @@
 /**
- * Synthetic records and subscription events for the Load_Test (K12). Used by
- * `pipeline-load.live.test.ts` only; `detection-and-speed.live.test.ts` keeps its own copy.
+ * Synthetic records and subscription events for the live files that drive the Enrichment_Lambda
+ * directly: the Load_Test (`telemetry.load.live.test.ts`) and the speed and sensitive-tool
+ * scenario (`detection.speed-and-tools.live.test.ts`).
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -64,6 +65,58 @@ export function buildLoadRecord(
       };
       if ('stopReason' in body) (body as JsonObject)['stopReason'] = 'end_turn';
     }
+  }
+  return { requestId, record };
+}
+
+/**
+ * A detection record: the base record with a fresh requestId, the given timestamp and profile,
+ * and its tokens and guardrail fields kept. With a tool name, the output message is replaced by
+ * one tool-use block that calls that tool with an empty input.
+ */
+export function buildDetectionRecord(
+  base: JsonObject,
+  input: {
+    account: string;
+    region: string;
+    profileEntityId: string;
+    timestamp: string;
+    toolName?: string;
+  },
+): { requestId: string; record: JsonObject } {
+  const requestId = randomUUID();
+  const record: JsonObject = {
+    ...base,
+    accountId: input.account,
+    region: input.region,
+    requestId,
+    timestamp: input.timestamp,
+    modelId: `arn:aws:bedrock:${input.region}:${input.account}:application-inference-profile/${input.profileEntityId}`,
+  };
+  if (input.toolName !== undefined) {
+    const output = base['output'] as JsonObject;
+    const body = output['outputBodyJson'] as JsonObject;
+    record['output'] = {
+      ...output,
+      outputBodyJson: {
+        ...body,
+        output: {
+          message: {
+            role: 'assistant',
+            content: [
+              {
+                toolUse: {
+                  toolUseId: `tooluse_${randomUUID().replace(/-/g, '').slice(0, 24)}`,
+                  name: input.toolName,
+                  type: 'tool_use',
+                  input: {},
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
   }
   return { requestId, record };
 }

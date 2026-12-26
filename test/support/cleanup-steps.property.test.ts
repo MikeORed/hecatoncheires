@@ -2,7 +2,6 @@ import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCleanupSteps, type CleanupStep } from './cleanup-steps.js';
 
-// Feature: phase-3-1-preflight-hardening, Property 7: The cleanup runner runs every step and fails once
 describe('runCleanupSteps (property)', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -17,9 +16,6 @@ describe('runCleanupSteps (property)', () => {
     asString: fc.boolean(),
   });
 
-  /**
-   * **Validates: Requirements 4.1, 4.2, 4.3**
-   */
   it('calls each step once in order, throws iff one failed, and names exactly the failed steps', async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(outcomeArb, { maxLength: 12 }), async (outcomes) => {

@@ -16,7 +16,7 @@ const input = fc.record({
   prices: fc.record(Object.fromEntries(KEYS.map((k) => [k, price]))),
 }) as unknown as fc.Arbitrary<LoadBoundInput>;
 
-describe('Property 13: The Load_Bound is monotone', () => {
+describe('The Load_Bound is monotone', () => {
   it('does not fall when every input is raised', () => {
     fc.assert(
       fc.property(

@@ -926,3 +926,214 @@ Scratch script `$env:TEMP\hecaton-3-1-5\check-map-selftest\selftest.mjs` writes 
 - Pass (exit 0). Same, renamed, moved, a two-row merge and an approved `no-successor` row, with backtick cells, an escaped `\|` in a title, a live guard reflowed over three lines, and a live Check with two guards in the other order. The extra new Check is printed as a warning.
 - Fail (exit 1), one case each. An old Check absent, an old Check named twice, a misspelled new file, a `no-successor` row with no reason, a `no-successor` row with `pending` in Approved, a merged new Check with one old Check, and a live Check that gained `!isLiveWebEnabled(process.env)`. Also an unknown Kind and two `moved` rows pointing at one new Check.
 - Usage error (exit 2): one argument.
+
+## Task 13.3: Synth and contract files regrouped (2026-12-25)
+
+Started from `048cbaf` ("Add Check_Map verifier"). Not committed: task 13.6 commits the regrouping.
+
+### Renames (`git mv`)
+
+- synth: `alarm-metrics` to `conventions.alarm-metrics`, `config-drift` to `detection.config-drift`, `cross-stack` to `conventions.cross-stack`, `iam-scope` to `conventions.iam-scope`, `logging-switch` to `telemetry.logging`, `telemetry-pipeline` to `telemetry.pipeline`, `names` to `conventions.names`, `tags` to `conventions.tags`, `notification-routing` to `detection.notifications`, `operations-docs` to `conventions.docs`, `package-layout` to `conventions.package-layout`, `repo-consistency` to `conventions.repo-consistency`, `runtime` to `conventions.lambda-runtime`.
+- `test/support/web-stack.synth.test.ts` to `test/synth/web-hosting.test.ts`.
+- contract: `agent-contract.property` to `runtime.agent-contract.property`, `api-rewrite.contract(.property)` to `web-hosting.api-rewrite(.property)`, `ui-api.contract(.property)` to `operator-api.ui-contract(.property)`.
+- support: `operations-docs.ts`, `.test.ts` and the `.constants`, `.headroom`, `.references`, `.resources`, `.runbook-shape`, `.table` and `.terms` property tests to `doc-check*`.
+
+### Splits
+
+- `iam-scope`: the all-role block stays in `conventions.iam-scope`. The re-arm, state and sweep block went to `breakers.iam-scope`, the Enrichment_Lambda and Invocation_Store blocks to `telemetry.iam-scope`, the Budget_Tripper block to `spend.iam-scope`, and the role-drift block to `detection.iam-scope`. Deviation from the design table: no block is grant-specific, so no `grants` file was made, and the role-drift block went to `detection`, which the table does not name. The shared statement helpers moved to the new module `test/support/iam-statements.ts`.
+- `package-layout`: the "runtime Seed layout" block went to the new `test/synth/runtime.test.ts`.
+
+### Merges
+
+- `telemetry.logging`: `logging-switch` "nologging scenario omits the logging configuration custom resource" and `telemetry-pipeline` "Bedrock logging configuration custom resource > is absent in the nologging scenario and the pipeline is still deployed" are one Check, "nologging scenario omits the logging configuration custom resource and keeps the pipeline". It holds both assertions.
+- `detection.notifications`: `subscriber-config` was merged in and removed with `git rm`. `notification-routing` "creates one subscription for one entry" and `subscriber-config` "creates one Notification_Topic subscription for one entry in a JSON string" are one Check (the second, which also pins the topic reference and the other stacks).
+- Secret_Scan: `checkSecrets`, the `secret` kind and `operations-docs.secrets.property.test.ts` are removed (the `git rm` was approved by the Owner after the guard blocked it). Their three Checks map to `secret-scan.property.test.ts > secret-scan detection properties > reports one finding per line and kind holding a secret, and nothing else`. The Doc_Reference_Check no longer scans `docs/operations/` for secrets; `repo-hygiene.test.ts` `tracked files hold no secret` scans every tracked file, `docs/operations/` included. The `aws_secret_access_key` name rule of `checkSecrets` has no successor rule: it matched a variable name, not a value.
+
+### Spec references cut
+
+Titles: the `Property N:` prefix of 17 describe titles (contract and support), "for 3.1-2b-2" in `operator-api.ui-contract`, "close-out" in `budget.test.ts`. Comments: `Feature:` lines, `**Validates: ...**` lines, Requirement references, spec names, spec design keys (K4, K6, K8, K11, K12), the plan item P3-11 and the history wording in `test/live/budget.ts`, across synth, contract, support and live files. Live files were not renamed (task 13.4).
+
+References updated: `.kiro/steering/structure.md`, `docs/product/decisions.md` (D31 now names `telemetry.iam-scope`), `docs/product/open-items.md` (GAP-P3-53), and the file names inside `conventions.docs` and `conventions.repo-consistency`. The vitest configs use globs and needed no change.
+
+### Counts
+
+| Run | Before (13.1) | After | Difference |
+|---|---|---|---|
+| Synth_Tier files | 51 | 54 | -1 `subscriber-config`, -1 secrets property, +5 (`breakers`, `telemetry`, `detection`, `spend` iam-scope, `runtime`) |
+| Synth_Tier `numPassedTests` | 445 | 440 | -5: the two merged pairs (1 each) and the three secret Checks merged into the Secret_Scan |
+| Contract `numPassedTests` | 17 | 17 | none |
+| Inventory rows | 337 | 332 | -5, the same Checks |
+
+JSON: `$env:TEMP\hecaton-3-1-5\synth-13-3.json`, `contract-13-3.json`; inventory `checks-13-3.jsonl`. `pnpm typecheck:test`, `pnpm lint` and `pnpm format:check` exit 0.
+
+### Check_Map draft
+
+`check-map.md`: 297 rows, one per synth, contract and support Check of `checks-before.jsonl` (same 131, moved 135, renamed 23, merged 8). Drafted by the scratch script `$env:TEMP\hecaton-3-1-5\check-map-draft.mjs`. Against `checks-13-3.jsonl`, the verifier reports only the 40 live Checks (40 absent old Checks, 40 unnamed new Checks), which task 13.4 and 13.5 add.
+
+Not merged, a candidate for the Owner: `conventions.names` "Config drift resources (%s scenario) > creates the rule always and the recorder and delivery channel only when managed" overlaps `detection.config-drift` "creates no recorder ... by default" and "records only AWS::IAM::Role when the recorder is managed".
+## Task 13.4: Live files regrouped (2026-12-25)
+
+Not committed: task 13.6 commits the regrouping.
+
+### Renames (`git mv`)
+
+`auth` to `operator-api.auth`, `detection-and-speed` to `detection.speed-and-tools`, `governed-fleet` to `identity.governed-fleet`, `invocation-store` to `telemetry.invocation-store`, `telemetry-pipeline` to `telemetry.pipeline`, `pipeline-load` to `telemetry.load`, `role-drift` to `detection.role-drift`, `runtime-agent` to `runtime`, `spend-backstop` to `spend`. `web-hosting` keeps its name: it already starts with the `web-hosting` slug.
+
+### Split
+
+`breaker-and-expiry` was moved with `git mv` to `breakers.rearm` (trip, 409 refusal, re-arm and invoke), and two new files took the rest: `identity.profiles` (the per-profile invoke and the unassigned-profile denial) and `grants.expiry` (the expiry sweep). Each has its own `describe`, `beforeAll` and `afterAll`. The `beforeAll` resets the agent (Composite_Alarm `OK`, re-arm if tripped, revoke every grant); `identity.profiles` then grants `core-invocation`, the state the former file had after its re-arm. The `afterAll` passes the same three reset steps to `runCleanupSteps`, so each step runs in its own `try` and the hook throws after the last step if any failed. The shared code is the new helper `test/support/live-managed-agent.ts` (`createManagedAgentDriver`), with no test of its own. Model spend is unchanged: 1 harness invoke in `breakers.rearm`, 1 harness invoke and 1 unassigned-profile attempt in `identity.profiles`, as before in one file.
+
+### Merge
+
+`detection.speed-and-tools` no longer has its own record builder, fixture reader or subscription payload. `test/support/synthetic-records.ts` gained `buildDetectionRecord` (the former copy: tokens and guardrail fields kept, an optional tool-use block), and the file uses `readBaseRecord`, `SYNTHETIC_FIXTURE_DIR` and `buildSubscriptionEvent`. D130 now says so.
+
+### Guards, Live_Setup and Spend_Ledger
+
+`global-setup.ts`, `budget.ts` and `spend-ledger.ts` logic are unchanged. The per-file caps are counters inside each file, not keyed by name. The Spend_Ledger `file` label is only a report key; the labels are now the new base names (`identity.governed-fleet`, `detection.speed-and-tools`, `runtime`, `breakers.rearm`, `identity.profiles`). Every `skipIf` guard, the `if (isLiveLoadEnabled(process.env))` registration and the Log_Tap `if` in the two bodies are unchanged; the verifier compares them.
+
+### References updated
+
+`LOAD_TEST` in `conventions.docs.test.ts`, `README.md`, `docs/operations/load-test-results.md`, `docs/operations/runbooks/live-tier-run.md`, `docs/product/decisions.md` (the D23 and D130 Code lines, D130 text, and every other Code line and text mention of an old name), `.kiro/steering/tech.md`, `test/support/live-guard.ts`, `test/support/pipeline-load.ts`, `test/support/spend-ledger.ts`, `test/support/synthetic-records.ts`, and the API reason strings and log labels inside the live files. `test/README.md`, `package.json` and `test/vitest.live.config.ts` name no live file (the config uses a glob).
+
+### Checks
+
+- Inventory `$env:TEMP\hecaton-3-1-5\checks-13-4.jsonl`: 332 Checks, live 40 in 13 files, 10 guarded, 3 loop.
+- `check-map.md`: 40 live rows added (moved 29, renamed 5, same 6). `check-map-verify.mjs` against `checks-before.jsonl`: PASS, 337 rows (same 137, renamed 28, moved 164, merged 8, no-successor 0).
+- `pnpm typecheck:test`, `pnpm lint`, `pnpm format:check`: exit 0. Synth_Tier: 54 files, 440 passed (`synth-13-4.json`), unchanged from task 13.3.
+- `vitest list --config test/vitest.live.config.ts --filesOnly` without `HECATON_LIVE` lists the 13 live files. A full `pnpm test:live` without the switch stops in the Live_Setup guard before any AWS call, so it was not run.
+
+## Task 13.5: Check_Map completed and verified (2026-12-25)
+
+Not committed: task 13.6 commits the regrouping.
+
+### Owner decisions (2026-12-25)
+
+- a) Restore the `aws_secret_access_key` rule of `checkSecrets` in the Secret_Scan, as a variable name followed by `=` or `:` and a non-placeholder value, with one example test.
+- b) Keep both config drift Checks: `conventions.names` "Config drift resources (%s scenario) > creates the rule always and the recorder and delivery channel only when managed" and the two in `detection.config-drift`. No merge.
+
+### Secret key rule restored
+
+- `test/support/secret-scan.ts`: new `SecretKind` `aws-secret-key`, after `access-key-id` in the kind order. It flags `aws_secret_access_key` in any case (so also `AWS_SECRET_ACCESS_KEY`), not inside a longer identifier, with an optional closing quote, then `=` or `:`, then a value up to a blank, quote, comma or semicolon. The value is a placeholder, and no finding, when it is empty, starts with `<`, is an ellipsis (`...` or `…`), or starts with `$` (`$env:X`, `${X}`). `formatSecretFindings` is unchanged and prints `path:line kind` only.
+- At the Rollback_Tag, `checkSecrets` flagged the bare name anywhere in `docs/operations/`. The restored rule needs an assigned value, because the tracked tree now includes code and prose that name the variable (the credential stripping in `test/support/synth.ts`, these notes).
+- `test/support/secret-scan.test.ts`: new example test `scanForSecrets: tokens and keys > finds a value assigned to the secret key variable and ignores a placeholder`, with the name and value built at runtime. It covers both cases of the name, `=` and `: "..."`, the placeholder forms and a prose mention, and that the message is `p:1 aws-secret-key`.
+- `test/support/secret-scan.property.test.ts`: the kind is in `KIND_ORDER`, `secretSegment` (the name in either case, six separator forms, a 40-character lower-case value so it never holds an access key ID or a token header), `secretValues` (the value) and the look-alikes (the name with `<secret>`, `...`, `$env:SECRET` or `${SECRET}`). No new Check there.
+- Tracked-tree scan (`repo-hygiene.test.ts` `tracked files hold no secret`), 1 finding: `test/support/synth.test.ts:18 aws-secret-key`. Resolution: the one-character dummy value in the credential-removal test became `'<secret>'`. 0 findings now.
+- `check-map.md`: the Reason of the three merged secret rows, and of the successor's own row, now says the variable-name rule is restored and names the new example test.
+
+### Verifier
+
+Inventory `$env:TEMP\hecaton-3-1-5\checks-after.jsonl` (`WORKTREE`, rerun at the end so the task 13.7 Checks are in it): 340 Checks (synth 90 in 19 files, contract 14 in 5, support 196 in 35, live 40 in 13), 46 `each`, 3 `loop`, 10 guarded, no duplicate identity.
+
+`check-map-verify.mjs check-map.md checks-before.jsonl checks-after.jsonl`: PASS. 337 rows for 337 old Checks: same 137, renamed 28, moved 164, merged 8, no-successor 0. Merged groups 3, duplicates removed 5 (the three secret Checks into the Secret_Scan property, the two `nologging` Checks, the two single-entry subscription Checks). The live guard comparison passes.
+
+### Added Checks (verifier warnings: new Checks with no predecessor)
+
+| New Check | Reason |
+|---|---|
+| `test/support/secret-scan.test.ts > scanForSecrets: tokens and keys > finds a value assigned to the secret key variable and ignores a placeholder` | Restored secret key rule (Owner decision a) |
+| `test/support/doc-check.test.ts > checkTestIndex > accepts an index that lists every Root_Test file once` | Test_Index check, task 13.7 |
+| `test/support/doc-check.test.ts > checkTestIndex > reports a missing file, a row naming no file, an unknown group and a duplicate` | Test_Index check, task 13.7 |
+| `test/support/doc-check.test.ts > checkTestIndex > reports a File cell that is not a link, an empty description and a missing table` | Test_Index check, task 13.7 |
+| `test/support/doc-check.test.ts > checkRootTestNames > accepts slug-prefixed synth, contract and live files and any support file name` | Root_Test name check, task 13.7 |
+| `test/support/doc-check.test.ts > checkRootTestNames > reports a name without a slug prefix, or with a slug not followed by a dot` | Root_Test name check, task 13.7 |
+| `test/synth/conventions.docs.test.ts > Doc_Reference_Check (operations documents) > Test_Index > lists every Root_Test file once with a Feature_Group slug and a description` | Test_Index check, task 13.7 |
+| `test/synth/conventions.docs.test.ts > Doc_Reference_Check (operations documents) > Test_Index > starts every synth, contract and live file name with a Feature_Group slug` | Root_Test name check, task 13.7 |
+
+The task 13.7 rows are its state at the end of this task (it runs in parallel). If 13.7 changes them, the inventory and this table need a rerun before task 13.6.
+
+### Checks
+
+- `pnpm typecheck:test`, `pnpm lint`: exit 0.
+- `pnpm format:check`: exit 1, only `test/support/doc-check.ts`, which task 13.7 is editing. The four files of this task pass `prettier --check`.
+- `pnpm test:synth` (run-and-capture, exit 0): 54 files, 448 tests passed. Against task 13.4 (440): +1 secret key example test, +7 from task 13.7 (the five `doc-check.test.ts` and two `conventions.docs.test.ts` Checks above).
+
+## Task 13.7: Test_Index and its check (2026-12-25)
+
+Not committed: task 13.6 commits it.
+
+### Test_Index
+
+`test/README.md`: the root test folders, the Feature_Group slug table, the naming rule, and the `## Files` table `| File | Feature_Group | Description |` with 72 rows, one per Root_Test file (`git ls-files --cached --others --exclude-standard`, filtered to `*.test.ts`). The File cell is a link relative to `test/README.md`. The Link_Check does not read `test/README.md`; `checkTestIndex` resolves the links itself. Deviation from the design data model: the third column is `Description`, not `Checks`, as the task asked.
+
+Rows per Feature_Group:
+
+| Group | Rows | synth | contract | live | support |
+|---|---|---|---|---|---|
+| identity | 2 | 0 | 0 | 2 | 0 |
+| grants | 1 | 0 | 0 | 1 | 0 |
+| breakers | 2 | 1 | 0 | 1 | 0 |
+| telemetry | 12 | 3 | 0 | 3 | 6 |
+| detection | 6 | 3 | 0 | 2 | 1 |
+| operator-api | 4 | 0 | 2 | 1 | 1 |
+| web-hosting | 4 | 1 | 2 | 1 | 0 |
+| runtime | 3 | 1 | 1 | 1 | 0 |
+| spend | 7 | 1 | 0 | 1 | 5 |
+| conventions | 31 | 9 | 0 | 0 | 22 |
+| total | 72 | 19 | 5 | 13 | 35 |
+
+Support_Test assignments: `budget*` and `spend-ledger*` to `spend`; `pipeline-load*` and `synthetic-records*` to `telemetry`; `itest-telemetry-config` to `detection` (it pins the itest tools and the detection config); `live-auth` to `operator-api` (Cognito client credentials); `cleanup*`, `doc-check*`, `live-guard*`, `live-output-filter`, `live-sources`, `live-web-context`, `output-key`, `repo-hygiene*`, `secret-scan*` and `synth` to `conventions`.
+
+### Check changes
+
+- `test/support/doc-check.ts`: kind `test-index`; `TEST_INDEX`, `FEATURE_GROUP_SLUGS`; `checkTestIndex(indexMarkdown, rootTests)` (a Root_Test missing from the index, a row naming no Root_Test, a group that is not a slug, an empty description, a File cell that is not a relative link, a file listed twice, no rows); `checkRootTestNames(rootTests)` (a synth, contract or live file name that does not start with `<slug>.`).
+- New Checks, 7:
+  - `test/synth/conventions.docs.test.ts` > `Doc_Reference_Check (operations documents) > Test_Index`: "lists every Root_Test file once with a Feature_Group slug and a description", "starts every synth, contract and live file name with a Feature_Group slug".
+  - `test/support/doc-check.test.ts` > `checkTestIndex`: "accepts an index that lists every Root_Test file once", "reports a missing file, a row naming no file, an unknown group and a duplicate", "reports a File cell that is not a link, an empty description and a missing table"; `checkRootTestNames`: "accepts slug-prefixed synth, contract and live files and any support file name", "reports a name without a slug prefix, or with a slug not followed by a dot".
+
+### Checks run
+
+`pnpm typecheck:test`, `pnpm lint`, `pnpm format:check`: exit 0. `pnpm test:synth` (run-and-capture, exit 0): 54 files, 448 tests passed (440 after task 13.4, +7 here, +1 from task 13.5). Every Defined_Term in `test/README.md` (47) is in the Terms section.
+
+## Task 13.6: Pass counts confirmed and regrouping committed (2026-12-25)
+
+### Inventory and verifier
+
+`check-inventory.mjs WORKTREE --out $env:TEMP\hecaton-3-1-5\checks-after.jsonl`: 340 Checks (synth 90 in 19 files, contract 14 in 5, support 196 in 35, live 40 in 13), 46 `each`, 3 `loop`, 10 guarded, no duplicate identity. Same as the task 13.5 rerun.
+
+`check-map-verify.mjs check-map.md checks-before.jsonl checks-after.jsonl`: PASS. 337 rows for 337 old Checks: same 137, renamed 28, moved 164, merged 8, no-successor 0. Merged groups 3, duplicates removed 5. The live guard comparison passes. The 8 warnings (new Checks that no row names) are exactly the 8 rows of the task 13.5 table "Added Checks": 1 from task 13.5 (the secret key example test) and 7 from task 13.7 (five `doc-check.test.ts` Checks, two `conventions.docs.test.ts` Checks). The task 13.7 section above named one title as "not a relative link"; the title in the code is "not a link", and the section now says so.
+
+### Pass counts
+
+Commands of design section 10, through `run-and-capture.ps1`, both exit 0:
+
+| Run | JSON | Files | Before (13.1) | After | Failed | Skipped or todo |
+|---|---|---|---|---|---|---|
+| Synth_Tier | `$env:TEMP\hecaton-3-1-5\synth-after.json` | 54 | 445 | 448 | 0 | 0 |
+| contract | `$env:TEMP\hecaton-3-1-5\contract-after.json` | 5 | 17 | 17 | 0 | 0 |
+
+Arithmetic: after = before − merged duplicates − approved no-successor rows + added Checks. Synth: 445 − 5 − 0 + 8 = 448. Contract: 17 − 0 − 0 + 0 = 17. All 8 added Checks are in the Synth_Tier (`test/support/` and `test/synth/`).
+
+Requirement 17.6 has no "+ added" term. The 8 added Checks are new coverage, not regrouped Checks: one was approved by the Owner (the restored secret key rule, task 13.5 decision a) and seven are required by this spec (the Test_Index check of Requirement 17.11 and the slug-prefix rule of Requirement 17.1). Excluding them, the equation holds exactly: 448 − 8 = 440 = 445 − 5 − 0. Task 13.4 measured the same 440 before the added Checks existed.
+
+### Full_Checks
+
+On `048cbaf` plus the uncommitted regrouping of tasks 13.3 to 13.7. All six passed:
+
+- `pnpm build` (through `cmd`): exit 0. Vite's chunk size warning is the only warning.
+- `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`: exit 0.
+- `pnpm test` (run-and-capture, exit 0). Workspace part: 315 files (314 passed, 1 skipped), 2617 passed, 5 todo, 0 failed. Synth part: 54 files, 448 passed.
+- `pnpm test:synth` (run-and-capture, exit 0): 54 files, 448 passed.
+
+Per project, from a second workspace run with `--reporter=json` (`$env:TEMP\hecaton-3-1-5\task13-6-workspace.json`):
+
+| Project | Files | Passed | Todo | Change from task 12 |
+|---|---|---|---|---|
+| core | 105 | 859 | 0 | none |
+| api | 123 | 755 | 0 | none |
+| cdk | 45 | 774 | 5 | none |
+| examples | 6 | 20 | 0 | none |
+| web | 31 | 192 | 0 | none |
+| contract | 5 | 17 | 0 | none (files renamed) |
+| Total | 315 | 2617 | 5 | none |
+
+### Commit
+
+Staged with `git add -A test docs README.md .kiro/steering packages package.json` plus `check-map.md`, `notes.md` and `tools/` of this spec. `tasks.md` and `tasks.meta.json` are not in the commit. The message holds the Check_Map summary (rows per Kind, the merged groups, the added Checks and the pass counts) and was passed with `git commit -F`.
+
+Rename detection (`git show --stat -M HEAD`, default 50 % similarity): 35 renames. Three files that `git mv` moved are shown as a delete and an add, or a modify and an add, because the regrouping changed most of their content:
+
+- `test/synth/iam-scope.test.ts` to `test/synth/conventions.iam-scope.test.ts`: a split, 11 % similar (only the all-role block stayed). `-M10%` pairs them.
+- `test/live/breaker-and-expiry.live.test.ts` to `test/live/breakers.rearm.live.test.ts`: a split, 15 % similar. `-M10%` pairs them.
+- `test/synth/runtime.test.ts` to `test/synth/conventions.lambda-runtime.test.ts`: unchanged content, but the old path now holds the new `runtime` Seed layout file, so git shows a modified `runtime.test.ts` and a new `conventions.lambda-runtime.test.ts`. `-B -M` shows it as a 100 % copy and a rewrite.
+
+Git does not store renames; it infers them from similarity. A pure-rename commit before the content commit would make the default view show these three as renames, at the cost of splitting the regrouping into two commits.

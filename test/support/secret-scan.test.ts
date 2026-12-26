@@ -124,6 +124,26 @@ describe('scanForSecrets: tokens and keys', () => {
     expect(scan('x' + ACCESS_KEY + 'Q')).toEqual([]);
   });
 
+  it('finds a value assigned to the secret key variable and ignores a placeholder', () => {
+    const name = 'aws_secret' + '_access_key';
+    const value = 'wJalr' + 'x'.repeat(35);
+    const lines = [
+      `${name} = ${value}`,
+      `${name.toUpperCase()}: "${value}"`,
+      `${name}=<secret>`,
+      `${name.toUpperCase()}: ...`,
+      `$env:${name.toUpperCase()} = $env:OTHER`,
+      `${name}=\${SECRET}`,
+      `${name}=`,
+      `the ${name} variable`,
+    ];
+    expect(scan(lines.join('\n'))).toEqual(['1:aws-secret-key', '2:aws-secret-key']);
+    const message = formatSecretFindings(
+      scanForSecrets(lines[0], []).map((f) => ({ path: 'p', ...f })),
+    );
+    expect(message).toBe('p:1 aws-secret-key');
+  });
+
   it('finds a JSON Web Token and ignores a lone header segment', () => {
     expect(scan('Bearer ' + JWT)).toEqual(['1:jwt']);
     expect(scan('eyJ' + 'a'.repeat(30))).toEqual([]);

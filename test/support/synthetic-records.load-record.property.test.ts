@@ -19,7 +19,7 @@ const variant = fc.record({
   profile: fc.stringMatching(/^[a-z0-9]{12}$/),
 });
 
-describe('Property 10: Load records carry no tokens, guardrail or tool use', () => {
+describe('Load records carry no tokens, guardrail or tool use', () => {
   it('returns zero tokens, no guardrail field, no tool use and the given profile', () => {
     fc.assert(
       fc.property(variant, (v) => {

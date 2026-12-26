@@ -10,7 +10,7 @@ const record = fc.record({
   nested: fc.record({ a: fc.string(), b: fc.array(fc.integer(), { maxLength: 4 }) }),
 });
 
-describe('Property 9: The subscription event round-trips', () => {
+describe('The subscription event round-trips', () => {
   it('decodes to each record as one log event message, in order', () => {
     fc.assert(
       fc.property(

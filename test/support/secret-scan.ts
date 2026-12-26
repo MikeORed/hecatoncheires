@@ -1,4 +1,5 @@
-export type SecretKind = 'account-id' | 'email' | 'access-key-id' | 'jwt' | 'private-key';
+export type SecretKind =
+  'account-id' | 'email' | 'access-key-id' | 'aws-secret-key' | 'jwt' | 'private-key';
 
 export interface SecretFinding {
   readonly line: number;
@@ -23,6 +24,10 @@ const ACCOUNT_CONTEXT_PATTERN =
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
 
 const ACCESS_KEY_ID_PATTERN = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/;
+// The variable name in any case, an optional closing quote, `=` or `:`, then the value up to a
+// blank, quote, comma or semicolon.
+const AWS_SECRET_KEY_PATTERN =
+  /(?<![A-Za-z0-9_])aws_secret_access_key(?![A-Za-z0-9_])["']?\s*[:=][ \t]*["']?([^\s"'`,;]*)/gi;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/;
 const PRIVATE_KEY_PATTERN = /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/;
 
@@ -57,6 +62,23 @@ export function isAllowedAddress(address: string, allow: readonly AllowedAddress
   return allow.some((entry) => entry.address.toLowerCase() === lower);
 }
 
+/**
+ * A placeholder secret key value: empty, `<...>`, an ellipsis, or a `$` reference such as
+ * `$env:X` or `${X}`.
+ */
+function isPlaceholderSecretValue(value: string): boolean {
+  return (
+    value === '' || value.startsWith('<') || /^(?:\.{3,}|…)$/.test(value) || value.startsWith('$')
+  );
+}
+
+function hasAwsSecretKey(lineText: string): boolean {
+  for (const match of lineText.matchAll(AWS_SECRET_KEY_PATTERN)) {
+    if (!isPlaceholderSecretValue(match[1] ?? '')) return true;
+  }
+  return false;
+}
+
 function hasDisallowedAddress(lineText: string, allow: readonly AllowedAddress[]): boolean {
   for (const match of lineText.matchAll(EMAIL_PATTERN)) {
     if (!isAllowedAddress(match[0], allow)) return true;
@@ -75,6 +97,7 @@ export function scanForSecrets(text: string, allow: readonly AllowedAddress[]): 
     if (hasAccountId(lineText)) findings.push({ line, kind: 'account-id' });
     if (hasDisallowedAddress(lineText, allow)) findings.push({ line, kind: 'email' });
     if (ACCESS_KEY_ID_PATTERN.test(lineText)) findings.push({ line, kind: 'access-key-id' });
+    if (hasAwsSecretKey(lineText)) findings.push({ line, kind: 'aws-secret-key' });
     if (JWT_PATTERN.test(lineText)) findings.push({ line, kind: 'jwt' });
     if (PRIVATE_KEY_PATTERN.test(lineText)) findings.push({ line, kind: 'private-key' });
   });

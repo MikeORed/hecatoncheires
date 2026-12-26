@@ -22,7 +22,7 @@ const spendInput = fc.record({
   gbHourPrice: nonNegative,
 }) satisfies fc.Arbitrary<SpendBoundInput>;
 
-describe('Property 9: The Spend_Bound is monotone in its inputs', () => {
+describe('The Spend_Bound is monotone in its inputs', () => {
   it('does not fall when every input is raised', () => {
     fc.assert(
       fc.property(

@@ -16,7 +16,7 @@ const measurements = fc.record({
   achievedRatePerSecond: fc.double({ min: 0, max: 200, noNaN: true }),
 }) satisfies fc.Arbitrary<StepMeasurements>;
 
-describe('Property 11: The step verdict stops exactly on the stop conditions', () => {
+describe('The step verdict stops exactly on the stop conditions', () => {
   it('stops if and only if a stop condition holds', () => {
     fc.assert(
       fc.property(measurements, (m) => {

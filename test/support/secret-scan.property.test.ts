@@ -137,9 +137,14 @@ const KIND_ORDER: readonly SecretKind[] = [
   'account-id',
   'email',
   'access-key-id',
+  'aws-secret-key',
   'jwt',
   'private-key',
 ];
+
+const SECRET_KEY_NAME = 'aws_secret' + '_access_key';
+const secretKeyName = fc.constantFrom(SECRET_KEY_NAME, SECRET_KEY_NAME.toUpperCase());
+const secretKeySeparator = fc.constantFrom('=', ' = ', ': ', '="', "': '", '": "');
 
 /** One allow list entry, so the allow list rule class is exercised too. */
 const LISTED_ADDRESS = at('Package.Author', 'registry.vendor');
@@ -187,6 +192,10 @@ const secretSegment: Record<SecretKind, fc.Arbitrary<string>> = {
   'access-key-id': fc
     .tuple(fc.constantFrom('AK' + 'IA', 'AS' + 'IA'), fc.stringMatching(/^[0-9A-Z]{16}$/))
     .map(([prefix, rest]) => prefix + rest),
+  // Lower case only, so the value never holds an access key ID or a token header.
+  'aws-secret-key': fc
+    .tuple(secretKeyName, secretKeySeparator, fc.stringMatching(/^[a-z0-9/+]{40}$/))
+    .map(([name, sep, value]) => name + sep + value),
   jwt: fc
     .array(fc.stringMatching(/^[A-Fa-f0-9_-]{10,20}$/), { minLength: 3, maxLength: 3 })
     .map(([a, b, c]) => ['ey' + 'J' + a, b, c].join('.')),
@@ -222,8 +231,26 @@ const versionString = fc
   )
   .map(([name, parts]) => `${name}@${parts.join('.')}`);
 
-/** Text that resembles a secret but is allowed: placeholder accounts, allowed addresses, versions. */
-const lookAlike = fc.oneof(contextLine(placeholderId), bareLine, allowedAddress, versionString);
+/** The secret key variable with a placeholder value. */
+const placeholderSecretKey = fc
+  .tuple(
+    secretKeyName,
+    secretKeySeparator,
+    fc.constantFrom('<secret>', '...', '$env:SECRET', '${SECRET}'),
+  )
+  .map(([name, sep, value]) => name + sep + value);
+
+/**
+ * Text that resembles a secret but is allowed: placeholder accounts, allowed addresses,
+ * versions and placeholder secret key values.
+ */
+const lookAlike = fc.oneof(
+  contextLine(placeholderId),
+  bareLine,
+  allowedAddress,
+  versionString,
+  placeholderSecretKey,
+);
 
 type Segment = { text: string; kind?: SecretKind };
 
@@ -292,6 +319,8 @@ function secretValues(kind: SecretKind, text: string): string[] {
       return [text.match(/[^\s<>]+@[^\s<>]+/)![0]];
     case 'access-key-id':
       return [text, text.slice(4)];
+    case 'aws-secret-key':
+      return [text.slice(-40)];
     case 'jwt':
       return [text, ...text.split('.')];
     case 'private-key':

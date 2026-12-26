@@ -24,8 +24,8 @@ After a change to the platform, an agent harness or the telemetry pipeline that 
 | `HECATON_LIVE=1` | Enables the live tier. Without it every live file skips. |
 | `HECATON_LIVE_STAGE=<stage>` | The stage to deploy. It must match `itest` followed by up to 20 letters, digits or hyphens. The default is `itest`. |
 | `HECATON_LIVE_WEB=1` | Adds `deployWeb=true` and runs `web-hosting.live.test.ts`. The teardown deletes the Web stack before SharedInfra. |
-| `HECATON_LIVE_LOG_TAP=1` | Subscribes the stage to the dev invocation log group, so `detection-and-speed.live.test.ts` reads real records. |
-| `HECATON_LIVE_LOAD=1` | Runs `pipeline-load.live.test.ts`, the synthetic load test. It sends no model call. |
+| `HECATON_LIVE_LOG_TAP=1` | Subscribes the stage to the dev invocation log group, so `detection.speed-and-tools.live.test.ts` reads real records. |
+| `HECATON_LIVE_LOAD=1` | Runs `telemetry.load.live.test.ts`, the synthetic load test. It sends no model call. |
 
 ### Cost controls
 

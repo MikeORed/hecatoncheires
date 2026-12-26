@@ -1,6 +1,6 @@
 # Load test results
 
-One section per run of `test/live/pipeline-load.live.test.ts`. The test drives the telemetry pipeline on itest with synthetic records at stepped rates and sends no model call. Run it with `HECATON_LIVE=1 HECATON_LIVE_LOAD=1`, see [Run the live tier](./runbooks/live-tier-run.md).
+One section per run of `test/live/telemetry.load.live.test.ts`. The test drives the telemetry pipeline on itest with synthetic records at stepped rates and sends no model call. Run it with `HECATON_LIVE=1 HECATON_LIVE_LOAD=1`, see [Run the live tier](./runbooks/live-tier-run.md).
 
 Quotas to compare against are in [Service limits](./service-limits.md).
 

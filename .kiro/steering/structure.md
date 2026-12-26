@@ -33,7 +33,7 @@ Enforced by `no-restricted-imports` overrides in `.eslintrc.js`, plus a layout t
 - `examples/agents/**` imports no `@hecaton/*` package.
 - No package imports `@hecaton/examples`.
 - Every cross-package import uses the bare package name. Deep subpath imports (`@hecaton/core/...`) are blocked for every workspace package, and no relative path reaches into another package.
-- Relative imports in `packages/examples` stay inside the package (checked by `test/synth/package-layout.test.ts`).
+- Relative imports in `packages/examples` stay inside the package (checked by `test/synth/conventions.package-layout.test.ts`).
 - `cdk` does not import `api`. It bundles the handler files in `packages/api/src/handlers/` by path at synth time.
 - `docs` has no ESLint override and imports no `@hecaton/*` package.
 
@@ -175,7 +175,7 @@ docs/operations/
 └── runbooks/          Ten runbooks, each with the seven level-2 sections and a Last_Verified_Line
 ```
 
-The Doc_Reference_Check (`test/synth/operations-docs.test.ts`, pure functions in `test/support/operations-docs.ts`) runs in the Synth_Tier. It fails on a relative link, heading, script path, package script, Register_ID, Decision_ID, code constant or Defined_Term that does not resolve, on a runbook with the wrong shape, on a path to a removed planning folder, and when a Headroom_Table count differs from the `default` synth scenario. Every Defined_Term (`Capitalised_With_Underscores`) used in the Code_Tree or the documents needs an entry in the Terms section of the Architecture_Doc.
+The Doc_Reference_Check (`test/synth/conventions.docs.test.ts`, pure functions in `test/support/doc-check.ts`) runs in the Synth_Tier. It fails on a relative link, heading, script path, package script, Register_ID, Decision_ID, code constant or Defined_Term that does not resolve, on a runbook with the wrong shape, on a path to a removed planning folder, and when a Headroom_Table count differs from the `default` synth scenario. Every Defined_Term (`Capitalised_With_Underscores`) used in the Code_Tree or the documents needs an entry in the Terms section of the Architecture_Doc.
 
 ## Naming conventions
 

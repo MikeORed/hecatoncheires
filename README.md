@@ -74,7 +74,7 @@ pnpm build
 $env:HECATON_LIVE = '1'; $env:HECATON_LIVE_LOG_TAP = '1'; pnpm test:live
 ```
 
-To run one file, pass its path without `--`: `pnpm test:live test/live/auth.live.test.ts`. The [live tier runbook](./docs/operations/runbooks/live-tier-run.md) has the prerequisites, the cost controls and the checks after teardown.
+To run one file, pass its path without `--`: `pnpm test:live test/live/operator-api.auth.live.test.ts`. The [live tier runbook](./docs/operations/runbooks/live-tier-run.md) has the prerequisites, the cost controls and the checks after teardown.
 
 ## Deploy
 

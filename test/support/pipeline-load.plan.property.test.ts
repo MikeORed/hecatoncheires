@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { planStep } from './pipeline-load.js';
 
-describe('Property 12: Step plans never exceed the rate, the batch size or the cap', () => {
+describe('Step plans never exceed the rate, the batch size or the cap', () => {
   it('keeps batch sizes, offsets, total and the truncated flag within bounds', () => {
     fc.assert(
       fc.property(

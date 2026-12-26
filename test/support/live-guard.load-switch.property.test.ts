@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { isLiveLoadEnabled, LIVE_LOAD_VARIABLE } from './live-guard.js';
 
-describe('Property 8: The Load_Switch is on only for exactly "1"', () => {
+describe('The Load_Switch is on only for exactly "1"', () => {
   it('is on if and only if the variable is the string 1', () => {
     fc.assert(
       fc.property(

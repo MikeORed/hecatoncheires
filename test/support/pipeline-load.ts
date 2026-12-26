@@ -1,5 +1,5 @@
 /**
- * Pure planning and verdict logic of the Load_Test (`test/live/pipeline-load.live.test.ts`).
+ * Pure planning and verdict logic of the Load_Test (`test/live/telemetry.load.live.test.ts`).
  */
 
 export interface LoadStep {
