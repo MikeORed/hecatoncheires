@@ -1188,3 +1188,28 @@ Per project, from a second workspace run with `--reporter=json` (`$env:TEMP\heca
 | Total | 315 | 2617 | 5 | none |
 
 Synth_Tier: 54 files, 454 passed, equal to task 13.8 (448 at task 13.6 plus the 6 Checks of task 13.8). Every count equals the expected values.
+
+## Task 15: live tier run (2026-12-25)
+
+- Owner approved one base run (no HECATON_LIVE_WEB, HECATON_LIVE_LOG_TAP or HECATON_LIVE_LOAD), default AWS profile, us-east-1. No Hecaton-Itest-* stack existed before the run.
+- `pnpm build` ran first. `HECATON_LIVE=1 pnpm test:live` ran through run-and-capture from about 22:37 local.
+- Interrupted, no verdict: the agent tool's 30-minute command limit killed the run at 23:07 local, before the tests finished and before the teardown. The capture holds no vitest output, so the file count and pass count are unknown.
+- Cleanup state after the interruption: Hecaton-Itest-SharedInfra, Hecaton-Itest-AgentConfig-TestManaged and Hecaton-Itest-AgentConfig-TestRuntime are CREATE_COMPLETE. No vitest process is running. Not re-run; waiting for the Owner.
+
+### Task 15 re-attempt (2026-12-26)
+
+Investigation of the first attempt:
+
+- `pnpm build` re-run: exit 0. The earlier "nonzero exit" was PowerShell wrapping Vite's chunk-size warning on stderr (`NativeCommandError`), not a build failure. No package fails.
+- The first run was healthy when it was killed: the three stacks were `CREATE_COMPLETE` by 22:45 local (deploy about 13 minutes) and the tests were inside `detection.role-drift`. The live-tier runbook gives about 55 minutes for the normal run (deploy about 13, tests about 43), plus the teardown, so the 30-minute tool limit alone explains the interruption. The `hookTimeout` of 1,800,000 ms is not the cause and was not changed.
+- State the interrupted run left: three stacks, the `hecaton-itest-drift-live-*` bus rule and SQS queue of the role-drift test (its `afterAll` was skipped by the kill), the DynamoDB tables, the invocation log group, the runtime log group, the Lambda log groups and the spend budget. The Spend_Ledger file in `%TEMP%` was empty (`entries: []`), so no model invocation had been reserved.
+- Deleting `Hecaton-Itest-SharedInfra` ended in `DELETE_FAILED` (`OpsBus`: "EventBus can't be deleted since it has rules") because of the leftover drift rule. Recovered per the runbook: removed the rule's target, deleted the rule and the queue, deleted the stack again.
+
+Defect fixed: `scripts/cleanup-retained-resources.ps1`. The stack-status read matched `does not exist`, but the AWS CLI wraps the message at the console width (`... does not` / `exist`), so a deleted stack read as `unknown` and the role and AppConfig blocks deleted nothing. The pattern is now `does not\s+exist`. After the fix the script read `absent` and deleted the retained roles, with the active API Gateway role skipped by design. The Doc_Reference_Check does not cover the script body, so no test changed.
+
+Live run (background, output to a file, 2026-12-26 from about 09:40 local, default profile, us-east-1, no HECATON_LIVE_WEB, HECATON_LIVE_LOG_TAP or HECATON_LIVE_LOAD):
+
+- Result: 13 files, 11 passed and 2 skipped (the load test and web hosting, both opt-in). 39 tests: 32 passed, 7 skipped, 0 failed. Duration 2548 s (deploy 755 s).
+- Spend_Ledger at the end: 8 of the cap of 16 Governed_Invocations.
+- The Owner's AWS session expired during the run. The global teardown deleted the stacks but reported failures for the later steps ("Your session has expired"), and vitest still exited 0. After the Owner re-authenticated, the cleanup script (stage `itest`) removed the retained tables, invocation log group, overflow bucket and roles, and the remaining runtime and Lambda log groups were deleted by hand.
+- Verified afterwards: no `Hecaton-Itest-*` stack other than `DELETE_COMPLETE`, no itest DynamoDB table, log group, agent runtime or AppConfig application. One `Hecaton-Itest-SharedInfra-ApiGatewayCloudWatchRole*` role remains: it is the Region's active API Gateway CloudWatch role, which the script keeps on purpose.

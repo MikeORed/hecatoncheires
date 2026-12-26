@@ -155,7 +155,7 @@ if ($stackOk -and $stackOut -eq 'DELETE_COMPLETE') {
   $sharedInfraStatus = 'absent'
 } elseif ($stackOk -and $stackOut -and $stackOut -ne 'None' -and $stackOut -notmatch '\s') {
   $sharedInfraStatus = $stackOut
-} elseif (-not $stackOk -and $stackOut -match 'Stack with id \S+ does not exist') {
+} elseif (-not $stackOk -and $stackOut -match 'Stack with id \S+ does not\s+exist') {
   $sharedInfraStatus = 'absent'
 } else {
   $sharedInfraStatus = 'unknown'

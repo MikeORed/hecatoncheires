@@ -1165,6 +1165,70 @@ Decided: 2026-12-25
 Code: None (process). The run notes are in the `hardening-docs` spec notes at the git tag `pre-docs-crush`.
 Supersedes: None.
 
+### D132: The recorded invocation log fixtures live in `test/fixtures/invocation-logs/`
+Question: Where do the recorded Bedrock invocation log records live? (K1)
+Decision: In `test/fixtures/invocation-logs/`, the Fixture_Dir. Package tests read it through a relative `URL`, and root tests read it through the `INVOCATION_LOG_FIXTURES` constant in `test/support/fixtures.ts`. One folder serves core, api and the root tests.
+Alternatives: a folder in `packages/core` (api and root tests would read core's source tree); a copy per package (the copies drift).
+Decided: 2026-12-26
+Code: `test/fixtures/invocation-logs/`, `test/support/fixtures.ts`.
+Supersedes: None.
+
+### D133: `docs/product/` keeps the original Decision_IDs and Register_IDs
+Question: How are the product documents laid out after the planning folders are removed? (K2)
+Decision: `docs/product/` holds the architecture, the decisions in force under their original IDs, the open items under their original IDs, the diagrams and an index. Runbooks, code comments and the Doc_Reference_Check keep resolving with no renumbering.
+Alternatives: renumbering (breaks every reference); one merged document (too long to scan).
+Decided: 2026-12-26
+Code: `docs/product/`, `test/synth/conventions.docs.test.ts`.
+Supersedes: None.
+
+### D134: The Architecture_Doc has a Terms section, and the Doc_Reference_Check fails on an undefined Defined_Term
+Question: Where are the Defined_Terms defined once the spec glossaries are deleted? (K3)
+Decision: In the Terms section of `docs/product/architecture.md`. The Doc_Reference_Check reads the Code_Tree, the Operations_Dir and the Product_Docs_Dir and fails on a Defined_Term with no entry there.
+Alternatives: renaming the terms in code (a large change that is not a comment change); leaving them undefined.
+Decided: 2026-12-26
+Code: `docs/product/architecture.md`, `test/support/doc-check.ts`, `test/synth/conventions.docs.test.ts`.
+Supersedes: None.
+
+### D135: The Secret_Scan is the one scanner for tracked files
+Question: Which check looks for secrets in tracked files? (K4)
+Decision: The Secret_Scan reads every tracked text file, with one allow list and one rule set, and its messages never print the matched value. It replaces the account ID scan of the Hygiene_Check and the `checkSecrets` function of the Doc_Reference_Check, which printed the matched value.
+Alternatives: two scanners with different rules; a pre-commit hook (not run in CI).
+Decided: 2026-12-26
+Code: `test/support/secret-scan.ts`, `test/synth/repo-hygiene.test.ts`.
+Supersedes: None.
+
+### D136: Root test files are prefixed with a Feature_Group slug, and one live run proves the regrouping
+Question: How are the root test files named and kept findable? (K5)
+Decision: Synth, contract and live files are prefixed with a Feature_Group slug. A Support_Test keeps the base name of its module. The Test_Index (`test/README.md`) maps every file to a group, and a Synth_Tier check keeps the index true. The regrouping kept every check: 337 old checks map to 337 rows, with 8 merged into 3 and no Check dropped. The live run of 2026-12-26 proves the regrouped live files: 13 files, 11 passed and 2 skipped (the load test and web hosting, both opt-in), 39 tests with 32 passed, 7 skipped and 0 failed, on `itest` in `us-east-1`.
+Alternatives: one folder per group (moves the vitest include globs and the live config); prefixing support modules (breaks co-location).
+Decided: 2026-12-26
+Code: `test/README.md`, `test/synth/conventions.docs.test.ts`, `test/live/`.
+Supersedes: None.
+
+### D137: The closeout checks were throwaway scripts
+Question: Where did the comment-only check, the check inventory and the register diff live? (K6)
+Decision: They were Node scripts that used the root `typescript` compiler API and added no dependency. They ran once for the closeout and were deleted with it. Git history and the tag `pre-docs-crush` keep them.
+Alternatives: permanent scripts under `scripts/` (dead after the closeout); `knip` or `ts-prune` (a new dependency).
+Decided: 2026-12-26
+Code: None (process).
+Supersedes: None.
+
+### D138: `NamingGenerator.roleName` throws when the name exceeds the IAM role name limit
+Question: When is an agent role name that is too long reported? (K7)
+Decision: `roleName` throws a `ValidationError` naming the stage, the config name, the length and the limit when the built name exceeds `AWS_IAM_ROLE_NAME_MAX_LENGTH`. Synthesis fails with that message instead of CloudFormation failing at deploy. No synthesized template changed.
+Alternatives: validating the length in the agent configuration schema (the stage is not known there).
+Decided: 2026-12-26
+Code: `packages/core/src/constants/naming.ts`, `packages/core/src/constants/limits.ts`.
+Supersedes: None.
+
+### D139: The Cleanup_Script deletes the stage's Api_Gateway_Account_Roles except the Active_Api_Gateway_Role
+Question: What does the Cleanup_Script do with the retained API Gateway CloudWatch roles? (K8)
+Decision: It deletes the stage's retained roles and keeps the role that the Region's API Gateway account setting uses. It keeps every role when it cannot read that setting. The account setting is shared by every stage in the Region (D52), so deleting the active role would break API logging for the stage that uses it. After a live run one such role remains on purpose.
+Alternatives: deleting all of them (breaks logging); leaving all of them (the roles accumulate).
+Decided: 2026-12-26
+Code: `scripts/cleanup-retained-resources.ps1`.
+Supersedes: None.
+
 ## Phase 3 scoping answers
 
 The Phase 3 plan was built from the owner's answers Q1 to Q13 to the Phase 3 scoping report. Twelve of them are recorded by a decision above, so only the pointer is given here. Q13 is recorded by no decision, so its answer is given in full.
