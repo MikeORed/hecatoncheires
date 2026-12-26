@@ -742,3 +742,37 @@ No intentional survivor. The pass changed 222 files.
 - `pnpm format:check`, `pnpm lint`, `pnpm typecheck:test`: exit 0. `node --check packages/api/scripts/invoke-harness.mjs` (the only changed `.mjs`): exit 0.
 - `pnpm test` through `run-and-capture.ps1`, exit 0: workspace 315 files (314 passed, 1 skipped), 2617 tests passed, 5 todo, equal to task 7.3; synth 51 files, 414 tests passed (413 at task 7.3 plus the one test task 8 added in `test/synth/operations-docs.test.ts`).
 - The Comment_Only_Check tool runs on the pass commit in task 9.3 (`HEAD~1` is the commit before the pass).
+
+## Task 9.3: Comment_Pass verified (2026-12-25)
+
+### Commits
+
+HEAD is `3dd105a` ("Comment pass over packages and scripts (D118)"). Its only parent, `HEAD~1`, is `0a6c34d` ("Record Comment_Pass counts for packages and scripts (D118)"), the commit before the pass.
+
+### Comment_Only_Check
+
+`node .kiro/specs/phase-3-1-closeout/tools/comment-only-check.mjs HEAD~1`, exit 0:
+
+```
+Comment_Only_Check HEAD~1..HEAD: 221 changed file(s) under packages/, 0 failure(s)
+```
+
+The pass changed 222 files: 221 under `packages/` and `scripts/cleanup-retained-resources.ps1`, which is outside the tool's scope and was checked in task 9.2 (ASCII, `Parser::ParseFile` 0 errors).
+
+### Full_Checks
+
+All six passed on `3dd105a`: `pnpm build` (through `cmd`, exit 0; Vite's chunk size warning is the only warning), `pnpm lint`, `pnpm format:check`, `pnpm typecheck:test`, `pnpm test` and `pnpm test:synth` (the last two through `run-and-capture.ps1`, exit 0).
+
+`pnpm test`, workspace part: 315 files (314 passed, 1 skipped), 2617 tests passed, 5 todo, 0 failed. Per project, from a second workspace run with `--reporter=json` (scratch output `$env:TEMP\hecaton-3-1-5\task9-3-workspace.json`):
+
+| Project | Files | Passed | Todo | Change from task 7.3 |
+|---|---|---|---|---|
+| core | 105 | 859 | 0 | none |
+| api | 123 | 755 | 0 | none |
+| cdk | 45 | 774 | 5 | none |
+| examples | 6 | 20 | 0 | none |
+| web | 31 | 192 | 0 | none |
+| contract | 5 | 17 | 0 | none |
+| Total | 315 | 2617 | 5 | none |
+
+`pnpm test:synth` (alone and as the second part of `pnpm test`): 51 files passed, 414 tests passed, equal to task 8 (413 at task 7.3 plus the task 8 test).
