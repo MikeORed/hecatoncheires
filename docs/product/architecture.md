@@ -557,11 +557,12 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Decision_ID**: a decision heading ID of the form `Dnn` or `Dnnn` in the Decisions_Doc.
 - **Decisions_Doc**: `docs/product/decisions.md`, the decisions in force under their original Decision_IDs.
 - **Defined_Term**: a capitalised term with underscores, such as `Enrichment_Lambda`, used in the Code_Tree, `docs/operations/` or `docs/product/`. Each one has an entry in this section.
+- **Design_Property_Reference**: text that names a numbered property of a spec design, such as `Property 12`. The Doc_Reference_Check fails on one in the Code_Tree.
 - **Detection_Floor**: the shortest burst a detection alarm can stop: log delivery, plus the alarm period, plus CloudWatch evaluation, plus the Breaker run time. About 110 s for the Speed_Alarm and the Tool_Alarm.
 - **Detection_Thresholds**: the deploy-time period and threshold of the Speed_Alarm and the Tool_Alarm, taken from the seed, then the context keys, then `DETECTION_DEFAULTS`.
 - **Diagrams_Doc**: `docs/product/diagrams.md`.
 - **Distribution_Url**: `https://{distribution domain name}/`, the address of the hosted UI.
-- **Doc_Reference_Check**: the Synth_Tier test that fails on a link, script, package script, Register_ID, Decision_ID, code constant or Defined_Term in the documents that does not resolve.
+- **Doc_Reference_Check**: the Synth_Tier test that fails on a link, script, package script, Register_ID, Decision_ID, code constant or Defined_Term in the documents that does not resolve, and on a Spec_Tag, Requirement_Reference, Task_Reference or Design_Property_Reference in the Code_Tree.
 - **Duplicate_Statement**: a statement in one Operating_Policy that equals an earlier one after normalization (same effect, sorted actions and resources, key-sorted condition). Assemble_Policy removes it.
 - **Enriched_Event**: an Ops_Event of detail type `InvocationEnriched`, carrying `envelopeVersion`, the Enriched_Event_ID and one Enriched_Invocation.
 - **Enriched_Event_ID**: the `eventId` of an Enriched_Event, `bedrock:{requestId}`. It is the consumer's idempotency key.
@@ -648,6 +649,7 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Replay_Runner**: `packages/api/scripts/replay-telemetry.mjs`, which runs raw records or archived Enriched_Invocations through the Enrichment_Core and prints the result without calling AWS.
 - **Request_Lookup**: a read of one Invocation_Record by `requestId`.
 - **Required_Tag_Set**: the tags every Agent_Role must carry: `hecatoncheires:managed` = `true`, `hecatoncheires:stage` = the stage, `hecatoncheires:config` = the config name in the role name, and `hecatoncheires:agent-type`.
+- **Requirement_Reference**: text that names a spec requirement or acceptance criterion, such as `Requirement 2.4` or `Requirements 3.1, 3.2`. The Doc_Reference_Check fails on one in the Code_Tree.
 - **Resource_Server**: the User_Pool resource server `hecaton`, which defines the scopes `hecaton/read`, `hecaton/grant` and `hecaton/rearm`.
 - **Rest_Api**: the API Gateway REST API `hecaton-{stage}-api` in SharedInfra.
 - **Rollback_Tag**: the git tag `pre-docs-crush`, on the last commit before the planning record and the specs were collapsed into the product documents.
@@ -669,6 +671,7 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Sizing_Script**: `packages/api/scripts/estimate-store-sizing.mjs`, which computes the Sizing_Formula inputs from Enriched_Invocation NDJSON offline.
 - **Source_Constants**: `EVENT_SOURCE` and `EVENT_DETAIL_TYPE` in `packages/core/src/constants/events.ts`.
 - **Spa_Fallback_Function**: the CloudFront Function on the default behavior of the Web stack that maps a path with no file extension to `/index.html`.
+- **Spec_Tag**: a comment or test title that names a spec in the form `Feature: <spec-name>`. The Doc_Reference_Check fails on one in the Code_Tree.
 - **Speed_Alarm**: the per-config alarm `hecaton-{stage}-{configName}-speed-alarm` that sums `Invocations` over its period. It is a component of the Composite_Alarm.
 - **Spend_Bound**: the dollar figure the Live_Budget computes for the Governed_Invocations of one run from its caps and price constants.
 - **Spend_Budget**: the optional daily AWS Budgets AI cost budget `hecaton-{stage}-spend-budget` that SharedInfra creates when the Spend_Budget_Key is set.
@@ -681,6 +684,7 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Support_Test**: a Root_Test under `test/support/` that tests the module of the same base name beside it.
 - **Synth_Tier**: the tests run by `pnpm test:synth`, which synthesize every scenario offline with no AWS credentials.
 - **Synthetic_Record**: an Invocation_Log_Record built by the live tests from the fixtures for a known profile and sent straight to the Enrichment_Lambda.
+- **Task_Reference**: text that names a spec task, such as `task 10.3` or `Task 2.6`. The Doc_Reference_Check fails on one in the Code_Tree.
 - **Telemetry_Config**: the deploy-time document that enables each telemetry sink and holds the Metric_Projections and the Sensitive_Tool_Catalog, validated by `parseTelemetryConfig` in core.
 - **Terms_Section**: this section of the Architecture_Doc.
 - **Test_Index**: `test/README.md`, which lists every Root_Test file with its Feature_Group and a one-sentence description.

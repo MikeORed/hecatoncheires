@@ -175,7 +175,7 @@ docs/operations/
 └── runbooks/          Ten runbooks, each with the seven level-2 sections and a Last_Verified_Line
 ```
 
-The Doc_Reference_Check (`test/synth/conventions.docs.test.ts`, pure functions in `test/support/doc-check.ts`) runs in the Synth_Tier. It fails on a relative link, heading, script path, package script, Register_ID, Decision_ID, code constant or Defined_Term that does not resolve, on a runbook with the wrong shape, on a path to a removed planning folder, and when a Headroom_Table count differs from the `default` synth scenario. Every Defined_Term (`Capitalised_With_Underscores`) used in the Code_Tree or the documents needs an entry in the Terms section of the Architecture_Doc.
+The Doc_Reference_Check (`test/synth/conventions.docs.test.ts`, pure functions in `test/support/doc-check.ts`) runs in the Synth_Tier. It fails on a relative link, heading, script path, package script, Register_ID, Decision_ID, code constant or Defined_Term that does not resolve, on a runbook with the wrong shape, on a path to a removed planning folder, on a Spec_Tag, Requirement_Reference, Task_Reference or Design_Property_Reference in the Code_Tree, and when a Headroom_Table count differs from the `default` synth scenario. Every Defined_Term (`Capitalised_With_Underscores`) used in the Code_Tree or the documents needs an entry in the Terms section of the Architecture_Doc.
 
 ## Naming conventions
 

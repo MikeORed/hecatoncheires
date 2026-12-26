@@ -14,6 +14,7 @@ import {
   extractDefinedTerms,
   findIdReferences,
   findPlanningPaths,
+  findSpecReferences,
   formatFailures,
   githubSlug,
   headingSlugs,
@@ -459,6 +460,60 @@ describe('findPlanningPaths', () => {
       'specs/ and kiro/specs without the dot',
     ].join('\n');
     expect(findPlanningPaths('f.md', text)).toEqual([]);
+  });
+});
+
+describe('findSpecReferences', () => {
+  // Built at runtime, so the repository's own spec reference check does not see them.
+  const feature = ['Feat', 'ure'].join('');
+  const requirement = ['Require', 'ment'].join('');
+  const task = ['Ta', 'sk'].join('');
+  const property = ['Prop', 'erty'].join('');
+  const refs = (text: string): string[] =>
+    findSpecReferences('f.ts', text).map((f) => `${f.line}:${f.reference}`);
+
+  it('reports a Spec_Tag with its line and the text found', () => {
+    expect(refs(`ok\n// ${feature}: phase-3-1-closeout, x`)).toEqual([
+      `2:${feature}: phase-3-1-closeout`,
+    ]);
+    expect(findSpecReferences('f.ts', `${feature}:abc`)[0]).toEqual({
+      file: 'f.ts',
+      line: 1,
+      kind: 'spec-reference',
+      reference: `${feature}:abc`,
+    });
+  });
+
+  it('reports a Requirement_Reference in the singular and the plural', () => {
+    expect(refs(`checks ${requirement} 2.4\r\nsee ${requirement}s 3.1, 3.2`)).toEqual([
+      `1:${requirement} 2.4`,
+      `2:${requirement}s 3.1`,
+    ]);
+  });
+
+  it('reports a Task_Reference with either case of the first letter', () => {
+    expect(refs(`${task} 2.6 and ${task.toLowerCase()} 10.3, ${task.toLowerCase()}s 4`)).toEqual([
+      `1:${task} 2.6`,
+      `1:${task.toLowerCase()} 10.3`,
+      `1:${task.toLowerCase()}s 4`,
+    ]);
+  });
+
+  it('reports a Design_Property_Reference', () => {
+    expect(refs(`// ${property} 12: UI and API agree`)).toEqual([`1:${property} 12`]);
+  });
+
+  it('ignores prose that names no spec item', () => {
+    const text = [
+      'a requirement of the API',
+      `lowercase ${requirement.toLowerCase()} 2`,
+      'the task runner, tasks.md and Task_Reference',
+      `property names and ${property}_Set 3`,
+      `${feature} flags and a ${feature}: Flag`,
+      'interface AlarmRequirement 2',
+      'subtask 1 and multitasks 3',
+    ].join('\n');
+    expect(refs(text)).toEqual([]);
   });
 });
 

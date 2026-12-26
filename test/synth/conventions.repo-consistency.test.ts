@@ -92,6 +92,8 @@ describe('no remnants of the deprecated runtime', () => {
       .split('\0')
       .filter((f) => f.length > 0)
       .filter((f) => !f.startsWith('local/'))
+      // The spec folder holds working notes that quote test titles; built from segments.
+      .filter((f) => !f.startsWith(['.kiro', 'specs', ''].join('/')))
       .filter((f) => f !== 'pnpm-lock.yaml')
       .filter((f) => !f.endsWith('repo-consistency.test.ts'))
       // conventions.lambda-runtime.test.ts names `nodejs20.x` only to assert it is absent from synthesized templates.

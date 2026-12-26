@@ -1137,3 +1137,23 @@ Rename detection (`git show --stat -M HEAD`, default 50 % similarity): 35 rename
 - `test/synth/runtime.test.ts` to `test/synth/conventions.lambda-runtime.test.ts`: unchanged content, but the old path now holds the new `runtime` Seed layout file, so git shows a modified `runtime.test.ts` and a new `conventions.lambda-runtime.test.ts`. `-B -M` shows it as a 100 % copy and a rewrite.
 
 Git does not store renames; it infers them from similarity. A pure-rename commit before the content commit would make the default view show these three as renames, at the cost of splitting the regrouping into two commits.
+## Task 13.8: Permanent spec reference check (2026-12-25)
+
+### Check
+
+- `findSpecReferences(file, text)` in `test/support/doc-check.ts` returns one `spec-reference` failure per match of the four patterns of design section 7 (Spec_Tag, Requirement_Reference with capital R only, Task_Reference, Design_Property_Reference), line by line. Each pattern word is joined from two parts, so the source holds no match.
+- Five example tests in `test/support/doc-check.test.ts` (`findSpecReferences` block): one per pattern, plus prose that must not match (lowercase requirement, the task runner, `tasks.md`, `Task_Reference`, property names, a `Property_` term, Feature flags, a `Feature:` followed by a capital, `AlarmRequirement`, `subtask 1`, `multitasks 3`). Every input with a pattern word is built at runtime.
+- Wired in `test/synth/conventions.docs.test.ts` (`specReferenceFiles`, test "names no spec, spec requirement, spec task or design property in the Code_Tree") over the tracked and untracked-not-ignored `.ts`, `.tsx`, `.mjs`, `.js` and `.ps1` files under `packages/`, `test/` and `scripts/`, excluding the spec folder.
+
+### Findings
+
+- Code_Tree scan before the wiring (694 files): 0 findings. Tasks 9.2 and 13.3 had cleared them. No comment or title changed.
+- The first Synth_Tier run had two failures, neither a spec reference:
+  - Defined_Term `Property_Set` in the new negative example. Fixed by building it at runtime.
+  - `conventions.repo-consistency.test.ts` "no tracked file references Node 20 runtime names" flagged `check-map.md` of this spec, which quotes the `nodejs20.x` test title and became tracked in commit `6ecc061`. This failure was already present at `6ecc061`. Fixed by excluding the spec folder (built from segments) from that file set, as the doc check file sets already do.
+- The code names the four kinds as Defined_Terms, so the Terms_Section of the Architecture_Doc gains `Design_Property_Reference`, `Requirement_Reference`, `Spec_Tag` and `Task_Reference`. The Doc_Reference_Check term and the `structure.md` paragraph now name the spec reference check.
+
+### Checks run
+
+- `pnpm typecheck:test`, `pnpm lint`, `pnpm format:check`: exit 0.
+- `pnpm test:synth` (run-and-capture, exit 0): 54 files, 454 passed (448 + 5 examples + 1 wiring test).

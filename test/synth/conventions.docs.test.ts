@@ -24,6 +24,7 @@ import {
   extractDefinedTerms,
   findIdReferences,
   findPlanningPaths,
+  findSpecReferences,
   formatFailures,
   headingSlugs,
   headroomCells,
@@ -105,6 +106,14 @@ function termCheckFiles(paths: readonly string[]): string[] {
       !p.startsWith(SPEC_DIR) &&
       (/^(?:packages|test|scripts)\/.*\.(?:ts|tsx|mjs|js|ps1)$/.test(p) ||
         /^docs\/(?:operations|product)\/.*\.md$/.test(p)),
+  );
+}
+
+/** Code_Tree files, which must hold no Spec_Tag and no requirement, task or property reference. */
+function specReferenceFiles(paths: readonly string[]): string[] {
+  return paths.filter(
+    (p) =>
+      !p.startsWith(SPEC_DIR) && /^(?:packages|test|scripts)\/.*\.(?:ts|tsx|mjs|js|ps1)$/.test(p),
   );
 }
 
@@ -543,6 +552,15 @@ describe('Doc_Reference_Check (operations documents)', () => {
     expect(files).toContain(LIMITS);
     const uses = files.flatMap((file) => extractDefinedTerms(file, read(file)));
     expect(formatFailures(checkDefinedTerms(uses, defined))).toBe('');
+  });
+
+  it('names no spec, spec requirement, spec task or design property in the Code_Tree', () => {
+    const files = specReferenceFiles(paths);
+    expect(files).toContain('test/support/doc-check.ts');
+    expect(files).toContain('scripts/cleanup-retained-resources.ps1');
+    expect(files.some((f) => f.startsWith('packages/core/src/'))).toBe(true);
+    const failures = files.flatMap((file) => findSpecReferences(file, read(file)));
+    expect(formatFailures(failures)).toBe('');
   });
 
   it('names no planning or spec path in the code, tests, scripts, CI, hooks, docs or steering', () => {

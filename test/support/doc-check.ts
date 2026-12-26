@@ -16,6 +16,7 @@ export type ReferenceKind =
   | 'headroom'
   | 'coverage'
   | 'defined-term'
+  | 'spec-reference'
   | 'planning-path'
   | 'test-index';
 
@@ -405,6 +406,31 @@ export function findPlanningPaths(file: string, text: string): DocFailure[] {
   text.split(/\r?\n/).forEach((lineText, index) => {
     for (const m of lineText.matchAll(PLANNING_PATH)) {
       failures.push({ file, line: index + 1, kind: 'planning-path', reference: m[0] });
+    }
+  });
+  return failures;
+}
+
+/**
+ * Spec_Tags, Requirement_References (capital R only), Task_References and
+ * Design_Property_References. Each word is joined from two parts so this source holds no match.
+ */
+const SPEC_REFERENCE = new RegExp(
+  [
+    `${['Feat', 'ure'].join('')}:\\s*[a-z0-9-]+`,
+    `\\b${['Require', 'ment'].join('')}s?\\s+\\d+(?:\\.\\d+)?`,
+    `\\b[Tt]${['as', 'k'].join('')}s?\\s+\\d+(?:\\.\\d+)?\\b`,
+    `\\b${['Prop', 'erty'].join('')}\\s+\\d+\\b`,
+  ].join('|'),
+  'g',
+);
+
+/** One failure per Spec_Tag, Requirement_, Task_ or Design_Property_Reference, on its line. */
+export function findSpecReferences(file: string, text: string): DocFailure[] {
+  const failures: DocFailure[] = [];
+  text.split(/\r?\n/).forEach((lineText, index) => {
+    for (const m of lineText.matchAll(SPEC_REFERENCE)) {
+      failures.push({ file, line: index + 1, kind: 'spec-reference', reference: m[0] });
     }
   });
   return failures;
