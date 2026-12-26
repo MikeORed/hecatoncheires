@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { decodeTrackedFile } from './account-id-scan.js';
+import { decodeTrackedFile } from './secret-scan.js';
 
 /** Name of a hygiene rule. */
 export type HygieneRule =

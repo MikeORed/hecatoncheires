@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatAccountIdFindings, scanForAccountIds } from './account-id-scan.js';
+import { ALLOWED_ADDRESSES, formatSecretFindings, scanForSecrets } from './secret-scan.js';
 import {
   findHygieneViolations,
   formatHygieneViolations,
@@ -119,12 +119,14 @@ describe('tracked tree', () => {
     expect(violations, formatHygieneViolations(violations)).toEqual([]);
   });
 
-  // The message names path and line only, so a failure never prints an account ID.
-  it('tracked files hold no account ID', () => {
+  // The message names path, line and kind only, so a failure never prints the secret.
+  it('tracked files hold no secret', () => {
     const findings = listTrackedPaths(REPO_ROOT).flatMap((path) => {
       const text = readTrackedFile(REPO_ROOT, path);
-      return text === undefined ? [] : scanForAccountIds(text).map(({ line }) => ({ path, line }));
+      return text === undefined
+        ? []
+        : scanForSecrets(text, ALLOWED_ADDRESSES).map(({ line, kind }) => ({ path, line, kind }));
     });
-    expect(findings, formatAccountIdFindings(findings)).toEqual([]);
+    expect(findings, formatSecretFindings(findings)).toEqual([]);
   });
 });

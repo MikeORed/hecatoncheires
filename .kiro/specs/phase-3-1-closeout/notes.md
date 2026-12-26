@@ -776,3 +776,42 @@ All six passed on `3dd105a`: `pnpm build` (through `cmd`, exit 0; Vite's chunk s
 | Total | 315 | 2617 | 5 | none |
 
 `pnpm test:synth` (alone and as the second part of `pnpm test`): 51 files passed, 414 tests passed, equal to task 8 (413 at task 7.3 plus the task 8 test).
+
+## Task 10.4: Tracked-tree Secret_Scan (2026-12-25)
+
+### Check change
+
+`test/support/repo-hygiene.test.ts`: `tracked files hold no account ID` became `tracked files hold no secret`. It runs `scanForSecrets` with `ALLOWED_ADDRESSES` over every tracked text file (`readTrackedFile`, which decodes UTF-16LE through `decodeTrackedFile`) and fails with `formatSecretFindings` output, `path:line kind` only.
+
+### Findings (24 at the first run, all `email`, 0 now)
+
+The first run matched the task 10.1 list. Addresses are not recorded here.
+
+| Path | Lines | Kind | Resolution |
+|---|---|---|---|
+| `packages/api/src/adapters/dynamo/grant-ledger.adapter.test.ts` | 32, 79, 174, 204, 270 | email | Domain replaced with `example.com`, local part kept (2 distinct addresses stay 2) |
+| `packages/api/src/adapters/http/dto/mappers/grant-shape.mapper.test.ts` | 93, 115 | email | Same (1 distinct address) |
+| `packages/api/src/use-cases/grant-shape.test.ts` | 102, 118, 135, 167, 188, 206, 237, 256, 270, 304, 324, 334, 382, 410, 459 | email | Same (1 distinct address) |
+| `packages/api/src/use-cases/revoke-shape.test.ts` | 15 | email | Same (1 distinct address) |
+| `pnpm-lock.yaml` | 2766 | email | `ALLOWED_ADDRESSES` entry in `test/support/secret-scan.ts` with the reason `package author in the lockfile, generated` |
+
+All 23 test addresses were at one domain (`company.com`); no tracked file under `packages/` names that domain, `corp.io` or `gmail.com` now, and no rewritten address collides with an existing `example.com` address in its file. The edit was a scripted replacement of the domain of each disallowed address only, so the diff is 23 one-line changes.
+
+The lockfile address is the contact in the npm `deprecated:` notice of `glob@7.2.3`, a package author's public address. A scripted comparison (no value printed) found it differs from `git config user.email`, every commit author and committer address, and every address in `.env.local`, in both local part and domain.
+
+### Root test files of task 7.2
+
+`names.test.ts` and `notification-routing.test.ts` are not on disk (`Test-Path` false), not tracked and not in `git status --short`. Nothing to delete.
+
+### Checks run
+
+- Scan re-run (scratch `$env:TEMP\hecaton-3-1-5\secret-scan-run.ts`): 0 findings.
+- `pnpm --filter @hecaton/api test` (run-and-capture, exit 0): 123 files, 755 tests passed, equal to task 9.3.
+- `pnpm typecheck:test`: exit 0. `prettier --check` on the six changed files: clean.
+- `pnpm test:synth` (run-and-capture, exit 1): 51 files (50 passed, 1 failed), 444 tests (443 passed, 1 failed). `tracked files hold no secret` passes. The failure is the Defined_Term check in `test/synth/operations-docs.test.ts`: `test/support/secret-scan.property.test.ts:198` uses `Allowed_Addresses`, which has no Terms_Section entry. That file belongs to task 10.2 (in progress in parallel) and was not touched here.
+
+## Task 10.3: Message property (2026-12-25)
+
+- `test/support/secret-scan.property.test.ts`: new block `secret-scan message properties`. It reuses the task 10.2 segment generators over generated paths and checks that `formatSecretFindings` gives one `path:line kind` line per finding and contains no injected value (account ID, address, access key ID and its body, JWT and each segment, private key header) nor any six-character piece of one that is not part of a path or kind name. 100 runs.
+- The Defined_Term failure above is fixed: the comment at line 198 now reads `An Allowed_Address from each rule class.` The term check is unchanged.
+- Checks: the file alone (6 tests passed), `pnpm typecheck:test`, `pnpm lint` and `pnpm format:check` exit 0, `pnpm test:synth` (run-and-capture, exit 0): 51 files, 445 tests passed.

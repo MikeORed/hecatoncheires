@@ -12,7 +12,7 @@ const STORED_GRANT: GrantRecord = {
   shapeName: 'core-invocation',
   parameters: {},
   grantedAt: '2026-07-20T12:00:00.000Z',
-  grantedBy: 'admin@company.com',
+  grantedBy: 'admin@example.com',
 };
 
 function createMockDeps(overrides?: Partial<Dependencies>): Dependencies {

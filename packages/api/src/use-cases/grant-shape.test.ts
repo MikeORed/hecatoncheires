@@ -99,7 +99,7 @@ describe('grantShape', () => {
         shapeName: 's3-prefix-read',
         parameters: {}, // missing bucketArn and prefix
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
       await expect(grantShape(grant, 'test-role', deps)).rejects.toThrow(
@@ -115,7 +115,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
         expiresAt: '2026-07-19T12:00:00.000Z', // before grantedAt
       };
       const deps = createMockDeps();
@@ -132,7 +132,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps({
         metricEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
@@ -164,7 +164,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -185,7 +185,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -203,7 +203,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -234,7 +234,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         action: 'granted',
         timestamp: '2026-07-20T12:00:00.000Z',
-        actor: 'admin@company.com',
+        actor: 'admin@example.com',
       });
       expect(correlationId).toBeUndefined();
     });
@@ -253,7 +253,7 @@ describe('grantShape', () => {
         shapeName: 's3-prefix-read',
         parameters: { bucketArn: longArn, prefix: longPrefix },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
 
       // Generate enough existing grants to push the assembled policy over 10,240 bytes
@@ -267,7 +267,7 @@ describe('grantShape', () => {
           prefix: `prefix-${'y'.repeat(200)}-${i}/`,
         },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       }));
 
       const deps = createMockDeps({
@@ -301,7 +301,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const deps = createMockDeps();
 
@@ -321,7 +321,7 @@ describe('grantShape', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
 
       // An existing grant in the ledger has an unknown shapeName
@@ -331,7 +331,7 @@ describe('grantShape', () => {
         shapeName: 'nonexistent-shape-xyz',
         parameters: {},
         grantedAt: '2026-07-19T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
 
       const deps = createMockDeps({
@@ -379,7 +379,7 @@ describe('Profile_Condition for a two-profile agent (grant-shape)', () => {
     shapeName: 'core-invocation',
     parameters: { inferenceProfileArn: PROFILE_A },
     grantedAt: '2026-07-20T12:00:00.000Z',
-    grantedBy: 'admin@company.com',
+    grantedBy: 'admin@example.com',
   };
 
   it('writes a policy whose Profile_Condition holds both profile ARNs', async () => {
@@ -407,7 +407,7 @@ describe('ActiveGrantCount state metric (grant-shape)', () => {
     shapeName: 'core-invocation',
     parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
     grantedAt: '2026-07-20T12:00:00.000Z',
-    grantedBy: 'admin@company.com',
+    grantedBy: 'admin@example.com',
   };
   const added: GrantRecord = {
     ...existing,
@@ -456,7 +456,7 @@ describe('Expiry and Tripped_Guard (grant-shape)', () => {
     shapeName: 'core-invocation',
     parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
     grantedAt: '2026-07-20T12:00:00.000Z',
-    grantedBy: 'admin@company.com',
+    grantedBy: 'admin@example.com',
   };
   const fresh: GrantRecord = { ...base, grantId: '01912345-6789-7abc-8def-0123456789ab' };
 

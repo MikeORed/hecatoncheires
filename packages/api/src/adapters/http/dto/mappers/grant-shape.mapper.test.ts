@@ -90,7 +90,7 @@ describe('grant-shape HTTP mapper', () => {
         shapeName: 'core-invocation',
         parameters: { inferenceProfileArn: 'arn:aws:bedrock:us-east-1:123:profile/test' },
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
       };
       const agentId = 'aaaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee';
 
@@ -112,7 +112,7 @@ describe('grant-shape HTTP mapper', () => {
         shapeName: 'core-invocation',
         parameters: {},
         grantedAt: '2026-07-20T12:00:00.000Z',
-        grantedBy: 'admin@company.com',
+        grantedBy: 'admin@example.com',
         expiresAt: '2027-01-01T00:00:00.000Z',
       };
 
