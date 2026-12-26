@@ -544,3 +544,25 @@ All four still match the runbook shape pattern (`Last verified: YYYY-MM-DD, ...`
 - `test/support/operations-docs.references.property.test.ts`: new describe `The link check reports exactly the dead links across a set of documents` (200 runs). Generated sets of up to six tracked Markdown files drawn from 15 candidate paths in five directories, each with a subset of five headings (anchors written by hand from the GitHub rule) and blocks of live links, links in a `text` fence, an external link and filler. Links point at the file itself (`#slug` or its own name), at tracked or untracked candidates through a computed relative path (sometimes with `./`), with no fragment, a heading anchor or a missing anchor; line endings `\n` or `\r\n`. The test asserts the concatenated `checkReferences` failures equal the expected `link` and `fragment` failures with file, line and target as written.
 - The older property is kept, because it is the only one covering the `script` and `pnpm-script` kinds inside and outside fences. Its title is now `The reference check reports exactly the unresolved references, on their lines`.
 - Checks: the file (3 tests), `pnpm test:synth` 51 files and 410 tests passed, `pnpm typecheck:test`, `pnpm lint` and `pnpm format:check` clean.
+
+## Task 6: Owner review (2026-12-25)
+
+### Hygiene_Check
+
+`pnpm test:synth` (run-and-capture, exit 0): 51 files passed, 410 tests passed, equal to task 5.11.
+
+### Reviewed and approved
+
+The Owner reviewed the following on 2026-12-25 and approved them with no changes:
+
+- The dropped Decision_ID list: D40 only, superseded by D45 and D104 (task 5.4).
+- The register diff output (task 5.5): 92 open rows in the Open_Items_Doc, groups G-02 to G-06. The only Open_Rows dropped are GAP-P3-72, GAP-P3-73, GAP-P3-75, GAP-P3-76 and GAP-P3-78, closed by this spec. GAP-P3-57 is corrected to closed.
+- The Architecture_Doc outline (`docs/product/architecture.md`).
+
+### Deviations noted in the review
+
+The Owner accepted these three deviations from the design:
+
+1. The deploy preflight item of `TODO.md` is carried to "Future work" in the Open_Items_Doc. The design says it was delivered by 3.1-0, but 3.1-0 is the pre-flight hardening spec (D52) and no deploy preflight exists (task 5.5).
+2. The Defined_Term pattern allows a camel-case first segment (`CloudTrail_Drift_Path`) and requires a lowercase second letter, so `S3_MANAGED` and `S3_PARAMS` are not treated as terms (task 5.8).
+3. `test/README.md` is a placeholder until task 13.7 writes the Test_Index and its check (task 5.10).
