@@ -85,6 +85,10 @@ Cross-package tests live in `test/`. `test/README.md` lists each file and what i
 - [docs/product/README.md](./docs/product/README.md): architecture, decisions in force, open items and diagrams.
 - [docs/operations/README.md](./docs/operations/README.md): runbooks, service limits and load test results.
 
+## How this was built
+
+AI agents assisted the build, and the work is spec-driven. A spec is scaffolding: at each phase close its settled content is merged into the [product docs](./docs/product/README.md) and the spec is deleted, because stale specs mislead the next agent. Decisions are kept permanently under their IDs. Comments are kept only when they say why. The rule is in [context-hygiene.md](./.kiro/steering/context-hygiene.md) and each pass is measured in the [context hygiene log](./docs/product/context-hygiene-log.md).
+
 ## Prerequisites
 
 - Node.js 26 (`.nvmrc`).
