@@ -1,6 +1,6 @@
 # Change the model of a binding
 
-Last verified: 2026-12-25, dev model change and agent stack rebuild; the run record is kept at the Rollback_Tag `pre-docs-crush`
+Last verified: 2026-12-25, dev model change and agent stack rebuild
 
 ## Purpose
 

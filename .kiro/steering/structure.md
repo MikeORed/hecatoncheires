@@ -148,6 +148,7 @@ test/
 ├── live/                     Live_Tier against an Itest_Stage, with global-setup.ts (the Live_Setup) and budget.ts
 ├── fixtures/invocation-logs/ Fixture_Dir: recorded Bedrock invocation log records, content removed
 ├── README.md                 Test_Index: every Root_Test file with its Feature_Group and one sentence
+├── package.json              `@hecaton/integration-tests` (private): the root tests' own dependencies and scripts
 └── vitest.synth.config.ts, vitest.live.config.ts, tsconfig.json
 ```
 

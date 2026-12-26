@@ -33,6 +33,22 @@ It is a CDK-deployed AWS platform that observes and controls a fleet of agents t
 - **Detective, then preventive.** Telemetry and alarms detect after the fact. The IAM policy change they cause prevents the next call.
 - **Metadata only.** No prompt, completion or tool input text leaves the invocation log into an event, a metric, a store item or an archive object.
 
+### Capability map
+
+Every area below is built. Areas marked opt-in need a context switch.
+
+| Area                    | What it does                                                                                           | Where                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Identity and boundaries | Permission boundary, Base_Policy and Operating_Policy per agent role; inference profiles; guardrail     | [Section 4](#4-role-model)                                      |
+| Capability grants       | Grant and revoke capability shapes on the Operating_Policy, with optional expiry, recorded in the Grant_Ledger | [Section 4](#4-role-model)                               |
+| Bedrock logging         | One account-wide invocation logging configuration, owned by dev, read by other stages through a Log_Tap (opt-in: `-c bedrockLogTapGroup`) | [Section 6](#6-telemetry-pipeline-and-invocation_store)         |
+| Telemetry pipeline      | Enrichment_Lambda turns invocation logs into Ops_Bus events, Invocation_Store items, metrics and an optional archive | [Section 6](#6-telemetry-pipeline-and-invocation_store) |
+| Circuit breakers        | Token, guardrail, speed and sensitive-tool alarms feed a Composite_Alarm. A trip writes a deny-all policy. Re-arm is manual | [Section 7](#7-detection-signals-and-their-limits) |
+| Drift detection         | A CloudTrail path flags role-policy changes. A Config_Rule flags a missing or wrong Required_Tag_Set or boundary. The Config recorder is opt-in: `manageConfigRecorder`| [Section 8](#8-drift-detection)                                 |
+| Spend controls          | Per-agent token alarm, Spend_Budget for the stage (opt-in: `-c spendBudgetUsd`), Spend_Ledger cap for live runs               | [Section 12](#12-spend-controls)                                |
+| Operator API and SPA    | REST API with Cognito scopes, and an SPA for fleet, config and invocation screens. Hosted SPA is opt-in: `-c deployWeb=true`, not on prod                    | [Section 9](#9-operator-api-and-auth), [Section 10](#10-operator-ui-and-hosting) |
+| Dashboards              | One fleet dashboard per stage and one dashboard per agent config                                       | [Section 5](#5-stacks-and-constructs)                           |
+
 ### Platform and harness-native controls
 
 | Concern                 | Harness-native                                       | Platform                                                      | Relationship                         |
@@ -63,11 +79,11 @@ A harness is the thing that runs the agent loop. Each harness type gets the same
 | ----------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------- |
 | AgentCore Managed | An AWS-hosted, config-driven agent loop (`AWS::BedrockAgentCore::Harness`) | `bedrock-agentcore.amazonaws.com` with the Trust_Conditions           | Harness model configuration. No IAM guardrail condition       | `AgentCoreManagedStack` |
 | AgentCore Runtime | Custom agent code deployed as a zip (`AWS::BedrockAgentCore::Runtime`)     | `bedrock-agentcore.amazonaws.com` with the Trust_Conditions           | The Guardrail_Condition, and the agent sends the guardrail    | `AgentCoreRuntimeStack` |
-| OpenClaw          | An external agent that assumes the governed role                          | The external principal ARN supplied per config                        | The Guardrail_Condition                                       | None                    |
+| OpenClaw          | An external agent that assumes the governed role                          | The external principal ARN supplied per config                        | The Guardrail_Condition                                       | None (Phase 4)          |
 
 The managed harness makes internal model calls that carry no guardrail identifier, so an IAM condition on `bedrock:GuardrailIdentifier` would deny them. Its guardrail is set in the harness model configuration instead. The Runtime_Agent sends the guardrail on every call, so its role carries the Guardrail_Condition ([D107](./decisions.md#d107-the-guardrail_condition-compares-bedrockguardrailidentifier-with-the-guardrail-arn)).
 
-The OpenClaw harness has code in `AgentIdentity` (its trust policy and guardrail condition) but no stack subclass, and `composeStage` builds no stack for an `openclaw` seed. Bringing a live OpenClaw agent under governance is open (DEF-P3-01).
+The OpenClaw harness has code in `AgentIdentity` (its trust policy and guardrail condition) but no stack subclass, and `composeStage` builds no stack for an `openclaw` seed. Bringing a live OpenClaw agent under governance is part of Phase 4 fleet onboarding (DEF-P3-01).
 
 Each harness type is proven by a keystone: a live deploy and verify against real infrastructure that shows the type runs under the same boundary, alarms and breaker as the others. The managed and Runtime keystones have run. The harness code is cheap and can be written ahead of its keystone.
 
@@ -499,7 +515,7 @@ Core throws typed errors from `packages/core/src/errors/`. Each carries `code`, 
 | 409    | `GRANT_CONFLICT`, `BREAKER_ALARM_ACTIVE`, `BREAKER_TRIPPED`               |
 | 500    | `INTERNAL_ERROR` and any unmapped error                                   |
 
-`InternalError` logs the full context and returns a sanitized message. No response carries a stack trace. Error details are returned in full; nothing redacts them yet. `PROFILE_EXCLUSIVITY` comes from the registry adapter when a profile already belongs to another agent. No deployed route raises it, so it has no HTTP status.
+`InternalError` logs the full context and returns a sanitized message. No response carries a stack trace. Error details are returned in full; nothing redacts them. `PROFILE_EXCLUSIVITY` comes from the registry adapter when a profile already belongs to another agent. No deployed route raises it, so it has no HTTP status.
 
 Outside HTTP, the rule is fail closed. The Breaker writes deny-all without reading the ledger, because the emergency path must not depend on a read succeeding. Re-arm refuses on any lookup failure. Synthesis fails on any invalid seed, context value or Telemetry_Config, naming the offending field.
 
@@ -632,7 +648,7 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Page_Cursor**: the opaque string that continues a Window_Query. Callers never parse it.
 - **Pipeline_Health_Metrics**: the Enrichment_Lambda's own metrics: records processed, skipped and failed, handler duration and subscription lag.
 - **Placeholder_ID**: an account ID that is `123456789012`, `000000000000` or twelve copies of one digit. Tests and examples use only these.
-- **Planning_Docs**: the planning files that preceded the product documents (`Hecatoncheires.md`, the first architecture, decisions and diagrams files, and the Phase 3 plan). The Rollback_Tag keeps them.
+- **Planning_Docs**: the paths of removed planning files (`Hecatoncheires.md`, the planning architecture, decisions and diagrams files, and the Phase 3 plan). The Doc_Reference_Check rejects a reference to any of them.
 - **Platform_Asset**: a file `@hecaton/cdk` reads by path at synth time: each Lambda handler entry, the registry seed handler, the CloudFront Function sources and the default Telemetry_Config.
 - **Policy_Size_Validator**: `validatePolicySize` in core, which rejects an Operating_Policy document over the inline policy size limit with `POLICY_SIZE_EXCEEDED`.
 - **Product_Docs_Dir**: the folder `docs/product/`.
@@ -652,7 +668,6 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Requirement_Reference**: text that names a spec requirement or acceptance criterion, such as `Requirement 2.4` or `Requirements 3.1, 3.2`. The Doc_Reference_Check fails on one in the Code_Tree.
 - **Resource_Server**: the User_Pool resource server `hecaton`, which defines the scopes `hecaton/read`, `hecaton/grant` and `hecaton/rearm`.
 - **Rest_Api**: the API Gateway REST API `hecaton-{stage}-api` in SharedInfra.
-- **Rollback_Tag**: the git tag `pre-docs-crush`, on the last commit before the planning record and the specs were collapsed into the product documents.
 - **Root_Test**: a tracked test file under `test/synth/`, `test/contract/`, `test/support/` or `test/live/`.
 - **Routing_DLQ**: the SQS dead-letter queue `hecaton-{stage}-routing-dlq` of every Ops_Bus rule target.
 - **Run_Invocation_Cap**: the Live_Budget constant that limits the Governed_Invocations of one live run (16).
@@ -662,7 +677,7 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Runtime_Floor**: the actions an AgentCore Runtime session needs on its role: its own log groups and streams, X-Ray, and `PutMetricData` in the `bedrock-agentcore` namespace.
 - **Runtime_Resource**: the `AWS::BedrockAgentCore::Runtime` resource that `AgentCoreRuntimeStack` creates.
 - **Runtime_Seed**: a seed whose `agentType` is `agentcore-runtime`, such as `example-agentcore-runtime.json` (`test-runtime`).
-- **Runtime_Tunables**: the thresholds and feature flags of `RuntimeTunablesSchema` that each agent stack writes to AppConfig. Nothing reads them yet.
+- **Runtime_Tunables**: the thresholds and feature flags of `RuntimeTunablesSchema` that each agent stack writes to AppConfig. Nothing reads them.
 - **Secret_Scan**: the Synth_Tier check that fails on an account ID that is not a Placeholder_ID, an email address that is not an Allowed_Address, an AWS access key ID, a JSON Web Token or a private key block in any tracked text file. It never prints the matched value.
 - **Sensitive_Tool_Catalog**: the `sensitiveTools` list of the Telemetry_Config. Each entry is a tool name pattern (`*` is the only wildcard) with the action `notify` or `trip`.
 - **Site_Bucket**: the private S3 bucket of the Web stack that holds the Site_Build and the hosted `config.json`.
@@ -699,4 +714,4 @@ AWS announced several services near this platform's scope at re:Invent 2026. The
 - **Web_App**: the operator SPA in `packages/web`.
 - **Web_Flag**: the CDK context value `deployWeb`. Only the string or boolean `true` turns it on.
 - **Window_Query**: a read of the Invocation_Records of one `configName` between two instants, in time order.
-- **Zip_Spike**: the first, throwaway deploy on dev that proved the Runtime zip path and the Spend_Budget path before the Runtime harness was built.
+- **Zip_Spike**: the throwaway deploy on dev that proved the Runtime zip path and the Spend_Budget path.

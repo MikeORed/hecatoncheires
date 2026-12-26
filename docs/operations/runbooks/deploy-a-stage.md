@@ -1,6 +1,6 @@
 # Deploy or update a stage
 
-Last verified: 2026-12-25, dev diff, deploy and smoke run; the run record is kept at the Rollback_Tag `pre-docs-crush`
+Last verified: 2026-12-25, dev diff, deploy and smoke run
 
 ## Purpose
 

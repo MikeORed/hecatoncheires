@@ -4,7 +4,7 @@ One section per run of `test/live/telemetry.load.live.test.ts`. The test drives 
 
 Quotas to compare against are in [Service limits](./service-limits.md).
 
-## Run 2026-12-25 on itest (commit bd8ab70, plus the uncommitted hardening-docs changes)
+## Run 2026-12-25 on itest (commit bd8ab70, hardening-docs changes committed in fe4ace8)
 
 Load_Profile: 5, 15, 40, 100 records/s for 60 s each (cap 10,000, batch 10). Records sent: 9,600. The test passed in 1,854 s including deploy and teardown. The first attempt failed before any deploy, on a local `EPERM` while `cdk synth` renamed an asset folder in `cdk.out`. The retry changed nothing.
 

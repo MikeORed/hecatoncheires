@@ -1,6 +1,6 @@
 # Product documents
 
-These documents describe Hecatoncheires as it is today. The operator procedures and limits are in [docs/operations](../operations/README.md).
+These documents describe Hecatoncheires as it is today: identity and capability grants, Bedrock invocation logging, the telemetry pipeline, circuit breakers, drift detection, spend controls, the operator API and SPA, dashboards, and the AgentCore Managed and Runtime harnesses. OpenClaw agents (Phase 4), fleet onboarding through the API, the event augmentation signals bus and multi-account deployment are not built. The operator procedures and limits are in [docs/operations](../operations/README.md).
 
 - [architecture.md](./architecture.md): how the platform works, from its goals and role model to its stacks, pipeline, detection and terms.
 - [decisions.md](./decisions.md): the decisions in force, each with its question, the choice made, the alternatives and the code that holds it.

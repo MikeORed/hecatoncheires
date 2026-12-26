@@ -8,7 +8,19 @@
 
 Hecatoncheires is a CDK-deployed AWS platform that governs autonomous AI agents that call Amazon Bedrock. Every agent runs under a three-layer IAM role model: a permission boundary as the ceiling, a base config as the floor, and an operating policy that the platform rewrites. The resting state is deny-by-default, and operators grant and revoke capability shapes through a grant ledger. An enrichment pipeline turns Bedrock invocation logs into metadata-only events on an operations EventBridge bus, a DynamoDB invocation store and CloudWatch dashboards. Alarm-driven circuit breakers write a deny-all operating policy when an agent burns too many tokens, calls too fast or uses a sensitive tool, and an optional daily AI cost budget trips them too. Operators work through a Cognito-protected API and an optional hosted web UI.
 
-Status: the AgentCore Managed and AgentCore Runtime harnesses are delivered and verified against a real account. OpenClaw agents, fleet onboarding and multi-account deployment are not built. The platform runs in one AWS account and Region.
+Status: every area below is delivered. The AgentCore Managed and AgentCore Runtime harnesses are verified against a real account. OpenClaw agents (Phase 4), fleet onboarding through the API, the event augmentation signals bus and multi-account deployment are not built. The platform runs in one AWS account and Region.
+
+| Area | Delivered |
+| --- | --- |
+| Harnesses | AgentCore Managed and AgentCore Runtime are live and verified. OpenClaw has role code only (Phase 4). |
+| Identity | Permission boundary, base config and operating policy per agent role, with inference profiles and a guardrail binding. |
+| Capability grants | Grant and revoke through the operator API, optional expiry, a grant ledger as source of truth. |
+| Logging | One account-wide Bedrock invocation logging configuration, owned by the dev stage. Other stages read it through a log tap. |
+| Telemetry | Enrichment Lambda, ops bus events, invocation store, custom metrics and an optional archive. Metadata only. |
+| Circuit breakers | Token, guardrail, speed and sensitive-tool alarms, one composite alarm per config, a deny-all trip and a manual re-arm. |
+| Drift detection | CloudTrail path for role policy changes and an AWS Config rule for tags and boundary. |
+| Spend controls | Hourly token alarm per agent and an optional daily account-wide AI cost budget. |
+| Operator access | Cognito-protected REST API, operator SPA (local or hosted), a fleet dashboard and one dashboard per config. |
 
 ## Caution
 

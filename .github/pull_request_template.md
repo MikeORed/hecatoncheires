@@ -8,6 +8,8 @@
 - [ ] api
 - [ ] cdk
 - [ ] web
+- [ ] examples
+- [ ] docs
 
 ## Testing
 
