@@ -683,3 +683,28 @@ All six passed: `pnpm build` (through `cmd`, exit 0; Vite's chunk size warning o
 The two deleted root files (`names.test.ts`, `notification-routing.test.ts`) were in no Vitest project, so the workspace counts do not change.
 
 `pnpm test:synth` (alone and as the second part of `pnpm test`): 51 files passed, 413 tests passed. Change from task 4 (50 files, 392 tests): +1 file and +21 tests, all from this spec's check work: task 5.6 +9 (401), task 5.8 +6 (407), task 5.10 +1 file and +2 tests (409), task 5.11 +1 (410), task 7.1 +3 (413).
+
+## Task 9.1: Comment-only check tool (2026-12-25)
+
+### Tool
+
+`tools/comment-only-check.mjs <base-ref> [<head-ref>]` (head defaults to `HEAD`) reads both versions from git, so the Comment_Pass is checked after it is committed, with `HEAD~1` as the base. It takes the files from `git diff --name-status -M -z <base> <head> -- packages` and uses the root `typescript` 5.9.3, with no new dependency.
+
+Deviation from design section 11: the tool compares syntax trees instead of printed text. Each version becomes a pre-order list of node kind, identifier and literal text (cooked, so a quote change is not a difference) and the non-node fields that carry meaning (unary operator, let or const, `import type`, heritage keyword). Parentheses and `{/* */}` JSX expressions are skipped, and JSX text is compared after the JSX whitespace rule. The reason: `ts.createPrinter` keeps `hasTrailingComma`, so a printed comparison fails a file where a shorter title lets Prettier pull a call onto one line and drop the trailing comma. Self-test case 2 covers this.
+
+A test-title call has a callee rooted at `describe`, `it`, `test` or `suite` through any chain of property accesses and calls (`.each(t)`, `.skip`, `.only`, `.todo`, `.skipIf(c)`, `.runIf(c)`, `.prop([arb])`), and a first argument that is a string literal, a no-substitution template or a template expression. A call that is itself the callee of another call supplies no title, so `.each` tables and `skipIf` conditions are compared. fast-check's `fc.property` takes no title, so no `fc` root is added.
+
+Failures (exit 1): a file that is not .ts, .tsx, .mjs or .js; a modified or renamed file whose lists differ, with line:column and entry of the first difference in each version; an added or deleted file with any statement; any other git status. Exit 2 is a usage or git error.
+
+### Self-test
+
+Scratch script `$env:TEMP\hecaton-3-1-5\comment-only-selftest\selftest.mjs` builds a throwaway repo, commits a base, then makes one commit per case on its own branch and runs the tool against the base. 19 of 19 cases gave the expected exit code.
+
+Expected pass (exit 0): comment-only edit (line, block and JSDoc comments, JSX comment removed); title-only edits, including a multi-line `it(` with trailing comma reflowed to one line and `.each` and `.todo` titles; template-literal titles (a template expression replaced by a plain string, a `describe.skipIf(...)` template title given a substitution); a quote style change on a non-title string; added comment-only and empty files; a deleted comment-only file; a rename with a comment edit; a change outside `packages/`.
+
+Expected fail (exit 1): `a + 1` to `a + 2`; `!result` to `-result`; `const` to `let`; a changed `.each` table value; a changed `skipIf` condition; a changed `toBe` string; changed JSX text; an added file with code; a deleted file with code; a rename with a code change (reported as delete plus add below the 50 % similarity threshold); a changed `.json` file under `packages/`.
+
+### Runs on this repository
+
+- `ec7fc0e..0edefe9` (task 7 commits, 7 package files with Register_ID edits in comments and one `describe` title): 0 failures.
+- `pre-docs-crush..HEAD` (23 package files): 13 failures, all real code changes from tasks 2 and 3 (fixture paths, the limits constant, the role name guard). This confirms the tool sees code changes.
