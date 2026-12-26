@@ -34,6 +34,6 @@
   "devDependencies": {
     "@types/aws-lambda": "^8.10.165",
     "@types/node": "^26.6.12",
-    "fast-check": "^3.23.2"
+    "fast-check": "^5.0.1"
   }
 }
