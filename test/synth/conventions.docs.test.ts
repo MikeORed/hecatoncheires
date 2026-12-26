@@ -63,6 +63,7 @@ const OPEN_ITEMS = `${PRODUCT_DIR}/open-items.md`;
 const PRODUCT_FILES = [
   'README.md',
   'architecture.md',
+  'context-hygiene-log.md',
   'decisions.md',
   'diagrams.md',
   'open-items.md',
@@ -575,7 +576,7 @@ describe('Doc_Reference_Check (operations documents)', () => {
     expect(formatFailures(failures)).toBe('');
   });
 
-  it('holds exactly the five product documents in docs/product', () => {
+  it('holds exactly the six product documents in docs/product', () => {
     const product = paths
       .filter((p) => p.startsWith(`${PRODUCT_DIR}/`))
       .map((p) => p.slice(PRODUCT_DIR.length + 1));
