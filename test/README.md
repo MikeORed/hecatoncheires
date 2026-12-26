@@ -80,6 +80,7 @@ Synth and contract files are named `<slug>[.<topic>].test.ts`, with `.property.t
 | [support/repo-hygiene.test.ts](support/repo-hygiene.test.ts) | conventions | The Hygiene_Check reports stray files and the tracked files hold no secret. |
 | [support/secret-scan.property.test.ts](support/secret-scan.property.test.ts) | conventions | The Secret_Scan reports one finding per line and kind holding a secret and never prints the matched text. |
 | [support/secret-scan.test.ts](support/secret-scan.test.ts) | conventions | Examples of each Secret_Scan detector and its allowed placeholders. |
+| [support/spec-path-scan.test.ts](support/spec-path-scan.test.ts) | conventions | No tracked text file names a path in the deleted spec folder, and a failure prints path and line only. |
 | [support/spend-ledger.property.test.ts](support/spend-ledger.property.test.ts) | spend | The Spend_Ledger grants a reservation only while the count is within the cap. |
 | [support/spend-ledger.test.ts](support/spend-ledger.test.ts) | spend | The Spend_Ledger counts reservations across processes, refuses one past the cap and times out on a held lock. |
 | [support/synth.test.ts](support/synth.test.ts) | conventions | The synthesis helper loads the templates with no credentials and no network. |
