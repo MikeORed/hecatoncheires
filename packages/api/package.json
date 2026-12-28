@@ -32,7 +32,7 @@
     "zod": "^3.23"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.165",
+    "@types/aws-lambda": "^8.10.166",
     "@types/node": "^26.6.12",
     "fast-check": "^3.23.2"
   }
